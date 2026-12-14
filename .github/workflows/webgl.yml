@@ -1,4 +1,4 @@
-# 《三十夜》网页版：推上 main 后自动用 Unity 打包 WebGL，再推到 web 分支，Cloudflare Pages 从 web 分支发布。
+# 《三十夜》网页版：推上 main 后自动用 Unity 打包 WebGL，再推到 web 分支（public/ + wrangler.jsonc），Cloudflare Worker 从 web 分支发布。
 name: 打包网页版并发布
 
 on:
@@ -69,9 +69,12 @@ jobs:
         if: env.UNITY_LICENSE != ''
         run: |
           sudo chown -R "$USER" build
-          out=build/WebGL/WebBuild
-          cp .github/web/_headers "$out/_headers"
-          cd "$out"
+          site=$(mktemp -d)
+          mkdir -p "$site/public"
+          cp -r build/WebGL/WebBuild/. "$site/public/"
+          cp .github/web/_headers "$site/public/_headers"
+          cp .github/web/wrangler.jsonc "$site/wrangler.jsonc"
+          cd "$site"
           git init -q
           git checkout -q -b web
           git add -A

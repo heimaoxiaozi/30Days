@@ -1,0 +1,9 @@
+{
+  // 三十夜网页版：纯静态文件，由 Cloudflare Workers Static Assets 提供
+  "name": "30days",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "single-page-application"
+  }
+}
