@@ -544,6 +544,13 @@ namespace ThirtyNights
             img.color = c.Enabled ? Btn : BtnOff;
             var cb = b.colors; cb.disabledColor = Color.white; cb.highlightedColor = new Color(1.15f, 1.15f, 1.15f); cb.pressedColor = new Color(1.4f, 0.9f, 0.9f); b.colors = cb;
             var ol = b.gameObject.AddComponent<Outline>(); ol.effectColor = BtnBorder; ol.effectDistance = new Vector2(2, -2);
+            if (c.Style == "ability" && c.Enabled)
+            {
+                var purple = (Color)new Color32(0xB3, 0x6B, 0xFF, 0xFF);
+                img.color = new Color32(0x1A, 0x12, 0x24, 0xFF);
+                ol.effectColor = purple; ol.effectDistance = new Vector2(3, -3);
+                var pu = b.gameObject.AddComponent<Pulse>(); pu.target = ol; pu.color = purple; pu.speed = 2f; pu.min = 0.35f; pu.max = 1f;
+            }
             var t = b.GetComponentInChildren<Text>();
             t.alignment = TextAnchor.MiddleLeft;
             Place(t.rectTransform, 36, 24, 36, 24);

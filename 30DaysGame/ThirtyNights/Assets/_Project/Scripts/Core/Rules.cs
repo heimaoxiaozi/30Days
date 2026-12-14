@@ -217,6 +217,7 @@ namespace ThirtyNights
                     default:     p = 60 - s.exposure * 0.2f - s.wounds * 8; break;
                 }
             }
+            if (s.awakeHours > 24) p -= 10; // 超过 24 小时没睡
             return (type, Mathf.Clamp(Mathf.RoundToInt(p), 5, 95));
         }
 

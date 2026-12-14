@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using UnityEngine;
+
+namespace ThirtyNights
+{
+    /// <summary>对峙里的对手。数据在 Resources/Data/foes_kl.json。</summary>
+    [Serializable] public class FoeDef
+    {
+        public string id, name, desc;
+        public int will;            // 气势：打到 0 对方就退
+        public bool innocent;       // 普通人：打赢了也会加罪孽
+        public int talk;            // 说服加成（负数 = 很难说服）
+        public string[] intents;    // 会做的动作，随机抽
+        public string win, lose;    // 打赢 / 被说服时的文字
+    }
+    [Serializable] class FoeFile { public FoeDef[] foes; }
+
+    /// <summary>
+    /// 对峙（回合制战斗）。每回合：先看对方的动作预兆，可以先发动一个权柄（每场最多 2 次），
+    /// 再选攻击、防守、逃、说服或抓身边的东西。之后对方行动，然后理智因为压力下降。
+    /// </summary>
+    public partial class GameManager
+    {
+        class Fight
+        {
+            public FoeDef foe; public int will, maxWill, round = 1;
+            public string intent;            // 对方这一回合要做的事
+            public bool scouted;             // 侦察：看得见对方的动作
+            public bool nullified;           // 隐匿 / 干扰：对方这回合扑空
+            public int escapeBonus;          // 位移
+            public int abilitiesUsed;
+            public bool stopBloodUsed;
+            public List<string> items = new List<string>();
+            public List<string> log = new List<string>();
+            public int startWounds;
+        }
+        Fight F;
+
+        public const int MaxFightAbilities = 2;
+
+        static readonly Dictionary<string, string> IntentHint = new Dictionary<string, string>
+        {
+            { "攻击", "他往前逼了一步，肩膀绷紧了。" },
+            { "重击", "他把手里的东西高高举了起来。" },
+            { "叫人", "他回头看了一眼巷口，嘴巴张开。" },
+            { "拍摄", "他把手机举高，镜头对着你的脸。" },
+            { "抓人", "他张开手，想扑过来抓住你。" },
+            { "犹豫", "他的手在抖，眼睛没有看你。" },
+        };
+
+        public FoeDef PickFoe()
+        {
+            if (GameData.Foes.Count == 0) return null;
+            int heat = S.GetHeat(S.district);
+            string id = (heat >= 60 || S.night >= 5) && rng.NextDouble() < 0.6 ? "bounty"
+                      : rng.NextDouble() < 0.5 ? "crowd" : "drunk";
+            return GameData.Foe(id) ?? GameData.Foes[0];
+        }
+
+        void StartFight(FoeDef foe)
+        {
+            F = new Fight { foe = foe, will = foe.will, maxWill = foe.will, startWounds = S.wounds };
+            var pool = string.IsNullOrEmpty(S.place)
+                ? new List<string> { "塑料椅", "垃圾桶盖", "水桶", "摩托头盔", "一把伞" }
+                : new List<string> { "椅子", "电风扇", "热水壶", "扫把", "门边的鞋柜" };
+            F.items = pool.OrderBy(_ => rng.Next()).Take(2).ToList();
+            NextIntent();
+            S.Log($"对峙：{foe.name}");
+            Show(FightPage());
+        }
+
+        void NextIntent() { var a = F.foe.intents; F.intent = a[rng.Next(a.Length)]; F.nullified = false; }
+
+        static string Bar(int v, int max) => new string('■', Mathf.Max(0, v)) + new string('□', Mathf.Max(0, max - v));
+        static string Pct(int p) { string c = p >= 70 ? "#8BC34A" : p >= 40 ? "#E8C07D" : "#E57373"; return $"<color={c}>成功率 {p}%</color>"; }
+
+        int AttackChance() => Mathf.Clamp((S.awakeHours > 24 ? 45 : 55) + (S.stamina - 50) / 4 - S.wounds * 8 + (F.intent == "犹豫" || F.intent == "拍摄" ? 15 : 0), 5, 95);
+        int EscapeChance()
+        {
+            int heat = S.GetHeat(S.district);
+            float p = (S.awakeHours > 24 ? 40 : 50) + (S.stamina - 50) * 0.3f - S.wounds * 10 - heat * 0.15f + F.escapeBonus + (F.intent == "抓人" && !F.nullified ? -25 : 0);
+            return Mathf.Clamp(Mathf.RoundToInt(p), 5, 95);
+        }
+        int TalkChance() => Mathf.Clamp((S.awakeHours > 24 ? 35 : 45) + F.foe.talk + (S.sanity - 50) * 3 / 10 - S.sin * 3 + (F.intent == "犹豫" ? 20 : 0), 5, 95);
+
+        Page FightPage()
+        {
+            var sb = new StringBuilder();
+            sb.Append(F.round == 1 ? F.foe.desc + "\n\n" : "");
+            if (F.log.Count > 0) { sb.Append(string.Join("\n", F.log)).Append("\n\n"); F.log.Clear(); }
+            sb.Append($"<color=#FF6A6A>{F.foe.name} 气势 {Bar(F.will, F.maxWill)}</color>\n");
+            sb.Append($"<color=#C9CED8>你：伤势 {S.wounds}/4　体力 {S.stamina}　理智 {S.sanity}</color>\n\n");
+            if (F.nullified) sb.Append("<color=#8BC34A>这一回合，他找不到你。</color>");
+            else if (F.scouted) sb.Append($"<color=#B36BFF>【看穿】他下一步：{F.intent}</color>");
+            else sb.Append(IntentHint.TryGetValue(F.intent, out var h) ? h : "他盯着你。");
+
+            var p = new Page { Title = $"对峙 · {F.foe.name} · 第 {F.round} 回合", Blocking = true, Body = sb.ToString() };
+
+            // 先放权柄（不算这一回合的动作）
+            if (F.abilitiesUsed < MaxFightAbilities)
+                foreach (var id in S.abilities)
+                {
+                    var a = GameData.Ability(id); if (a == null) continue;
+                    int left = UsesLeft(a); string aid = id;
+                    p.Choices.Add(new Choice($"发动【{a.Name}】", () => FightAbility(aid),
+                        $"权柄 · {FightAbilityHint(a)} · 鬼化 +{FightCost(a):0.#}% · 今天还剩 {left} 次 · 本场还能发动 {MaxFightAbilities - F.abilitiesUsed} 次")
+                        { Enabled = left > 0, Style = "ability" });
+                }
+
+            p.Choices.Add(new Choice("攻击", () => FightAct("攻击"), $"体力 -8 · 打中让他气势 -3 · {Pct(AttackChance())}"));
+            p.Choices.Add(new Choice("防守", () => FightAct("防守"), "挡住这一回合的攻击，挡住普通攻击时反挫他的气势 -2"));
+            p.Choices.Add(new Choice("逃", () => FightAct("逃"), $"甩掉他，结束对峙 · {Pct(EscapeChance())}"));
+            p.Choices.Add(new Choice("说服", () => FightAct("说服"), $"让他冷静，气势 -3 · {Pct(TalkChance())}"));
+            foreach (var it in F.items.ToList())
+            {
+                string item = it;
+                p.Choices.Add(new Choice($"抓起{item}", () => FightAct("物品:" + item), "身边的东西，用一次就没了 · 一定打中，气势 -2，他这回合动作被打断"));
+            }
+            return p;
+        }
+
+        float FightCost(AbilityDef a)
+        {
+            float cost = 2f;
+            var m = System.Text.RegularExpressions.Regex.Match(a.GhostCost ?? "", @"(\d+)");
+            if (m.Success) cost = float.Parse(m.Groups[1].Value);
+            cost += 2f;                         // 被逼急了，代价更高
+            if (S.sanity < 30) cost *= 1.5f;    // 理智低：副作用变大
+            return cost;
+        }
+
+        static string FightAbilityHint(AbilityDef a) => a.Name == "止血" ? "伤势 -1" : a.Type switch
+        {
+            "侦察" => "看穿他每一回合的动作",
+            "隐匿" => "他这回合扑空",
+            "位移" => "逃跑成功率 +40%",
+            "干扰控制" => "打断他，他这回合什么都做不了",
+            _ => "改变局面",
+        };
+
+        void FightAbility(string id)
+        {
+            var a = GameData.Ability(id); if (a == null || F == null) return;
+            S.SetUse(UseKey(a), S.GetUse(UseKey(a)) < 0 ? 1 : S.GetUse(UseKey(a)) + 1);
+            float cost = FightCost(a);
+            S.ghost = Mathf.Min(100, S.ghost + cost);
+            F.abilitiesUsed++;
+            string line;
+            if (a.Name == "止血") { S.wounds = Mathf.Max(0, S.wounds - 1); line = "伤口自己合上了。伤势 -1"; }
+            else switch (a.Type)
+            {
+                case "侦察": F.scouted = true; line = "你看穿了他。他接下来每一步，你都看得见。"; break;
+                case "隐匿": F.nullified = true; line = "你的身影在他眼里糊掉了。他扑了个空。"; break;
+                case "位移": F.escapeBonus += 40; line = "你和他之间的距离，突然多了好几步。逃跑成功率 +40%"; break;
+                case "干扰控制": F.nullified = true; line = "他手一松，东西掉在地上。手机也没了信号。"; break;
+                default:
+                    int r = rng.Next(3);
+                    if (r == 0) { F.will -= 3; line = "远处响起警笛。他犹豫了。气势 -3"; }
+                    else if (r == 1) { F.nullified = true; line = "一群放学的学生刚好经过，挡在你们中间。"; }
+                    else { F.will -= F.foe.innocent ? 4 : 1; line = F.foe.innocent ? "他的手机响了，是他女儿。他盯着屏幕，愣住了。气势 -4" : "他愣了一下，又马上回过神来。气势 -1"; }
+                    break;
+            }
+            F.log.Add($"<color=#B36BFF>【{a.Name}】{line}　鬼化 +{cost:0.#}%</color>");
+            S.Log($"对峙中使用 {a.Name}");
+            if (F.will <= 0) { EndFight("win"); return; }
+            Show(FightPage());
+        }
+
+        void FightAct(string act)
+        {
+            if (F == null) return;
+            bool guard = false, stun = false;
+            if (act == "攻击")
+            {
+                S.stamina = Mathf.Max(0, S.stamina - 8);
+                if (rng.Next(100) < AttackChance()) { F.will -= 3; F.log.Add("你一拳打中他。他的气势 -3"); }
+                else F.log.Add("你扑了个空，差点摔倒。");
+            }
+            else if (act == "防守") { guard = true; F.log.Add("你护住头，往后退了半步。"); }
+            else if (act == "逃")
+            {
+                if (rng.Next(100) < EscapeChance()) { EndFight("escape"); return; }
+                F.log.Add("你转身想跑，被他堵住了去路。");
+            }
+            else if (act == "说服")
+            {
+                if (rng.Next(100) < TalkChance()) { F.will -= 3; F.log.Add("「你看清楚，我也只是一个人。」他的眼神松动了。气势 -3"); }
+                else F.log.Add("他根本没在听。");
+            }
+            else if (act.StartsWith("物品:"))
+            {
+                string item = act.Substring(3); F.items.Remove(item);
+                F.will -= 2; stun = true;
+                F.log.Add($"你抓起{item}砸过去。他被打得往后一退。气势 -2");
+            }
+
+            if (F.will <= 0) { EndFight("win"); return; }
+
+            // 对方行动
+            int woundsBefore = S.wounds;
+            if (F.nullified || stun) { if (!stun) F.log.Add("他找不到你，原地转了一圈。"); }
+            else switch (F.intent)
+            {
+                case "攻击":
+                    if (guard) { F.will -= 2; F.log.Add("他打过来，被你挡住了。你顺势把他推开。气势 -2"); }
+                    else { S.wounds++; F.log.Add("他一拳打在你身上。伤势 +1"); }
+                    break;
+                case "重击":
+                    if (guard) { S.stamina = Mathf.Max(0, S.stamina - 15); F.log.Add("你硬挡下他的重击，手臂发麻。体力 -15"); }
+                    else { S.wounds += 2; F.log.Add("他用尽全力砸下来。伤势 +2"); }
+                    break;
+                case "叫人":
+                    F.will += 2; F.maxWill += 2; S.AddHeat(S.district, 5);
+                    F.log.Add("他大喊：「这里！他在这里！」巷口又跑来两个人。气势 +2　热度 +5");
+                    break;
+                case "拍摄":
+                    S.exposure = Mathf.Min(100, S.exposure + 8);
+                    F.log.Add("他一直在拍。你的脸会出现在今晚的热搜上。暴露 +8");
+                    break;
+                case "抓人":
+                    if (guard) F.log.Add("他想抓你，被你甩开了。");
+                    else { S.stamina = Mathf.Max(0, S.stamina - 10); F.log.Add("他抓住你的衣领，你挣扎了好久才甩开。体力 -10"); }
+                    break;
+                default: F.log.Add("他站在原地，没有动。"); break;
+            }
+
+            // 止血（叙事）这类权柄：第一次受伤时自己发动
+            if (S.wounds > woundsBefore && !F.stopBloodUsed)
+            {
+                var sb = S.abilities.Select(GameData.Ability).FirstOrDefault(x => x != null && x.Name == "止血" && UsesLeft(x) > 0);
+                if (sb != null)
+                {
+                    F.stopBloodUsed = true;
+                    S.SetUse(UseKey(sb), S.GetUse(UseKey(sb)) < 0 ? 1 : S.GetUse(UseKey(sb)) + 1);
+                    S.wounds = Mathf.Max(0, S.wounds - 1); S.ghost = Mathf.Min(100, S.ghost + 4);
+                    F.log.Add("<color=#B36BFF>【止血】自己发动了。伤口合上，伤势 -1　鬼化 +4%</color>");
+                }
+            }
+
+            // 对峙压力
+            int stress = 2 + (S.wounds > woundsBefore ? 3 : 0);
+            S.sanity = Mathf.Max(0, S.sanity - stress);
+            F.log.Add($"<color=#9AA5B1>对峙压力：理智 -{stress}</color>");
+
+            if (S.wounds >= 4) { F = null; Advance(0.25f); LoseLamp("你倒在地上，再也站不起来。"); return; }
+            if (S.sanity <= 0) { F = null; S.sanity = 30; Advance(0.25f); LoseLamp("理智归零。你在对峙中崩溃，什么都不记得了。"); return; }
+
+            F.round++;
+            if (F.round > 10) { EndFight("draw"); return; }
+            NextIntent();
+            Show(FightPage());
+        }
+
+        void EndFight(string how)
+        {
+            var f = F; F = null;
+            Advance(0.25f * Mathf.Max(1, (f.round + 1) / 2));
+            var ch = new List<string>();
+            string body = f.log.Count > 0 ? string.Join("\n", f.log) + "\n\n" : "";
+            string title;
+            if (how == "win")
+            {
+                title = "对峙 · 赢了";
+                body += f.foe.win;
+                if (f.foe.innocent)
+                {
+                    S.sin++; S.exposure = Mathf.Min(100, S.exposure + 10); S.AddHeat(S.district, 5);
+                    ch.Add("暴露 +10"); ch.Add("热度 +5");
+                    body += "\n\n<color=#E57373>他只是普通人。有人拍下了你打人的画面。</color>";
+                }
+                else { S.AddHeat(S.district, -10); ch.Add("热度 -10"); }
+            }
+            else if (how == "escape")
+            {
+                title = "对峙 · 逃脱";
+                body += "你找到空隙，钻进后巷，跑到听不见脚步声为止。";
+                S.AddHeat(S.district, -10); ch.Add("热度 -10");
+                if (!string.IsNullOrEmpty(S.place)) { S.place = ""; ch.Add("回到街上"); }
+            }
+            else
+            {
+                title = "对峙 · 僵持";
+                body += "你们都累了。他退开几步，你也趁机离开。这件事还没完。";
+                if (!string.IsNullOrEmpty(S.place)) S.place = "";
+            }
+            S.Log($"对峙结束：{how}");
+            Done(title, body, ch);
+        }
+    }
+}

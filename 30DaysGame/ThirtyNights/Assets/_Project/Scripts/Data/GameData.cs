@@ -63,6 +63,7 @@ namespace ThirtyNights
         public static List<EventDef> Events = new List<EventDef>();
         public static List<SceneDef> Scenes = new List<SceneDef>();
         public static List<PlaceDef> Places = new List<PlaceDef>();
+        public static List<FoeDef> Foes = new List<FoeDef>();
         public static readonly List<string> LoadErrors = new List<string>();
         static bool loaded;
 
@@ -115,6 +116,9 @@ namespace ThirtyNights
             var placeText = Resources.Load<TextAsset>("Data/places_kl");
             if (placeText != null) Places = JsonUtility.FromJson<PlaceFile>(placeText.text).places.ToList();
             else LoadErrors.Add("缺少 Data/places_kl.json");
+            var foeText = Resources.Load<TextAsset>("Data/foes_kl");
+            if (foeText != null) Foes = JsonUtility.FromJson<FoeFile>(foeText.text).foes.ToList();
+            else LoadErrors.Add("缺少 Data/foes_kl.json");
 
             Debug.Log($"[三十夜] 地点 {Places.Count} 个");
             Debug.Log($"[三十夜] 读入 权柄 {Abilities.Count}、融合 {Fusions.Count}、事件 {Events.Count}、剧情场景 {Scenes.Count}");
@@ -131,6 +135,7 @@ namespace ThirtyNights
         public static AbilityDef Ability(string id) => Abilities.FirstOrDefault(a => a.Id == id);
         public static EventDef Event(string id) => Events.FirstOrDefault(e => e.Id == id);
         public static PlaceDef Place(string id) => Places.FirstOrDefault(p => p.id == id);
+        public static FoeDef Foe(string id) => Foes.FirstOrDefault(f => f.id == id);
         public static bool IsFar(string d) => d == "巴生港" || d == "甲洞森林";
     }
 }

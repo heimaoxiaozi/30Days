@@ -9,6 +9,7 @@ namespace ThirtyNights
     public class Choice
     {
         public string Label; public string Sub; public Action Act; public bool Enabled = true;
+        public string Style; // "ability"：对峙里的权柄按钮
         public AbilityDef Card; // 有值时画成权柄卡，不是普通剧情按钮
         public Choice(string label, Action act, string sub = null) { Label = label; Act = act; Sub = sub; }
     }
@@ -22,7 +23,7 @@ namespace ThirtyNights
     public enum Tab { Story, Map, Phone, Ability, Bag }
 
     /// <summary>游戏流程：时间、广播、抽权柄、固定剧情、随机事件、死亡。</summary>
-    public class GameManager
+    public partial class GameManager
     {
         public GameState S;
         public Page Current;
@@ -67,6 +68,14 @@ namespace ThirtyNights
         }
 
         public string Toast;
+
+        string SleepDebtLine()
+        {
+            float h = S.awakeHours;
+            string now = h > 24 ? "每 30 分钟体力、理智各 -3，所有判定 -10%。" : h > 16 ? "每 30 分钟体力、理智各 -2。" : h > 8 ? "每 30 分钟体力、理智各 -1。" : "";
+            int next = (Mathf.FloorToInt(h / 8f) + 1) * 8;
+            return now + $"再过 {next - h:0.#} 小时，理智 -{5 * (next / 8)}" + (next <= 24 ? "，之后扣得更快。" : "。");
+        }
 
         void Done(string title, string body, List<string> changes = null)
         {
@@ -136,7 +145,13 @@ namespace ThirtyNights
                 {
                     float awakeBefore = S.awakeHours;
                     S.awakeHours += step;
-                    if (S.awakeHours > 18) S.stamina = Mathf.Max(0, S.stamina - Drain(ref S.staminaAcc, step * 3f));
+                    // 不睡觉：超过 8 小时每 30 分钟体力、理智各 -1；超过 16 小时各 -2；超过 24 小时各 -3（而且所有判定 -10%）
+                    float tier = S.awakeHours > 24 ? 3f : S.awakeHours > 16 ? 2f : S.awakeHours > 8 ? 1f : 0f;
+                    if (tier > 0)
+                    {
+                        S.stamina = Mathf.Max(0, S.stamina - Drain(ref S.staminaAcc, step * 2f * tier));
+                        S.sanity = Mathf.Max(0, S.sanity - Drain(ref S.sanityAcc, step * 2f * tier));
+                    }
                     // 每醒着满 8 小时扣一次理智，越久不睡扣越多：8 小时 -5、16 小时 -10、24 小时 -15……
                     int k = Mathf.FloorToInt(S.awakeHours / 8f);
                     if (k > Mathf.FloorToInt(awakeBefore / 8f))
@@ -210,7 +225,7 @@ namespace ThirtyNights
             int heat = S.GetHeat(S.district);
             string status = $"第 {S.night} 夜 · {S.Clock}　距离月圆还有 {30 - S.night} 夜\n" +
                             $"这一区的热度：{HeatWord(heat)}（{heat}）\n" +
-                            (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。再过 {(Mathf.FloorToInt(S.awakeHours / 8f) + 1) * 8 - S.awakeHours:0.#} 小时，理智 -{5 * (Mathf.FloorToInt(S.awakeHours / 8f) + 1)}。</color>\n" : "") +
+                            (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。{SleepDebtLine()}</color>\n" : "") +
                             (S.hour < 6 ? "<color=#9AA5B1>静默期：现在不会广播你的位置。</color>\n" : "");
             var place = string.IsNullOrEmpty(S.place) ? null : GameData.Place(S.place);
             if (!string.IsNullOrEmpty(S.place) && place == null) S.place = "";
@@ -485,7 +500,12 @@ namespace ThirtyNights
                 if (S.place == "苏棠家" && PlaceCond("苏棠在家"))
                     p.Choices.Add(OptionChoice("chase", "让苏棠去应门（15 分钟 · 苏棠亲密度 -2）→ 苏棠开门，挡在门口：「这里只有我一个。要搜就拿搜查令来。」敲门的人骂了几句，走了。热度 -10"));
             }
-            p.Choices.Add(new Choice("正面对峙", null, S.Act >= 2 ? "第二幕解锁" : "第二幕才会解锁") { Enabled = false });
+            if (S.night >= 3)
+            {
+                var foe = PickFoe();
+                if (foe != null) p.Choices.Add(new Choice($"正面对峙：{foe.name}", () => StartFight(foe), "回合制 · 可以攻击、防守、逃、说服、抓身边的东西 · 每场最多发动 2 次权柄"));
+            }
+            else p.Choices.Add(new Choice("正面对峙", null, "第 3 夜才会解锁") { Enabled = false });
             // 被找上门的人不会留在原地
             return p;
         }
