@@ -271,11 +271,15 @@ namespace ThirtyNights
             foreach (var line in (p.Body ?? "").Split('\n'))
             {
                 bool notice = line.StartsWith("【终夜通告】") || line.StartsWith("【特别事务署公告】");
-                if (notice)
+                bool trend = line.StartsWith("热搜第");
+                bool strong = line.StartsWith("!!");
+                if (notice || trend || strong)
                 {
                     if (block.ToString().Trim().Length > 0) Body(block.ToString().Trim('\n'));
                     block.Clear();
-                    Notice(line, pinned: false);
+                    if (notice) Notice(line, pinned: false);
+                    else if (trend) Trend(line);
+                    else Strong(line.Substring(2).Trim());
                 }
                 else block.Append(line).Append('\n');
             }
@@ -470,6 +474,58 @@ namespace ThirtyNights
         {
             var x = NewText("Title", content, 58, TextMain, TextAnchor.UpperLeft);
             x.text = $"<b>{Nb(t)}</b>";
+        }
+
+        /// <summary>热搜卡：像手机热搜榜第一名，红色徽章一闪一闪，话题逐字打出，讨论数不停往上跳。</summary>
+        void Trend(string line)
+        {
+            int colon = line.IndexOfAny(new[] { '：', ':' });
+            string rank = colon > 0 ? line.Substring(0, colon) : "热搜第一";
+            string topic = (colon > 0 ? line.Substring(colon + 1) : line).Trim().TrimEnd('。');
+            var orange = (Color)new Color32(0xFF, 0x6A, 0x3D, 0xFF);
+
+            var box = NewImage("Trend", content, new Color32(0x1A, 0x12, 0x10, 0xFF));
+            var vl = box.gameObject.AddComponent<VerticalLayoutGroup>();
+            vl.padding = new RectOffset(34, 34, 22, 24); vl.spacing = 6; vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
+            var ol = box.gameObject.AddComponent<Outline>(); ol.effectColor = orange; ol.effectDistance = new Vector2(2, -2);
+            var pu = box.gameObject.AddComponent<Pulse>(); pu.target = ol; pu.color = orange; pu.speed = 4f; pu.min = 0.3f; pu.max = 1f;
+            var cg = box.gameObject.AddComponent<CanvasGroup>();
+            var fi = box.gameObject.AddComponent<FadeIn>(); fi.group = cg; fi.move = box.rectTransform; fi.time = 0.35f;
+
+            var head = NewText("Head", box.transform, 27, orange, TextAnchor.UpperLeft);
+            head.text = $"<b>▲ {Nb(rank)}</b>　<color=#FFFFFF><b> 爆 </b></color>";
+            var hpu = head.gameObject.AddComponent<Outline>(); hpu.effectDistance = new Vector2(2, -2);
+            var hp = head.gameObject.AddComponent<Pulse>(); hp.target = hpu; hp.color = orange; hp.speed = 5f;
+
+            var t = NewText("Topic", box.transform, 46, TextMain, TextAnchor.UpperLeft);
+            string shown = $"<b>{Nb(topic)}</b>";
+            t.text = shown;
+            FX.AddGlow(t, orange, 0.8f);
+            var tw = t.gameObject.AddComponent<Typewriter>(); tw.text = t; tw.full = shown; tw.charsPerSecond = 18f; tw.delay = 0.3f;
+
+            var cnt = NewText("Count", box.transform, 27, TextDim, TextAnchor.UpperLeft);
+            var c = cnt.gameObject.AddComponent<CountUp>(); c.text = cnt; c.from = 12.4f; c.rate = 0.9f;
+        }
+
+        /// <summary>重点句：放大、发光、逐字打出，偶尔故障闪一下。正文里用 "!!" 开头标记。</summary>
+        void Strong(string line)
+        {
+            var x = NewText("Strong", content, 46, new Color32(0xFF, 0xE4, 0xE7, 0xFF), TextAnchor.UpperLeft);
+            x.lineSpacing = 1.3f;
+            string shown = $"<b>{NbTags(line)}</b>";
+            x.text = shown;
+            FX.AddGlow(x, Accent, 0.9f);
+            var le = x.gameObject.AddComponent<LayoutElement>(); le.minHeight = 70;
+            var tw = x.gameObject.AddComponent<Typewriter>(); tw.text = x; tw.full = shown; tw.charsPerSecond = 14f; tw.delay = 0.4f;
+            Text Ghost(Color c)
+            {
+                var g = NewText("Ghost", x.transform, x.fontSize, c, TextAnchor.UpperLeft);
+                g.lineSpacing = x.lineSpacing; g.text = shown; Stretch(g.rectTransform); g.enabled = false;
+                return g;
+            }
+            var gl = x.gameObject.AddComponent<Glitch>(); gl.body = x.rectTransform; gl.src = x;
+            gl.red = Ghost(new Color(1f, 0.15f, 0.25f, 0.6f)); gl.cyan = Ghost(new Color(0.25f, 0.9f, 1f, 0.5f));
+            gl.minGap = 3f; gl.maxGap = 7f;
         }
 
         void Body(string t)

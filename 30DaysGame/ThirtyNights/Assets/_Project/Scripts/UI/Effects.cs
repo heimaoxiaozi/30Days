@@ -155,4 +155,17 @@ namespace ThirtyNights
             var c = img.color; c.a = Mathf.Lerp(0.35f, 0.65f, k); img.color = c;
         }
     }
+
+    /// <summary>热搜讨论数：一直往上跳。</summary>
+    public class CountUp : MonoBehaviour
+    {
+        public Text text; public float from = 10f, rate = 1f; float v = -1;
+        void Update()
+        {
+            if (text == null) return;
+            if (v < 0) v = from;
+            v += rate * Time.unscaledDeltaTime * (0.6f + Random.value);
+            text.text = $"讨论 {v:0.0} 万 · 阅读 {v * 37f:0} 万 · 还在上升";
+        }
+    }
 }
