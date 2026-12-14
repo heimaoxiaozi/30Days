@@ -32,6 +32,7 @@ namespace ThirtyNights
             public string EnterPlace; // 进入「X」
             public string MoveTo;     // 移动到X（"别区" = 随机另一个近的区）
             public float WaitUntil = -1; // 等到 HH:00
+            public bool LeavePlace;   // 离开地点（回到街上）
         }
 
         static readonly Regex HoursRx = new Regex(@"(\d+(?:\.\d+)?)\s*(小时|分钟)");
@@ -76,6 +77,8 @@ namespace ThirtyNights
                 {
                     var t = p.Trim();
                     if (t.Length == 0 || t == "无" || HoursRx.IsMatch(t)) continue;
+                    t = Clean(t);
+                    if (t.Length == 0) continue;
                     parts.Add(t);
                 }
             string time = hours <= 0 ? "马上" : hours < 1 ? $"花 {hours * 60:0} 分钟" : $"花 {hours:0.#} 小时";
@@ -143,7 +146,7 @@ namespace ThirtyNights
             if (branch.Contains("解锁支持者")) Flag(s, "支持者");
 
             string prefix = o.Success.HasValue ? (o.Success.Value ? $"【成功 · {o.Chance}%】" : $"【失败 · {o.Chance}%】") : "";
-            o.Text = prefix + (string.IsNullOrEmpty(branch) ? "……" : branch.Trim());
+            o.Text = prefix + (string.IsNullOrEmpty(branch) ? "……" : Clean(branch));
             return o;
         }
 
@@ -176,6 +179,7 @@ namespace ThirtyNights
             foreach (Match f in FlagRx.Matches(text)) Flag(s, f.Groups[1].Value);
             foreach (Match f in ClueRx.Matches(text)) { Flag(s, f.Groups[1].Value); o.Changes.Add("线索：" + f.Groups[1].Value); }
             foreach (Match f in UnflagRx.Matches(text)) s.flags.Remove(f.Groups[1].Value);
+            if (text.Contains("离开地点")) o.LeavePlace = true;
             if (text.Contains("留下你所有的令吉") && s.ringgit > 0) { o.Changes.Add($"令吉 -{s.ringgit}"); s.ringgit = 0; }
         }
 
@@ -223,11 +227,35 @@ namespace ThirtyNights
         public static bool Requirement(ref string option, GameState s)
         {
             var m = NeedRx.Match(option);
-            if (!m.Success) return true;
-            option = option.Substring(m.Length).Trim();
-            string need = m.Groups[1].Value;
-            return s.flags.Contains(need) || s.gear.Contains(need);
+            if (m.Success)
+            {
+                option = option.Substring(m.Length).Trim();
+                string need = m.Groups[1].Value;
+                if (!(s.flags.Contains(need) || s.gear.Contains(need))) return false;
+            }
+            string head = option.Split('→')[0];
+            // 选项要用某个权柄（【断影】、【灭灯】或【杂讯】）：身上没有就不出现
+            var names = new List<string>();
+            foreach (Match a in AbilityRx.Matches(head)) names.Add(a.Groups[1].Value);
+            if (names.Count > 0)
+            {
+                if (!names.Exists(n => s.abilities.Exists(id => GameData.Ability(id)?.Name == n))) return false;
+                foreach (var n in names)
+                    if (!GameData.Abilities.Exists(x => x.Name == n)) Issue($"选项要用的权柄【{n}】不在权柄表里");
+            }
+            // 选项要用某样东西：没有就不出现
+            foreach (var item in NeededItems)
+                if (head.Contains("需要" + item) && !s.gear.Contains(item)) return false;
+            return true;
         }
+
+        static readonly Regex AbilityRx = new Regex(@"【([^】:]+)】");
+        static readonly string[] NeededItems = { "干净手机", "旧手提电脑", "长铁钉", "外卖制服" };
+
+        static readonly Regex HideRx = new Regex(@"\s*(离开地点|标记「[^」]*」|取消「[^」]*」|获得装备「[^」]*」|进入「(?!逃|藏)[^」]*」|移动到\s*(别区|Bangsar South|KLCC·武吉免登|茨厂街|秋杰路|巴生港|八打灵再也|甲洞森林)|等到\s*\d{1,2}:\d{2})");
+
+        /// <summary>给玩家看的文字：拿掉只给程序读的标记。</summary>
+        public static string Clean(string text) => string.IsNullOrEmpty(text) ? text : HideRx.Replace(text, "").Replace(" ·  · ", " · ").Trim();
 
         /// <summary>括号里写的花费；钱不够就不能选。</summary>
         public static int Price(string option)

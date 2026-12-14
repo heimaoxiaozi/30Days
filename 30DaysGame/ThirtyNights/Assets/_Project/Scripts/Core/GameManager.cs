@@ -131,6 +131,7 @@ namespace ThirtyNights
                 if (S.hour >= 24f)
                 {
                     S.hour -= 24f; S.night++;
+                    if (S.night >= 4) S.flags.Remove("公司门禁"); // HR 第 3 夜后停卡
                     S.Log($"第 {S.night} 夜开始。");
                 }
                 // 热度每小时降 2
@@ -204,6 +205,8 @@ namespace ThirtyNights
                 var target = pl;
                 bool known = string.IsNullOrEmpty(pl.requires) || S.flags.Contains(pl.requires);
                 if (!known) continue;
+                if (pl.id == "苏棠家" && PlaceCond("苏棠上班") && !S.flags.Contains("苏棠钥匙"))
+                { p.Choices.Add(new Choice($"去「{pl.id}」", null, "苏棠不在家，门锁着") { Enabled = false }); continue; }
                 p.Choices.Add(new Choice($"去「{pl.id}」", () => EnterPlace(target), "花 15 分钟"));
             }
             p.Choices.Add(new Choice("搭 Grab 去别的区", () => SelectTab(Tab.Map), "打开地图"));
@@ -213,7 +216,7 @@ namespace ThirtyNights
 
         Page PlacePage(PlaceDef pl, string status)
         {
-            var p = new Page { Title = $"{pl.id} · {S.district}", Body = pl.desc + "\n\n" + status };
+            var p = new Page { Title = $"{pl.id} · {S.district}", Body = pl.desc + PlaceNow(pl) + "\n\n" + status };
             for (int i = 0; i < pl.actions.Length; i++)
             {
                 var a = pl.actions[i];
@@ -282,6 +285,20 @@ namespace ThirtyNights
             }
             p.Choices.Add(new Choice("算了，不睡", Hub));
             return p;
+        }
+
+        /// <summary>地点此刻的状况（谁在、发生过什么），接在描述后面。</summary>
+        string PlaceNow(PlaceDef pl)
+        {
+            switch (pl.id)
+            {
+                case "苏棠家":
+                    if (S.night >= 7) return "\n苏棠被带走了。屋里还是她走时的样子，桌上有半杯没喝完的美禄。";
+                    return PlaceCond("苏棠在家") ? "\n苏棠在家。" : "\n苏棠去楼下便利店上夜班了，早上六点才回来。屋里只有你。";
+                case "阿嫲的香烛店":
+                    return S.seenEvents.Contains("A106") ? "\n铁闸上泼了红漆：「厉鬼滚出去」。" : "";
+            }
+            return "";
         }
 
         /// <summary>地点行动的前提。苏棠做夜班（22:00–6:00 不在家），第 1 夜轮休；第 7 夜起被特别事务署带走问话。</summary>
@@ -355,7 +372,7 @@ namespace ThirtyNights
         string PhoneTrend() => S.night switch
         {
             1 => "#终夜通告 prank 冲上第一。留言全是 meme：「月圆变鬼？我月底变穷鬼啦」。\n新闻：全球屏幕遭黑客攻击，警方呼吁不要转发。",
-            2 or 3 => "#终夜通告 删不掉。有人恢复出厂设置，通告还在。\n政府发言人：「正在调查。」",
+            2 or 3 => "#终夜通告 删不掉。有人恢复出厂设置，通告还在。\n政府发言人：「正在调查。」\n警方：「我们不会因为一条恶作剧通告去找任何人。请民众不要私自行动。」",
             4 => "#倒影慢半秒 第一名。留言开始变了：「这个……是真的吗？」",
             5 or 6 => "#今晚抓鬼 #送货员被误认打死。\n有人开始卖「抓鬼装备」。",
             _ => "#特别事务署接管 #通告是真的。\n没有人再发 meme 了。"
@@ -414,12 +431,25 @@ namespace ThirtyNights
 
         Page ChasePage()
         {
-            var p = new Page { Title = "有人找上门", Blocking = true,
-                Body = $"{S.district} 的热度太高了。巷口有人举着手机，在对照通告上的照片。\n他们朝你这边走过来。" };
-            p.Choices.Add(OptionChoice("chase", "从后巷跑（30 分钟 · 进入「逃」）→ 成功：你甩掉了他们。热度 -15 失败：你被追上，挨了几下才挣脱。伤势 +1"));
-            p.Choices.Add(OptionChoice("chase", "躲进旁边的店里（30 分钟 · 进入「藏」）→ 成功：他们从门口走了过去。热度 -10 失败：店主大喊「他在这里！」伤势 +1 暴露 +10"));
-            if (S.Act >= 2) p.Choices.Add(new Choice("正面对峙", () => { }, "第二幕解锁") { Enabled = false });
-            else p.Choices.Add(new Choice("正面对峙", () => { }, "第二幕才会解锁") { Enabled = false });
+            Page p;
+            if (string.IsNullOrEmpty(S.place))
+            {
+                p = new Page { Title = "有人找上门", Blocking = true,
+                    Body = $"{S.district} 的热度太高了。巷口有人举着手机，在对照通告上的照片。\n他们朝你这边走过来。" };
+                p.Choices.Add(OptionChoice("chase", "从后巷跑（30 分钟 · 进入「逃」）→ 成功：你甩掉了他们。热度 -15 失败：你被追上，挨了几下才挣脱。伤势 +1"));
+                p.Choices.Add(OptionChoice("chase", "躲进旁边的店里（30 分钟 · 进入「藏」）→ 成功：他们从门口走了过去。热度 -10 失败：店主大喊「他在这里！」伤势 +1 暴露 +10"));
+            }
+            else
+            {
+                p = new Page { Title = "有人找上门", Blocking = true,
+                    Body = $"楼下聚了一群人，举着手机在对照通告上的照片。\n有人开始一间一间地敲门。快敲到{S.place}了。" };
+                p.Choices.Add(OptionChoice("chase", "从后窗离开（30 分钟 · 进入「逃」 · 离开地点）→ 成功：你沿着后巷的水管爬下去，回到街上。热度 -15 失败：你从水管上滑下来，摔进后巷。伤势 +1"));
+                p.Choices.Add(OptionChoice("chase", "关灯，躲在屋里不出声（30 分钟 · 进入「藏」）→ 成功：敲门声在门口停了三秒，然后走向下一间。热度 -10 失败：门被撞开，你从后窗逃了出去。伤势 +1 暴露 +10 离开地点"));
+                if (S.place == "苏棠家" && PlaceCond("苏棠在家"))
+                    p.Choices.Add(OptionChoice("chase", "让苏棠去应门（15 分钟 · 苏棠亲密度 -2）→ 苏棠开门，挡在门口：「这里只有我一个。要搜就拿搜查令来。」敲门的人骂了几句，走了。热度 -10"));
+            }
+            p.Choices.Add(new Choice("正面对峙", null, S.Act >= 2 ? "第二幕解锁" : "第二幕才会解锁") { Enabled = false });
+            // 被找上门的人不会留在原地
             return p;
         }
 
@@ -431,8 +461,11 @@ namespace ThirtyNights
             if (sc.place != "-" && sc.place != null) S.place = sc.place;
             bool away = sc.optionsAway != null && sc.optionsAway.Length > 0 &&
                         !string.IsNullOrEmpty(S.lastBroadcast) && S.district != S.lastBroadcast;
-            var text = away ? sc.textAway : sc.text;
-            var opts = away ? sc.optionsAway : sc.options;
+            // 玩家在室内地点时用另一版（例如第 5 夜躲在屋里、第 7 夜就在苏棠家）
+            bool variant = !away && sc.variantOptions != null && sc.variantOptions.Length > 0 && !string.IsNullOrEmpty(S.place) &&
+                           (sc.variantPlace == "*" || sc.variantPlace == S.place);
+            var text = away ? sc.textAway : variant ? sc.variantText : sc.text;
+            var opts = away ? sc.optionsAway : variant ? sc.variantOptions : sc.options;
             var p = new Page { Title = sc.title, Body = Rules.FillSlots(text, S), Blocking = true };
             foreach (var raw in opts)
             {
@@ -518,6 +551,7 @@ namespace ThirtyNights
             }
             if (r.WaitUntil >= 0 && S.hour < r.WaitUntil) Advance(r.WaitUntil - S.hour);
             if (!string.IsNullOrEmpty(r.EnterPlace)) S.place = r.EnterPlace;
+            if (r.LeavePlace) S.place = "";
             S.hideStreak = 0;
             S.Log($"{id}：{Cut(action)}");
             if (show) Done(Cut(action, 16), r.Text, r.Changes);
@@ -534,11 +568,12 @@ namespace ThirtyNights
             var pool = GameData.Abilities.Where(a => a.RarityRank <= maxRank && !S.abilities.Contains(a.Id)).ToList();
             var picks = pool.OrderBy(_ => rng.Next()).Take(3).ToList();
             bool firstDraw = S.drawnNights.Count == 0;
+            bool slept = S.awakeHours < 0.01f && S.hour > 0.3f; // 睡过了零点
             S.drawnNights.Add(S.night);
             var p = new Page { Title = $"第 {S.night} 夜 0:00 · 鬼之权柄", Blocking = true,
-                Body = firstDraw
-                    ? "零点整，你眼前一黑。再睁开眼，你站在阿嫲的香烛店里。\n阿嫲坐在柜台后面，替你点了三支香。「挑一支吧，阿彬。烧完了，就是你的。」"
-                    : "零点。你闻到香灰的味道。眼前又是阿嫲的柜台，三支香在你面前烧着。" };
+                Body = (slept ? "你在梦里回到了阿嫲的香烛店。" : "零点整，你眼前一黑。再睁开眼，你站在阿嫲的香烛店里。") +
+                       (firstDraw ? "\n阿嫲坐在柜台后面，替你点了三支香。「挑一支吧，阿彬。烧完了，就是你的。」"
+                                  : "\n你闻到香灰的味道。三支香在你面前烧着。") };
             foreach (var a in picks)
             {
                 var ab = a;

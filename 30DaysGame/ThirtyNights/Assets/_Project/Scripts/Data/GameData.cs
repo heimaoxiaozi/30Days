@@ -35,6 +35,9 @@ namespace ThirtyNights
         public string eventId;    // 这一场其实是一个固定发生的事件
         public string textAway;   // 玩家不在广播区时的另一版（第 5 夜）
         public string[] optionsAway;
+        public string variantPlace;    // 玩家在这个地点时用另一版（"*" = 任何室内地点）
+        public string variantText;
+        public string[] variantOptions;
     }
     [Serializable] class SceneFile { public SceneDef[] scenes; }
 
