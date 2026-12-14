@@ -4,8 +4,8 @@
 **/[Oo]bj/
 **/[Ll]ogs/
 **/[Uu]ser[Ss]ettings/
-**/[Bb]uild/
-**/[Bb]uilds/
+30DaysGame/**/[Bb]uild/
+30DaysGame/**/[Bb]uilds/
 **/MemoryCaptures/
 **/Recordings/
 *.csproj
