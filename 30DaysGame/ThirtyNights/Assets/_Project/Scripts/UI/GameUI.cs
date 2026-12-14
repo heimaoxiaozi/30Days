@@ -20,17 +20,23 @@ namespace ThirtyNights
             go.AddComponent<GameUI>();
         }
 
-        static readonly Color Bg = new Color32(0x10, 0x12, 0x16, 0xFF);
-        static readonly Color Panel = new Color32(0x1A, 0x1D, 0x23, 0xFF);
-        static readonly Color Btn = new Color32(0x26, 0x2B, 0x33, 0xFF);
-        static readonly Color BtnOff = new Color32(0x1E, 0x21, 0x26, 0xFF);
-        static readonly Color Accent = new Color32(0xC9, 0x4A, 0x4A, 0xFF);
-        static readonly Color TextMain = new Color32(0xE6, 0xE8, 0xEB, 0xFF);
-        static readonly Color TextDim = new Color32(0x9A, 0xA5, 0xB1, 0xFF);
+        // A 风格「都市霓虹恐怖」：近黑底、霓虹红、冷灰字
+        static readonly Color Bg = new Color32(0x0B, 0x0D, 0x11, 0xFF);
+        static readonly Color Panel = new Color32(0x12, 0x15, 0x1B, 0xFF);
+        static readonly Color Line = new Color32(0x1F, 0x24, 0x30, 0xFF);
+        static readonly Color Btn = new Color32(0x16, 0x1A, 0x22, 0xFF);
+        static readonly Color BtnBorder = new Color32(0x2A, 0x31, 0x40, 0xFF);
+        static readonly Color BtnOff = new Color32(0x10, 0x13, 0x18, 0xFF);
+        static readonly Color Accent = new Color32(0xFF, 0x3B, 0x4E, 0xFF);
+        static readonly Color TextMain = new Color32(0xE8, 0xEA, 0xEE, 0xFF);
+        static readonly Color TextBody = new Color32(0xC9, 0xCE, 0xD8, 0xFF);
+        static readonly Color TextDim = new Color32(0x8B, 0x93, 0xA3, 0xFF);
+        const string AccentHex = "#FF3B4E", DimHex = "#8B93A3", OffHex = "#5D6575";
 
         GameManager gm;
         Font font;
-        Text hudTop, hudStats, toast;
+        Text hudTop, hudPlace, hudStats, toast;
+        Image[] tabBars;
         RectTransform content;
         ScrollRect scroll;
         Button[] tabs;
@@ -105,23 +111,38 @@ namespace ThirtyNights
             var top = NewImage("HUD", root, Panel).rectTransform;
             top.anchorMin = new Vector2(0, 1); top.anchorMax = new Vector2(1, 1);
             top.pivot = new Vector2(0.5f, 1); top.sizeDelta = new Vector2(0, 210); top.anchoredPosition = Vector2.zero;
-            hudTop = NewText("Top", top, 46, TextMain, TextAnchor.UpperLeft);
-            Place(hudTop.rectTransform, 40, 24, 40, 110);
-            hudStats = NewText("Stats", top, 34, TextDim, TextAnchor.UpperLeft);
-            Place(hudStats.rectTransform, 40, 100, 40, 10);
+            hudTop = NewText("Top", top, 54, TextMain, TextAnchor.UpperLeft);
+            Place(hudTop.rectTransform, 48, 26, 48, 100);
+            hudPlace = NewText("Place", top, 34, TextDim, TextAnchor.UpperRight);
+            Place(hudPlace.rectTransform, 48, 40, 48, 100);
+            hudStats = NewText("Stats", top, 31, TextDim, TextAnchor.UpperLeft);
+            Place(hudStats.rectTransform, 48, 104, 48, 8);
+            var hudLine = NewImage("Line", top, Line).rectTransform;
+            hudLine.anchorMin = Vector2.zero; hudLine.anchorMax = new Vector2(1, 0); hudLine.pivot = new Vector2(0.5f, 0);
+            hudLine.sizeDelta = new Vector2(0, 3); hudLine.anchoredPosition = Vector2.zero;
 
             // 底部分页
             var bar = NewImage("Tabs", root, Panel).rectTransform;
             bar.anchorMin = Vector2.zero; bar.anchorMax = new Vector2(1, 0);
             bar.pivot = new Vector2(0.5f, 0); bar.sizeDelta = new Vector2(0, 170); bar.anchoredPosition = Vector2.zero;
             var hl = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hl.childForceExpandWidth = true; hl.childForceExpandHeight = true; hl.spacing = 6; hl.padding = new RectOffset(10, 10, 14, 14);
+            hl.childForceExpandWidth = true; hl.childForceExpandHeight = true; hl.spacing = 0; hl.padding = new RectOffset(0, 0, 0, 0);
+            var barLine = NewImage("Line", bar, Line).rectTransform;
+            barLine.anchorMin = new Vector2(0, 1); barLine.anchorMax = Vector2.one; barLine.pivot = new Vector2(0.5f, 1);
+            barLine.sizeDelta = new Vector2(0, 3); barLine.anchoredPosition = Vector2.zero;
+            barLine.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             string[] names = { "剧情", "地图", "手机", "权柄", "背包" };
             tabs = new Button[names.Length];
+            tabBars = new Image[names.Length];
             for (int i = 0; i < names.Length; i++)
             {
                 int idx = i;
-                tabs[i] = NewButton(bar, names[i], 40, () => gm.SelectTab((Tab)idx));
+                tabs[i] = NewButton(bar, names[i], 38, () => gm.SelectTab((Tab)idx));
+                tabs[i].GetComponent<Image>().color = Panel;
+                var tb = NewImage("Active", tabs[i].transform, Accent).rectTransform;
+                tb.anchorMin = new Vector2(0.15f, 1); tb.anchorMax = new Vector2(0.85f, 1); tb.pivot = new Vector2(0.5f, 1);
+                tb.sizeDelta = new Vector2(0, 6); tb.anchoredPosition = Vector2.zero;
+                tabBars[i] = tb.GetComponent<Image>();
             }
 
             // 中间内容（可滚动）
@@ -183,15 +204,23 @@ namespace ThirtyNights
 
             if (s != null)
             {
-                hudTop.text = $"第 {s.night} 夜　{s.Clock}　<size=34><color=#9AA5B1>{s.district}</color></size>";
+                hudTop.text = $"<b>第 {s.night} 夜</b>  <color={AccentHex}>{s.Clock}</color>";
+                hudPlace.text = string.IsNullOrEmpty(s.place) ? s.district : $"{s.district} · {s.place}";
                 string lamps = new string('●', Mathf.Max(0, s.lamps)) + new string('○', Mathf.Max(0, 3 - s.lamps));
-                hudStats.text = $"体力 {s.stamina}　理智 {s.sanity}　鬼化 {s.ghost:0}%　暴露 {s.exposure}\n" +
-                                $"伤势 {s.wounds}/4　魂灯 <color=#E8C07D>{lamps}</color>　令吉 RM{s.ringgit}";
+                string v(int x) => $"<color=#E8EAEE>{x}</color>";
+                hudStats.text = $"体力 {v(s.stamina)}　理智 {v(s.sanity)}　鬼化 <color=#E8EAEE>{s.ghost:0}%</color>　暴露 {v(s.exposure)}\n" +
+                                $"伤势 {v(s.wounds)}/4　魂灯 <color=#FFB84D>{lamps}</color>　令吉 <color=#5EE3A1>RM{s.ringgit}</color>";
             }
-            else { hudTop.text = "三十夜"; hudStats.text = ""; }
+            else { hudTop.text = "<b>三十夜</b>"; hudPlace.text = "终夜通告 · 吉隆坡"; hudStats.text = ""; }
 
             for (int i = 0; i < tabs.Length; i++)
-                tabs[i].GetComponent<Image>().color = (int)gm.CurrentTab == i ? Accent : Btn;
+            {
+                bool on = (int)gm.CurrentTab == i;
+                tabBars[i].enabled = on;
+                var t = tabs[i].GetComponentInChildren<Text>();
+                t.color = on ? Accent : TextDim;
+                t.fontStyle = on ? FontStyle.Bold : FontStyle.Normal;
+            }
 
             switch (gm.CurrentTab)
             {
@@ -227,7 +256,10 @@ namespace ThirtyNights
             {
                 string dd = d; int h = s.GetHeat(d);
                 bool here = d == s.district;
-                var c = new Choice(here ? $"● {d}（你在这里）" : d, () => gm.MoveTo(dd), $"热度 {GameManager.HeatWord(h)}（{h}）") { Enabled = !here };
+                bool far = GameData.IsFar(d) || GameData.IsFar(s.district);
+                string dot = here ? $"<color={AccentHex}>●</color>" : $"<color={OffHex}>○</color>";
+                var c = new Choice($"{dot}  {d}", () => gm.MoveTo(dd),
+                    $"热度 {GameManager.HeatWord(h)} · {h}　" + (here ? "你在这里" : far ? "搭 Grab 1.5 小时" : "搭 Grab 45 分钟")) { Enabled = !here };
                 ChoiceButton(c);
             }
         }
@@ -236,7 +268,11 @@ namespace ThirtyNights
         {
             var s = gm.S;
             Title("手机");
-            Body("<b>热搜</b>\n" + Trending(s.night));
+            var tr = Trending(s.night).Split('　');
+            var sb = new System.Text.StringBuilder("<b>热搜</b>\n");
+            for (int i = 0; i < tr.Length; i++)
+                sb.Append($"<color={(i < 3 ? AccentHex : OffHex)}><b>{i + 1}</b></color>  {tr[i]}\n");
+            Body(sb.ToString().TrimEnd());
             Body("<b>记录</b>\n" + string.Join("\n", s.log.Skip(Mathf.Max(0, s.log.Count - 25)).Reverse()));
         }
 
@@ -281,22 +317,26 @@ namespace ThirtyNights
 
         void Title(string t)
         {
-            var x = NewText("Title", content, 52, TextMain, TextAnchor.UpperLeft);
+            var x = NewText("Title", content, 58, TextMain, TextAnchor.UpperLeft);
             x.text = $"<b>{t}</b>";
         }
 
         void Body(string t)
         {
-            var x = NewText("Body", content, 40, TextMain, TextAnchor.UpperLeft);
-            x.text = t; x.lineSpacing = 1.25f;
+            var x = NewText("Body", content, 40, TextBody, TextAnchor.UpperLeft);
+            x.text = t; x.lineSpacing = 1.35f;
         }
 
         void ChoiceButton(Choice c)
         {
-            var label = c.Label + (string.IsNullOrEmpty(c.Sub) ? "" : $"\n<size=32><color=#9AA5B1>{c.Sub}</color></size>");
-            var b = NewButton(content, label, 40, () => { if (c.Enabled) c.Act?.Invoke(); });
+            string main = c.Enabled ? $"<b>{c.Label}</b>" : $"<color={OffHex}>{c.Label}</color>";
+            var label = main + (string.IsNullOrEmpty(c.Sub) ? "" : $"\n<size=31><color={DimHex}>{c.Sub}</color></size>");
+            var b = NewButton(content, label, 42, () => { if (c.Enabled) c.Act?.Invoke(); });
             b.interactable = c.Enabled;
-            b.GetComponent<Image>().color = c.Enabled ? Btn : BtnOff;
+            var img = b.GetComponent<Image>();
+            img.color = c.Enabled ? Btn : BtnOff;
+            var cb = b.colors; cb.disabledColor = Color.white; cb.highlightedColor = new Color(1.15f, 1.15f, 1.15f); cb.pressedColor = new Color(1.4f, 0.9f, 0.9f); b.colors = cb;
+            var ol = b.gameObject.AddComponent<Outline>(); ol.effectColor = BtnBorder; ol.effectDistance = new Vector2(2, -2);
             var t = b.GetComponentInChildren<Text>();
             t.alignment = TextAnchor.MiddleLeft;
             Place(t.rectTransform, 36, 24, 36, 24);
