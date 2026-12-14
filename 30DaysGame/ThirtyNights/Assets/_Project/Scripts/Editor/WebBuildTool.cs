@@ -36,6 +36,7 @@ namespace ThirtyNights.EditorTools
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
             PlayerSettings.WebGL.decompressionFallback = true;
             PlayerSettings.WebGL.nameFilesAsHashes = false;
+            PlayerSettings.WebGL.template = "PROJECT:ThirtyNights"; // 自适应竖屏的网页模板
             PlayerSettings.defaultWebScreenWidth = 540;
             PlayerSettings.defaultWebScreenHeight = 960;
             PlayerSettings.productName = "三十夜";
