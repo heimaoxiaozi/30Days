@@ -1,0 +1,642 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using UnityEngine;
+
+namespace ThirtyNights
+{
+    public class Choice
+    {
+        public string Label; public string Sub; public Action Act; public bool Enabled = true;
+        public Choice(string label, Action act, string sub = null) { Label = label; Act = act; Sub = sub; }
+    }
+
+    public class Page
+    {
+        public string Title; public string Body; public List<Choice> Choices = new List<Choice>();
+        public bool Blocking; // 必须先处理（剧情、事件、广播、抽权柄）
+    }
+
+    public enum Tab { Story, Map, Phone, Ability, Bag }
+
+    /// <summary>游戏流程：时间、广播、抽权柄、固定剧情、随机事件、死亡。</summary>
+    public class GameManager
+    {
+        public GameState S;
+        public Page Current;
+        public Tab CurrentTab = Tab.Story;
+        public event Action Changed;
+        readonly System.Random rng = new System.Random();
+        readonly Queue<Func<Page>> pending = new Queue<Func<Page>>();
+
+        public void Boot()
+        {
+            GameData.Load();
+            var saved = GameState.LoadOrNull();
+            var p = new Page { Title = "三十夜", Blocking = true,
+                Body = "终夜通告 · 吉隆坡\n\n试玩版：序章到第 7 夜。\n\n每个选择都会花掉游戏里的时间。一天 24 小时，6:00、12:00、18:00 会广播你在哪个区；不睡觉太久会掉体力和理智。\n\n每次选择后自动存档，不能回档。" };
+            if (saved != null && !saved.ended)
+                p.Choices.Add(new Choice("继续", () => { S = saved; Hub(); }, $"第 {saved.night} 夜 {saved.Clock} · {saved.district}{(string.IsNullOrEmpty(saved.place) ? "" : " · " + saved.place)}"));
+            p.Choices.Add(new Choice("新的一局", NewGame));
+            Show(p);
+        }
+
+        void NewGame()
+        {
+            GameState.DeleteSave();
+            S = new GameState();
+            foreach (var d in GameData.Districts) S.AddHeat(d, 0);
+            S.Log("通告出现。");
+            Show(ScenePage(GameData.Scenes.FirstOrDefault(x => x.id == "prologue")));
+        }
+
+        // ---------------- 页面 ----------------
+
+        void Show(Page p) { Current = p; CurrentTab = Tab.Story; Changed?.Invoke(); }
+
+        public void SelectTab(Tab t)
+        {
+            if (S == null) return;
+            if (Current != null && Current.Blocking && t != Tab.Story) { Toast = "先处理眼前的事。"; Changed?.Invoke(); return; }
+            CurrentTab = t;
+            if (t == Tab.Story && (Current == null || !Current.Blocking)) Current = HubPage();
+            Changed?.Invoke();
+        }
+
+        public string Toast;
+
+        void Done(string title, string body, List<string> changes = null)
+        {
+            S.Save();
+            var p = new Page { Title = title, Blocking = true, Body = body };
+            if (changes != null && changes.Count > 0) p.Body += "\n\n<color=#9AA5B1>" + string.Join("　", changes) + "</color>";
+            p.Choices.Add(new Choice("继续", Next));
+            Show(p);
+        }
+
+        /// <summary>处理完一件事之后：按顺序检查有没有必须先发生的事。</summary>
+        void Next()
+        {
+            if (S.ended) return;
+            if (S.wounds >= 4) { LoseLamp("伤得太重，你倒在地上。"); return; }
+            if (S.sanity <= 0) { S.sanity = 30; LoseLamp("理智归零。你在街上大笑，然后什么都不记得了。"); return; }
+            if (pending.Count > 0) { Show(pending.Dequeue()()); return; }
+
+            if (NeedDraw()) { Show(DrawPage()); return; }
+
+            var due = GameData.Scenes.FirstOrDefault(sc => !S.doneScenes.Contains(sc.id) &&
+                        (S.night > sc.night || (S.night == sc.night && S.hour >= sc.hour)));
+            if (due != null)
+            {
+                // 条件不满足（例如没有赴约）就跳过这一场
+                if (!string.IsNullOrEmpty(due.requires) && !S.flags.Contains(due.requires)) { S.doneScenes.Add(due.id); Next(); return; }
+                // 固定发生的事件
+                if (!string.IsNullOrEmpty(due.eventId))
+                {
+                    S.doneScenes.Add(due.id);
+                    var ev = GameData.Event(due.eventId);
+                    if (ev != null && !S.seenEvents.Contains(ev.Id)) { Show(EventPage(ev)); return; }
+                    Next(); return;
+                }
+                Show(ScenePage(due)); return;
+            }
+
+            Hub();
+        }
+
+        void Hub() { S.Save(); Show(HubPage()); }
+
+        // ---------------- 时间 ----------------
+
+        public const float Tick = 0.25f; // 最小时间单位：15 分钟
+
+        void Advance(float hours, bool sleeping = false)
+        {
+            // 对齐到 15 分钟
+            float left = Mathf.Round(hours / Tick) * Tick;
+            while (left > 0.001f)
+            {
+                float step = Tick;
+                float before = S.hour;
+                S.hour += step; left -= step;
+                if (!sleeping)
+                {
+                    S.awakeHours += step;
+                    if (S.awakeHours > 18) S.stamina = Mathf.Max(0, S.stamina - Drain(ref S.staminaAcc, step * 3f));
+                    if (S.awakeHours > 36) S.sanity = Mathf.Max(0, S.sanity - Drain(ref S.sanityAcc, step * 5f));
+                }
+                foreach (int b in new[] { 6, 12, 18 })
+                    if (before < b && S.hour >= b) QueueBroadcast(b);
+                if (S.hour >= 24f)
+                {
+                    S.hour -= 24f; S.night++;
+                    S.Log($"第 {S.night} 夜开始。");
+                }
+                // 热度每小时降 2
+                int cool = Drain(ref S.heatAcc, step * 2f);
+                if (cool > 0) foreach (var h in S.heat) h.value = Mathf.Max(0, h.value - cool);
+            }
+        }
+
+        /// <summary>把小数累积起来，满 1 才扣，避免 15 分钟一格时被四舍五入放大。</summary>
+        static int Drain(ref float acc, float amount)
+        {
+            acc += amount;
+            int whole = Mathf.FloorToInt(acc);
+            acc -= whole;
+            return whole;
+        }
+
+        void QueueBroadcast(int hourMark)
+        {
+            if (S.night == 7 && hourMark == 6) return; // 第 7 夜 6:00 由接管剧情代替
+            string d = S.district; int night = S.night;
+            pending.Enqueue(() =>
+            {
+                S.lastBroadcast = d;
+                int add = 10 + S.exposure / 4;
+                S.AddHeat(d, add);
+                bool first = !S.flags.Contains("第一次广播");
+                if (first) S.flags.Add("第一次广播");
+                S.SetUse("trend", -1); S.SetUse("look", -1);
+                S.Log($"{hourMark}:00 广播：{d}");
+                var p = new Page { Title = $"{hourMark}:00 广播", Blocking = true,
+                    Body = $"所有手机同时震动。\n\n【终夜通告】候选人马影彬目前位于：{d}。\n\n{d} 热度 +{add}（现在 {S.GetHeat(d)}）" };
+                if (first) p.Body += "\n\n<color=#E8C07D>每天 6:00、12:00、18:00 会公开你所在的区。0:00 到 6:00 是静默期。</color>";
+                var a115 = GameData.Event("A115");
+                if (first && a115 != null && !S.seenEvents.Contains("A115"))
+                    p.Choices.Add(new Choice("继续", () => Show(EventPage(a115))));
+                else if (S.GetHeat(d) >= 50)
+                    p.Choices.Add(new Choice("继续", () => Show(ChasePage())));
+                else p.Choices.Add(new Choice("继续", Next));
+                return p;
+            });
+        }
+
+        // ---------------- 自由行动 ----------------
+
+        Page HubPage()
+        {
+            int heat = S.GetHeat(S.district);
+            string status = $"第 {S.night} 夜 · {S.Clock}　距离月圆还有 {30 - S.night} 夜\n" +
+                            $"这一区的热度：{HeatWord(heat)}（{heat}）\n" +
+                            (S.awakeHours > 18 ? $"<color=#E57373>你已经 {S.awakeHours:0} 小时没睡了。</color>\n" : "") +
+                            (S.hour < 6 ? "<color=#9AA5B1>静默期：现在不会广播你的位置。</color>\n" : "");
+            var place = string.IsNullOrEmpty(S.place) ? null : GameData.Place(S.place);
+            if (!string.IsNullOrEmpty(S.place) && place == null) S.place = "";
+            return place != null ? PlacePage(place, status) : StreetPage(status);
+        }
+
+        Page StreetPage(string status)
+        {
+            var p = new Page { Title = $"{S.district} · 街上", Body = status };
+            AddLookAndTrend(p, "停下来看一眼四周");
+            p.Choices.Add(new Choice("在这一区四处走动", Wander, "花 1 小时 · 可能遇到事情"));
+            int[] hideGain = { 5, 3, 1, 0 };
+            int gain = hideGain[Mathf.Min(S.hideStreak, hideGain.Length - 1)];
+            p.Choices.Add(new Choice("找个角落躲起来", Hide,
+                gain > 0 ? $"花 30 分钟 · 暴露 -{gain}" : "花 30 分钟 · 躲太久了，已经没有用，还可能被注意到"));
+
+            // 这一区可以去的地方
+            foreach (var pl in GameData.Places.Where(x => x.district == S.district))
+            {
+                var target = pl;
+                bool known = string.IsNullOrEmpty(pl.requires) || S.flags.Contains(pl.requires);
+                if (!known) continue;
+                p.Choices.Add(new Choice($"去「{pl.id}」", () => EnterPlace(target), "花 15 分钟"));
+            }
+            p.Choices.Add(new Choice("搭 Grab 去别的区", () => SelectTab(Tab.Map), "打开地图"));
+            p.Choices.Add(new Choice("在街边找个地方睡", () => Show(SleepMenu(0.35f, "街边")), "很危险，容易被人发现"));
+            return p;
+        }
+
+        Page PlacePage(PlaceDef pl, string status)
+        {
+            var p = new Page { Title = $"{pl.id} · {S.district}", Body = pl.desc + "\n\n" + status };
+            for (int i = 0; i < pl.actions.Length; i++)
+            {
+                var a = pl.actions[i];
+                string key = $"pl:{pl.id}:{i}";
+                string opt = a.text;
+                var (label, hours) = Rules.Preview(opt);
+                var (action, cost) = Rules.SplitLabel(label, hours, S, opt);
+                if (!InWindow(a.time)) { p.Choices.Add(new Choice(action, null, $"现在不行（{a.time}）") { Enabled = false }); continue; }
+                int wait = a.cooldown > 0 ? CooldownLeft(key, Mathf.RoundToInt(a.cooldown * 60)) : 0;
+                if (a.cooldown >= 999 && S.GetUse(key) >= 0) continue; // 只能做一次的，做过就不再显示
+                if (wait > 0) { p.Choices.Add(new Choice(action, null, $"刚做过（{FormatWait(wait)}后再来）") { Enabled = false }); continue; }
+                int price = Rules.Price(opt);
+                if (price > S.ringgit) { p.Choices.Add(new Choice(action, null, cost + " · 钱不够") { Enabled = false }); continue; }
+                p.Choices.Add(new Choice(action, () =>
+                {
+                    MarkUsed(key);
+                    Resolve(opt, pl.id, action);
+                }, cost));
+            }
+            AddLookAndTrend(p, "从这里看一眼外面");
+            if (pl.sleepRisk >= 0)
+            {
+                bool needRoom = pl.id == "廉价旅社" && !S.flags.Contains("旅社房间");
+                p.Choices.Add(new Choice("在这里睡", () => Show(SleepMenu(pl.sleepRisk, pl.id)),
+                    needRoom ? "要先开一间房" : (pl.sleepRisk <= 0.05f ? "比较安全" : "有一点风险")) { Enabled = !needRoom });
+            }
+            p.Choices.Add(new Choice($"离开「{pl.id}」", () =>
+            {
+                Advance(0.25f); S.place = ""; S.hideStreak = 0;
+                Done("离开", $"你离开了{pl.id}，回到{S.district}的街上。", new List<string> { "15 分钟" });
+            }, "花 15 分钟"));
+            return p;
+        }
+
+        void AddLookAndTrend(Page p, string lookLabel)
+        {
+            // 同一件事重复做没有新收获：看四周、刷热搜要隔 1 小时或等下一次广播
+            int lookWait = CooldownLeft("look", 60);
+            p.Choices.Add(new Choice(lookLabel, LookAround,
+                lookWait > 0 ? $"刚看过，没有变化（{lookWait} 分钟后再看）" : "花 15 分钟") { Enabled = lookWait == 0 });
+            int trendWait = CooldownLeft("trend", 60);
+            p.Choices.Add(new Choice("刷一下手机热搜", () =>
+            {
+                Advance(0.25f); MarkUsed("trend"); S.hideStreak = 0;
+                Done("热搜", PhoneTrend(), new List<string> { "15 分钟" });
+            }, trendWait > 0 ? $"刚刷过，没有新消息（{trendWait} 分钟后或下次广播后）" : "花 15 分钟") { Enabled = trendWait == 0 });
+        }
+
+        void EnterPlace(PlaceDef pl)
+        {
+            Advance(0.25f); S.place = pl.id; S.hideStreak = 0;
+            S.Log($"进入 {pl.id}");
+            Hub();
+        }
+
+        Page SleepMenu(float risk, string where)
+        {
+            var p = new Page { Title = "睡觉", Blocking = true,
+                Body = where == "街边" ? "你缩在一排店屋的五脚基下面。随时可能有人经过。" : $"你在{where}找了个角落躺下。" };
+            foreach (int h in new[] { 2, 4, 6, 8 })
+            {
+                int hh = h;
+                p.Choices.Add(new Choice($"睡 {h} 小时", () => Sleep(hh, risk),
+                    $"体力 +{h * 8} · 理智 +{h * 3}" + (h >= 6 ? " · 伤势 -1" : "")));
+            }
+            p.Choices.Add(new Choice("算了，不睡", Hub));
+            return p;
+        }
+
+        bool InWindow(string w)
+        {
+            if (string.IsNullOrEmpty(w)) return true;
+            var m = System.Text.RegularExpressions.Regex.Match(w, @"(\d+):\d+\s*[–\-~]\s*(\d+):\d+");
+            if (!m.Success) return true;
+            int a = int.Parse(m.Groups[1].Value), b = int.Parse(m.Groups[2].Value);
+            return a < b ? S.hour >= a && S.hour < b : S.hour >= a || S.hour < b;
+        }
+
+        static string FormatWait(int minutes) => minutes >= 60 ? $"{minutes / 60} 小时" : $"{minutes} 分钟";
+
+        void Hide()
+        {
+            int[] hideGain = { 5, 3, 1, 0 };
+            int gain = hideGain[Mathf.Min(S.hideStreak, hideGain.Length - 1)];
+            Advance(0.5f);
+            S.hideStreak++;
+            var ch = new List<string>();
+            string text;
+            if (gain > 0)
+            {
+                S.exposure = Mathf.Max(0, S.exposure - gain); S.AddHeat(S.district, -gain);
+                ch.Add($"暴露 -{gain}"); ch.Add($"热度 -{gain}");
+                text = S.hideStreak == 1 ? "你在一条后巷的冷气机后面坐了半个小时。" : "你还躲在同一个地方。外面的声音听起来没那么近了，但也没走远。";
+            }
+            else if (rng.NextDouble() < 0.35)
+            {
+                S.exposure = Mathf.Min(100, S.exposure + 10); ch.Add("暴露 +10");
+                text = "你在同一个角落待太久了。一个收垃圾的 Uncle 第三次经过，停下来多看了你一眼，然后拿出手机。";
+            }
+            else text = "你继续躲着。什么都没有改变，只有时间过去了。";
+            Done("躲起来", text, ch);
+        }
+
+        int AbsMinutes => (S.night - 1) * 1440 + Mathf.RoundToInt(S.hour * 60);
+        void MarkUsed(string key) { S.SetUse(key, AbsMinutes); }
+        int CooldownLeft(string key, int minutes)
+        {
+            int last = S.GetUse(key);
+            if (last < 0) return 0;
+            return Mathf.Max(0, last + minutes - AbsMinutes);
+        }
+
+        void LookAround()
+        {
+            Advance(0.25f); MarkUsed("look"); S.hideStreak = 0;
+            int h = S.GetHeat(S.district);
+            string seen = h >= 67 ? "街上至少有三个人在对照手机上的照片找人。有一个已经往你这边看了。"
+                        : h >= 34 ? "对面 Mamak 档有两个人一直在看手机，又抬头看街上的人。"
+                        : "街上的人各忙各的。没有人在找你，至少现在没有。";
+            if (S.hour < 6) seen += "\n现在是静默期，通告不会报你的位置。";
+            Done("看一眼四周", seen, new List<string> { "15 分钟" });
+        }
+
+        string PhoneTrend() => S.night switch
+        {
+            1 => "#终夜通告 prank 冲上第一。留言全是 meme：「月圆变鬼？我月底变穷鬼啦」。\n新闻：全球屏幕遭黑客攻击，警方呼吁不要转发。",
+            2 or 3 => "#终夜通告 删不掉。有人恢复出厂设置，通告还在。\n政府发言人：「正在调查。」",
+            4 => "#倒影慢半秒 第一名。留言开始变了：「这个……是真的吗？」",
+            5 or 6 => "#今晚抓鬼 #送货员被误认打死。\n有人开始卖「抓鬼装备」。",
+            _ => "#特别事务署接管 #通告是真的。\n没有人再发 meme 了。"
+        };
+
+        void Wander()
+        {
+            Advance(1); S.hideStreak = 0;
+            var pool = GameData.Events.Where(e => Rules.EventAvailable(e, S)).ToList();
+            // 第一幕专属事件优先一点
+            var act = pool.Where(e => e.Pool == "第一幕").ToList();
+            var pick = (act.Count > 0 && rng.NextDouble() < 0.6) ? act[rng.Next(act.Count)]
+                     : pool.Count > 0 ? pool[rng.Next(pool.Count)] : null;
+            if (pick == null)
+            {
+                S.exposure = Mathf.Min(100, S.exposure + 2);
+                Done("四处走动", "你走了一个小时。路上有人多看了你两眼，但什么都没发生。", new List<string> { "暴露 +2" });
+                return;
+            }
+            pending.Enqueue(() => EventPage(pick));
+            Next();
+        }
+
+        void Sleep(int hours, float risk)
+        {
+            int heat = S.GetHeat(S.district);
+            Advance(hours, sleeping: true);
+            S.awakeHours = 0; S.hideStreak = 0;
+            S.stamina = Mathf.Min(100, S.stamina + hours * 8);
+            S.sanity = Mathf.Min(100, S.sanity + hours * 3);
+            var ch = new List<string> { $"体力 +{hours * 8}", $"理智 +{hours * 3}" };
+            if (hours >= 6 && S.wounds > 0) { S.wounds--; ch.Add("伤势 -1"); }
+            if (S.place == "廉价旅社") S.flags.Remove("旅社房间");
+            double wake = risk + heat / 250.0;
+            if (rng.NextDouble() < wake)
+            {
+                pending.Enqueue(ChasePage);
+                Done("被吵醒", string.IsNullOrEmpty(S.place) ? "有人用脚踢你：「喂，你是不是那个……」" : "你被门外的脚步声吵醒。有人在一间一间地敲门。", ch);
+                return;
+            }
+            Done("睡觉", $"你睡了 {hours} 小时。梦里什么都没有。", ch);
+        }
+
+        public void MoveTo(string d)
+        {
+            if (Current != null && Current.Blocking) return;
+            float h = (GameData.IsFar(d) || GameData.IsFar(S.district)) ? 1.5f : 0.75f;
+            Advance(h);
+            string from = S.district;
+            S.district = d; S.place = ""; S.hideStreak = 0;
+            S.Log($"从 {from} 到 {d}");
+            Done("移动", $"你搭 Grab 从 {from} 到了 {d}，一路低着头。", new List<string> { h < 1 ? $"{h * 60:0} 分钟" : $"{h:0.#} 小时" });
+        }
+
+        // ---------------- 追兵 ----------------
+
+        Page ChasePage()
+        {
+            var p = new Page { Title = "有人找上门", Blocking = true,
+                Body = $"{S.district} 的热度太高了。巷口有人举着手机，在对照通告上的照片。\n他们朝你这边走过来。" };
+            p.Choices.Add(OptionChoice("chase", "从后巷跑（30 分钟 · 进入「逃」）→ 成功：你甩掉了他们。热度 -15 失败：你被追上，挨了几下才挣脱。伤势 +1"));
+            p.Choices.Add(OptionChoice("chase", "躲进旁边的店里（30 分钟 · 进入「藏」）→ 成功：他们从门口走了过去。热度 -10 失败：店主大喊「他在这里！」伤势 +1 暴露 +10"));
+            if (S.Act >= 2) p.Choices.Add(new Choice("正面对峙", () => { }, "第二幕解锁") { Enabled = false });
+            else p.Choices.Add(new Choice("正面对峙", () => { }, "第二幕才会解锁") { Enabled = false });
+            return p;
+        }
+
+        // ---------------- 剧情与事件 ----------------
+
+        Page ScenePage(SceneDef sc)
+        {
+            if (!string.IsNullOrEmpty(sc.district)) S.district = sc.district;
+            if (sc.place != "-" && sc.place != null) S.place = sc.place;
+            bool away = sc.optionsAway != null && sc.optionsAway.Length > 0 &&
+                        !string.IsNullOrEmpty(S.lastBroadcast) && S.district != S.lastBroadcast;
+            var text = away ? sc.textAway : sc.text;
+            var opts = away ? sc.optionsAway : sc.options;
+            var p = new Page { Title = sc.title, Body = Rules.FillSlots(text, S), Blocking = true };
+            foreach (var raw in opts)
+            {
+                string o = raw;
+                if (!Rules.Requirement(ref o, S)) continue;
+                o = Rules.FillSlots(o, S);
+                var (label, hours) = Rules.Preview(o);
+                var (action, cost) = Rules.SplitLabel(label, hours, S, o);
+                int price = Rules.Price(o);
+                p.Choices.Add(new Choice(action, () =>
+                {
+                    S.doneScenes.Add(sc.id);
+                    var r = Resolve(o, sc.id, action, false);
+                    string body = r.Text;
+                    if (!string.IsNullOrEmpty(sc.after))
+                    {
+                        Rules.ApplyText(sc.after, S, sc.id + "/after");
+                        body += "\n\n" + sc.after;
+                    }
+                    if (sc.id == "n7_takeover") { EndDemo(body, r.Changes); return; }
+                    if (sc.id == "n5_live")
+                    {
+                        var a112 = GameData.Event("A112");
+                        if (a112 != null && !S.seenEvents.Contains("A112")) pending.Enqueue(() => EventPage(a112));
+                    }
+                    if (!string.IsNullOrEmpty(sc.next))
+                    {
+                        var nx = GameData.Scenes.FirstOrDefault(x => x.id == sc.next);
+                        if (nx != null)
+                        {
+                            // 补上路程时间，直接接下一场
+                            if (S.night == nx.night && S.hour < nx.hour) Advance(nx.hour - S.hour);
+                            var ch = r.Changes;
+                            var pg = new Page { Title = sc.title, Blocking = true, Body = body + (ch.Count > 0 ? "\n\n<color=#9AA5B1>" + string.Join("　", ch) + "</color>" : "") };
+                            pg.Choices.Add(new Choice("继续", () => Show(ScenePage(nx))));
+                            S.Save(); Show(pg); return;
+                        }
+                    }
+                    Done(sc.title, body, r.Changes);
+                }, price > S.ringgit ? cost + " · 钱不够" : cost) { Enabled = price <= S.ringgit });
+            }
+            return p;
+        }
+
+        Page EventPage(EventDef e)
+        {
+            var p = new Page { Title = $"{e.Type} · {e.Id}", Blocking = true,
+                Body = Rules.FillSlots(e.Scene, S) + (string.IsNullOrEmpty(e.Detail) ? "" : "\n\n" + Rules.FillSlots(e.Detail, S)) };
+            foreach (var opt in e.Options)
+            {
+                string o = opt;
+                if (!Rules.Requirement(ref o, S)) continue;
+                p.Choices.Add(OptionChoice(e.Id, Rules.FillSlots(o, S)));
+            }
+            S.seenEvents.Add(e.Id);
+            return p;
+        }
+
+        Choice OptionChoice(string id, string option)
+        {
+            var (label, hours) = Rules.Preview(option);
+            var (action, cost) = Rules.SplitLabel(label, hours, S, option);
+            int price = Rules.Price(option);
+            return new Choice(action, () => Resolve(option, id, action),
+                price > S.ringgit ? cost + " · 钱不够" : cost) { Enabled = price <= S.ringgit };
+        }
+
+        /// <summary>执行一个文字选项：算结果、走时间、移动、进出地点。show=false 时只算不显示。</summary>
+        Rules.Outcome Resolve(string option, string id, string action, bool show = true)
+        {
+            var r = Rules.Resolve(option, S, id);
+            Advance(r.Hours, r.Sleep);
+            if (r.Sleep) S.awakeHours = 0;
+            if (!string.IsNullOrEmpty(r.MoveTo))
+            {
+                string to = r.MoveTo;
+                if (to == "别区")
+                {
+                    var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList();
+                    to = near[rng.Next(near.Count)];
+                }
+                if (to != S.district) { S.district = to; S.place = ""; r.Changes.Add("到了 " + to); }
+            }
+            if (r.WaitUntil >= 0 && S.hour < r.WaitUntil) Advance(r.WaitUntil - S.hour);
+            if (!string.IsNullOrEmpty(r.EnterPlace)) S.place = r.EnterPlace;
+            S.hideStreak = 0;
+            S.Log($"{id}：{Cut(action)}");
+            if (show) Done(Cut(action, 16), r.Text, r.Changes);
+            return r;
+        }
+
+        // ---------------- 权柄三选一 ----------------
+
+        bool NeedDraw() => S.night % 2 == 0 && !S.drawnNights.Contains(S.night);
+
+        Page DrawPage()
+        {
+            int maxRank = S.Act - 1;
+            var pool = GameData.Abilities.Where(a => a.RarityRank <= maxRank && !S.abilities.Contains(a.Id)).ToList();
+            var picks = pool.OrderBy(_ => rng.Next()).Take(3).ToList();
+            bool firstDraw = S.drawnNights.Count == 0;
+            S.drawnNights.Add(S.night);
+            var p = new Page { Title = $"第 {S.night} 夜 0:00 · 鬼之权柄", Blocking = true,
+                Body = firstDraw
+                    ? "零点整，你眼前一黑。再睁开眼，你站在阿嫲的香烛店里。\n阿嫲坐在柜台后面，替你点了三支香。「挑一支吧，阿彬。烧完了，就是你的。」"
+                    : "零点。你闻到香灰的味道。眼前又是阿嫲的柜台，三支香在你面前烧着。" };
+            foreach (var a in picks)
+            {
+                var ab = a;
+                p.Choices.Add(new Choice($"{ab.Name}（{ab.Rarity} · {ab.Type}）", () => TakeAbility(ab),
+                    $"{ab.Effect}\n弱点：{ab.Weakness}　鬼化 {ab.GhostCost}"));
+            }
+            if (picks.Count == 0) p.Choices.Add(new Choice("（权柄池是空的）", Next));
+            return p;
+        }
+
+        void TakeAbility(AbilityDef ab)
+        {
+            var memo = GameState.LoadMemo();
+            if (!memo.abilitiesSeen.Contains(ab.Id)) { memo.abilitiesSeen.Add(ab.Id); GameState.SaveMemo(memo); }
+            if (S.abilities.Count < GameState.MaxAbilitySlots)
+            {
+                S.abilities.Add(ab.Id);
+                Done("觉醒", $"你得到了【{ab.Name}】。\n\n{ab.Effect}\n弱点：{ab.Weakness}");
+                return;
+            }
+            var p = new Page { Title = "权柄栏满了", Blocking = true, Body = $"最多 5 个。要放弃哪一个，换成【{ab.Name}】？" };
+            foreach (var id in S.abilities.ToList())
+            {
+                var old = GameData.Ability(id); string oid = id;
+                p.Choices.Add(new Choice($"放弃【{old?.Name ?? id}】", () =>
+                {
+                    S.abilities[S.abilities.IndexOf(oid)] = ab.Id;
+                    Done("觉醒", $"【{old?.Name}】的香灭了。你得到了【{ab.Name}】。");
+                }));
+            }
+            p.Choices.Add(new Choice($"不要【{ab.Name}】", () => Done("放弃", "你把那支香掐灭了。")));
+            Show(p);
+        }
+
+        public void UseAbility(string id)
+        {
+            if (Current != null && Current.Blocking) return;
+            var a = GameData.Ability(id); if (a == null) return;
+            int left = UsesLeft(a);
+            if (left == 0) { Toast = $"【{a.Name}】今天的次数用完了。"; Changed?.Invoke(); return; }
+            S.SetUse(UseKey(a), S.GetUse(UseKey(a)) < 0 ? 1 : S.GetUse(UseKey(a)) + 1);
+            S.hideStreak = 0;
+            float cost = 2f;
+            var m = System.Text.RegularExpressions.Regex.Match(a.GhostCost, @"(\d+)");
+            if (m.Success) cost = float.Parse(m.Groups[1].Value);
+            S.ghost = Mathf.Min(100, S.ghost + cost);
+            Advance(0.25f);
+            var ch = new List<string> { $"鬼化 +{cost}%" };
+            string body = $"你用了【{a.Name}】。\n\n{a.Effect}";
+            switch (a.Type)
+            {
+                case "隐匿": S.exposure = Mathf.Max(0, S.exposure - 10); ch.Add("暴露 -10"); break;
+                case "位移": S.AddHeat(S.district, -15); ch.Add("热度 -15"); break;
+                case "干扰控制": S.AddHeat(S.district, -8); ch.Add("热度 -8"); break;
+                default: body += "\n\n<color=#9AA5B1>（试玩版：侦察和叙事类的效果之后接进事件里）</color>"; break;
+            }
+            S.Log($"使用 {a.Name}");
+            Done(a.Name, body, ch);
+        }
+
+        /// <summary>权柄次数：「每天 N 次」按夜计算，「整局一次」只能用一次。</summary>
+        string UseKey(AbilityDef a) => a.Uses.Contains("整局") ? $"ab:{a.Id}" : $"ab:{a.Id}:{S.night}";
+
+        public int UsesLeft(AbilityDef a)
+        {
+            int max = 1;
+            var m = System.Text.RegularExpressions.Regex.Match(a.Uses ?? "", @"(\d+)\s*次");
+            if (m.Success) max = int.Parse(m.Groups[1].Value);
+            int used = Mathf.Max(0, S.GetUse(UseKey(a)));
+            return Mathf.Max(0, max - used);
+        }
+
+        // ---------------- 死亡与结束 ----------------
+
+        void LoseLamp(string why)
+        {
+            S.lamps--; S.deaths++; S.wounds = 1;
+            S.Log("一盏魂灯熄灭。");
+            if (S.lamps <= 0)
+            {
+                S.ended = true;
+                var memo = GameState.LoadMemo(); memo.runs++; GameState.SaveMemo(memo);
+                GameState.DeleteSave();
+                var e = new Page { Title = "易主", Blocking = true,
+                    Body = why + "\n\n三盏魂灯都灭了。\n杀你的人站起来，手机屏幕上的名字换成了他的。\n倒计时没有重来。现在轮到他被全城追杀。" };
+                e.Choices.Add(new Choice("从第 1 夜重新开始（备忘录保留）", Boot));
+                Show(e);
+                return;
+            }
+            S.Save();
+            var p = new Page { Title = "魂灯熄灭", Blocking = true,
+                Body = why + $"\n\n你在原地醒过来。身上的伤合上了一半。\n还剩 {S.lamps} 盏魂灯。" };
+            p.Choices.Add(new Choice("继续", Next));
+            Show(p);
+        }
+
+        void EndDemo(string body, List<string> changes)
+        {
+            S.ended = true; S.Save();
+            var sb = new StringBuilder(body);
+            sb.Append($"\n\n—— 试玩版结束 ——\n死亡 {S.deaths} 次　鬼化 {S.ghost:0}%　罪孽 {S.sin}　遇到事件 {S.seenEvents.Count} 个");
+            sb.Append($"\n\n数据问题 {Rules.DataIssues.Count} 条（在「背包」页查看，也写进了 Console）");
+            var p = new Page { Title = "第一幕结束", Blocking = true, Body = sb.ToString() };
+            p.Choices.Add(new Choice("回到标题", Boot));
+            Show(p);
+        }
+
+        public void Restart() { GameState.DeleteSave(); S = null; Boot(); }
+
+        // ---------------- 工具 ----------------
+
+        static string Hours(float h) => h <= 0 ? null : $"{h:0.#} 小时";
+        static string Cut(string s, int n = 30) => s.Length > n ? s.Substring(0, n) + "…" : s;
+        public static string HeatWord(int h) => h >= 67 ? "高" : h >= 34 ? "中" : "低";
+    }
+}

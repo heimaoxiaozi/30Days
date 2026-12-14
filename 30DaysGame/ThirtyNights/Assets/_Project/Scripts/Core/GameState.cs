@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace ThirtyNights
+{
+    [Serializable] public class IntPair { public string key; public int value; }
+
+    /// <summary>一局游戏的全部存档数据。每次选择后自动保存，没有手动存档，也不能回档。</summary>
+    [Serializable]
+    public class GameState
+    {
+        public int night = 1;          // 第几夜（0:00 换日）
+        public float hour = 0f;        // 0–24
+        public float awakeHours = 0f;  // 连续没睡的小时数
+        public float staminaAcc, sanityAcc, heatAcc; // 15 分钟一格时的小数累积
+        public string district = "Bangsar South";
+        public string place = "";          // 区里的具体地点；空 = 在街上
+        public string lastBroadcast = "";  // 最近一次广播公布的区
+
+        public int stamina = 100;      // 体力
+        public int sanity = 100;       // 理智
+        public float ghost = 0f;       // 鬼化度 %
+        public int exposure = 0;       // 暴露度 0–100
+        public int wounds = 0;         // 伤势等级 0–4
+        public int lamps = 3;          // 魂灯
+        public int sin = 0;            // 罪孽（隐藏）
+        public int ringgit = 300;      // 令吉
+
+        public List<string> abilities = new List<string>(); // 最多 5 个
+        public List<string> gear = new List<string> { "手机" };
+        public List<string> seenEvents = new List<string>();
+        public List<string> doneScenes = new List<string>();
+        public List<string> flags = new List<string> { "公司门禁" };
+        public List<IntPair> heat = new List<IntPair>();      // 各区热度
+        public List<IntPair> intimacy = new List<IntPair>();  // 亲密度
+        public List<string> log = new List<string>();
+        public List<int> drawnNights = new List<int>();
+        public int deaths = 0;
+        public int hideStreak = 0;                             // 连续躲藏次数
+        public List<IntPair> lastUse = new List<IntPair>();    // 动作上次使用的时间（分钟）
+        public bool ended = false;
+
+        public const int MaxAbilitySlots = 5;
+        public int Act => night <= 7 ? 1 : night <= 15 ? 2 : night <= 23 ? 3 : 4;
+        public string Clock => $"{(int)hour:00}:{Mathf.RoundToInt((hour % 1f) * 60) % 60:00}";
+
+        public int GetHeat(string d) => Find(heat, d)?.value ?? 0;
+        public void AddHeat(string d, int v) => Add(heat, d, v, 0, 100);
+        public int GetIntimacy(string who) => Find(intimacy, who)?.value ?? 0;
+        public void AddIntimacy(string who, int v) => Add(intimacy, who, v, -50, 100);
+
+        public int GetUse(string k) => Find(lastUse, k)?.value ?? -1;
+        public void SetUse(string k, int minutes)
+        {
+            var p = Find(lastUse, k);
+            if (p == null) { p = new IntPair { key = k }; lastUse.Add(p); }
+            p.value = minutes;
+        }
+
+        static IntPair Find(List<IntPair> l, string k) => l.Find(p => p.key == k);
+        static void Add(List<IntPair> l, string k, int v, int min, int max)
+        {
+            var p = Find(l, k);
+            if (p == null) { p = new IntPair { key = k }; l.Add(p); }
+            p.value = Mathf.Clamp(p.value + v, min, max);
+        }
+
+        public void Log(string s)
+        {
+            log.Add($"[第{night}夜 {Clock}] {s}");
+            if (log.Count > 200) log.RemoveAt(0);
+        }
+
+        // ---------- 存档 ----------
+        static string SavePath => Path.Combine(Application.persistentDataPath, "thirty_nights_save.json");
+        static string MemoPath => Path.Combine(Application.persistentDataPath, "thirty_nights_memo.json");
+
+        public void Save()
+        {
+            try { File.WriteAllText(SavePath, JsonUtility.ToJson(this)); }
+            catch (Exception e) { Debug.LogError("存档失败：" + e.Message); }
+        }
+
+        public static GameState LoadOrNull()
+        {
+            try { return File.Exists(SavePath) ? JsonUtility.FromJson<GameState>(File.ReadAllText(SavePath)) : null; }
+            catch { return null; }
+        }
+
+        public static void DeleteSave() { if (File.Exists(SavePath)) File.Delete(SavePath); }
+
+        /// <summary>备忘录：跨周目保留（见过的权柄、线索）。</summary>
+        [Serializable] public class Memo { public List<string> abilitiesSeen = new List<string>(); public int runs; }
+
+        public static Memo LoadMemo()
+        {
+            try { return File.Exists(MemoPath) ? JsonUtility.FromJson<Memo>(File.ReadAllText(MemoPath)) : new Memo(); }
+            catch { return new Memo(); }
+        }
+        public static void SaveMemo(Memo m) => File.WriteAllText(MemoPath, JsonUtility.ToJson(m));
+    }
+}

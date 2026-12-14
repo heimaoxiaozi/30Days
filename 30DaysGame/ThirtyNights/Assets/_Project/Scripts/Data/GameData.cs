@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using UnityEngine;
+
+namespace ThirtyNights
+{
+    public class AbilityDef
+    {
+        public string Id, Name, Rarity, Type, Region, Effect, Weakness, GhostCost, Uses, Up1, Up2;
+        public int RarityRank => GameData.RarityRank(Rarity);
+    }
+
+    public class FusionDef
+    {
+        public string Id, A, B, Result, Rarity, Mechanic, Weakness, Time, GhostCost;
+    }
+
+    public class EventDef
+    {
+        public string Id, Pool, Type, Time, Region, Condition, Slots, Scene, Detail, Chain;
+        public int NightMin = 1, NightMax = 30;
+        public List<string> Options = new List<string>();
+    }
+
+    [Serializable] public class SceneDef
+    {
+        public string id; public int night; public int hour;
+        public string title; public string text; public string[] options; public string after;
+        public string district;   // 场景开始时所在的区（空 = 不变）
+        public string place;      // 场景开始时所在的地点（空 = 街上；不写 = 不变）
+        public string next;       // 结束后直接接的下一场（中间的路程时间会补上）
+        public string requires;   // 需要的标记，没有就跳过这一场
+        public string eventId;    // 这一场其实是一个固定发生的事件
+        public string textAway;   // 玩家不在广播区时的另一版（第 5 夜）
+        public string[] optionsAway;
+    }
+    [Serializable] class SceneFile { public SceneDef[] scenes; }
+
+    [Serializable] public class PlaceAction { public string text; public float cooldown; public string time; }
+    [Serializable] public class PlaceDef
+    {
+        public string id; public string district; public string desc;
+        public PlaceAction[] actions; public float sleepRisk = -1; public string requires; public string open;
+    }
+    [Serializable] class PlaceFile { public PlaceDef[] places; }
+
+    /// <summary>从 Resources/Data 读入全部表。</summary>
+    public static class GameData
+    {
+        public static readonly string[] Districts =
+            { "茨厂街", "KLCC·武吉免登", "秋杰路", "巴生港", "八打灵再也", "甲洞森林", "Bangsar South" };
+
+        public static List<AbilityDef> Abilities = new List<AbilityDef>();
+        public static List<FusionDef> Fusions = new List<FusionDef>();
+        public static List<EventDef> Events = new List<EventDef>();
+        public static List<SceneDef> Scenes = new List<SceneDef>();
+        public static List<PlaceDef> Places = new List<PlaceDef>();
+        public static readonly List<string> LoadErrors = new List<string>();
+        static bool loaded;
+
+        public static int RarityRank(string r) => r switch
+        {
+            "普通" => 0, "罕见" => 1, "稀有" => 2, "传说" => 3, _ => 0
+        };
+
+        public static void Load()
+        {
+            if (loaded) return;
+            loaded = true;
+
+            foreach (var d in Read("abilities_kl"))
+                Abilities.Add(new AbilityDef
+                {
+                    Id = d.Get("id"), Name = d.Get("名称"), Rarity = d.Get("稀有度"), Type = d.Get("类型"),
+                    Region = d.Get("地区"), Effect = d.Get("效果"), Weakness = d.Get("弱点"),
+                    GhostCost = d.Get("鬼化代价"), Uses = d.Get("次数"), Up1 = d.Get("强化一阶"), Up2 = d.Get("强化二阶")
+                });
+
+            foreach (var d in Read("fusion_kl"))
+                Fusions.Add(new FusionDef
+                {
+                    Id = d.Get("id"), A = d.Get("权柄A"), B = d.Get("权柄B"), Result = d.Get("融合权柄"),
+                    Rarity = d.Get("稀有度"), Mechanic = d.Get("机制"), Weakness = d.Get("弱点"),
+                    Time = d.Get("融合耗时"), GhostCost = d.Get("融合鬼化")
+                });
+
+            foreach (var d in Read("events_kl_batch1"))
+            {
+                var e = new EventDef
+                {
+                    Id = d.Get("id"), Pool = d.Get("分类"), Type = d.Get("类型"), Time = d.Get("时间"),
+                    Region = d.Get("区域"), Condition = d.Get("状态条件"), Slots = d.Get("空位"),
+                    Scene = d.Get("场景"), Detail = d.Get("独特细节"), Chain = d.Get("连锁")
+                };
+                foreach (var k in new[] { "选项A", "选项B", "选项C", "选项D" })
+                    if (!string.IsNullOrWhiteSpace(d.Get(k))) e.Options.Add(d.Get(k));
+                var m = Regex.Match(d.Get("夜数"), @"(\d+)\s*[–\-~]\s*(\d+)");
+                if (m.Success) { e.NightMin = int.Parse(m.Groups[1].Value); e.NightMax = int.Parse(m.Groups[2].Value); }
+                if (e.Options.Count == 0) LoadErrors.Add($"事件 {e.Id} 没有选项");
+                Events.Add(e);
+            }
+
+            var sceneText = Resources.Load<TextAsset>("Data/act1_scenes");
+            if (sceneText != null) Scenes = JsonUtility.FromJson<SceneFile>(sceneText.text).scenes.ToList();
+            else LoadErrors.Add("缺少 Data/act1_scenes.json");
+
+            var placeText = Resources.Load<TextAsset>("Data/places_kl");
+            if (placeText != null) Places = JsonUtility.FromJson<PlaceFile>(placeText.text).places.ToList();
+            else LoadErrors.Add("缺少 Data/places_kl.json");
+
+            Debug.Log($"[三十夜] 地点 {Places.Count} 个");
+            Debug.Log($"[三十夜] 读入 权柄 {Abilities.Count}、融合 {Fusions.Count}、事件 {Events.Count}、剧情场景 {Scenes.Count}");
+            foreach (var err in LoadErrors) Debug.LogWarning("[三十夜] " + err);
+        }
+
+        static List<Dictionary<string, string>> Read(string name)
+        {
+            var ta = Resources.Load<TextAsset>("Data/" + name);
+            if (ta == null) { LoadErrors.Add($"缺少 Data/{name}.csv"); return new List<Dictionary<string, string>>(); }
+            return Csv.Parse(ta.text);
+        }
+
+        public static AbilityDef Ability(string id) => Abilities.FirstOrDefault(a => a.Id == id);
+        public static EventDef Event(string id) => Events.FirstOrDefault(e => e.Id == id);
+        public static PlaceDef Place(string id) => Places.FirstOrDefault(p => p.id == id);
+        public static bool IsFar(string d) => d == "巴生港" || d == "甲洞森林";
+    }
+}

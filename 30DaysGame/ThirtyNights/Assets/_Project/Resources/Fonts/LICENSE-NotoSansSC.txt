@@ -1,0 +1,3 @@
+Noto Sans SC — Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
+This copy is subset to GB2312 characters plus the characters used in the game's text (Regular weight instance).
