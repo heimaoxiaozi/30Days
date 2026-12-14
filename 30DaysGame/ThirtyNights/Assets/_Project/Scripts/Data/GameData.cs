@@ -38,7 +38,7 @@ namespace ThirtyNights
     }
     [Serializable] class SceneFile { public SceneDef[] scenes; }
 
-    [Serializable] public class PlaceAction { public string text; public float cooldown; public string time; }
+    [Serializable] public class PlaceAction { public string text; public float cooldown; public string time; public string cond; }
     [Serializable] public class PlaceDef
     {
         public string id; public string district; public string desc;

@@ -217,6 +217,7 @@ namespace ThirtyNights
             for (int i = 0; i < pl.actions.Length; i++)
             {
                 var a = pl.actions[i];
+                if (!PlaceCond(a.cond)) continue; // 例如苏棠不在家时，不会出现「和她聊天」
                 string key = $"pl:{pl.id}:{i}";
                 string opt = a.text;
                 var (label, hours) = Rules.Preview(opt);
@@ -281,6 +282,20 @@ namespace ThirtyNights
             }
             p.Choices.Add(new Choice("算了，不睡", Hub));
             return p;
+        }
+
+        /// <summary>地点行动的前提。苏棠做夜班（22:00–6:00 不在家），第 1 夜轮休；第 7 夜起被特别事务署带走问话。</summary>
+        bool PlaceCond(string c)
+        {
+            if (string.IsNullOrEmpty(c)) return true;
+            bool working = S.night != 1 && (S.hour >= 22 || S.hour < 6);
+            bool detained = S.night >= 7;
+            switch (c)
+            {
+                case "苏棠在家": return !working && !detained;
+                case "苏棠上班": return working || detained;
+                default: return S.flags.Contains(c);
+            }
         }
 
         bool InWindow(string w)
