@@ -36,6 +36,9 @@ namespace ThirtyNights
         GameManager gm;
         Font font;
         Text hudTop, hudPlace, hudStats, toast;
+        RectTransform hudRect, barRect, scrollRect;
+        Image flashOverlay;
+        Page lastFlashed;
         Image[] tabBars;
         RectTransform content;
         ScrollRect scroll;
@@ -108,10 +111,11 @@ namespace ThirtyNights
             ApplyResponsive();
 
             // 顶部状态栏
-            var top = NewImage("HUD", root, Panel).rectTransform;
+            var top = NewImage("HUD", root, Panel).rectTransform; hudRect = top;
             top.anchorMin = new Vector2(0, 1); top.anchorMax = new Vector2(1, 1);
             top.pivot = new Vector2(0.5f, 1); top.sizeDelta = new Vector2(0, 210); top.anchoredPosition = Vector2.zero;
             hudTop = NewText("Top", top, 54, TextMain, TextAnchor.UpperLeft);
+            FX.AddGlow(hudTop, Accent, 0.5f);
             Place(hudTop.rectTransform, 48, 26, 48, 100);
             hudPlace = NewText("Place", top, 34, TextDim, TextAnchor.UpperRight);
             Place(hudPlace.rectTransform, 48, 40, 48, 100);
@@ -122,7 +126,7 @@ namespace ThirtyNights
             hudLine.sizeDelta = new Vector2(0, 3); hudLine.anchoredPosition = Vector2.zero;
 
             // 底部分页
-            var bar = NewImage("Tabs", root, Panel).rectTransform;
+            var bar = NewImage("Tabs", root, Panel).rectTransform; barRect = bar;
             bar.anchorMin = Vector2.zero; bar.anchorMax = new Vector2(1, 0);
             bar.pivot = new Vector2(0.5f, 0); bar.sizeDelta = new Vector2(0, 170); bar.anchoredPosition = Vector2.zero;
             var hl = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -150,7 +154,7 @@ namespace ThirtyNights
             sv.transform.SetParent(root, false);
             sv.GetComponent<Image>().color = new Color(0, 0, 0, 0.01f);
             sv.GetComponent<Mask>().showMaskGraphic = false;
-            var svr = sv.GetComponent<RectTransform>();
+            var svr = sv.GetComponent<RectTransform>(); scrollRect = svr;
             svr.anchorMin = Vector2.zero; svr.anchorMax = Vector2.one;
             svr.offsetMin = new Vector2(0, 170); svr.offsetMax = new Vector2(0, -210);
             scroll = sv.GetComponent<ScrollRect>();
@@ -171,6 +175,12 @@ namespace ThirtyNights
             tr.anchorMin = new Vector2(0, 0); tr.anchorMax = new Vector2(1, 0); tr.pivot = new Vector2(0.5f, 0);
             tr.sizeDelta = new Vector2(0, 70); tr.anchoredPosition = new Vector2(0, 180);
             toast.enabled = false;
+
+            // 全屏闪光（广播、被找上门时闪一下红光）
+            flashOverlay = NewImage("Flash", root, new Color(1, 0.23f, 0.3f, 0));
+            Stretch(flashOverlay.rectTransform);
+            flashOverlay.raycastTarget = false;
+            flashOverlay.enabled = false;
         }
 
         void ApplyResponsive()
@@ -201,6 +211,12 @@ namespace ThirtyNights
         {
             foreach (Transform c in content) { c.gameObject.SetActive(false); Destroy(c.gameObject); }
             var s = gm.S;
+            bool title = s == null;
+            hudRect.gameObject.SetActive(!title);
+            barRect.gameObject.SetActive(!title);
+            scrollRect.offsetMin = new Vector2(0, title ? 0 : 170);
+            scrollRect.offsetMax = new Vector2(0, title ? 0 : -210);
+            if (title) { RenderTitle(gm.Current); Canvas.ForceUpdateCanvases(); scroll.verticalNormalizedPosition = 1f; return; }
 
             if (s != null)
             {
@@ -242,10 +258,141 @@ namespace ThirtyNights
         void RenderPage(Page p)
         {
             if (p == null) return;
-            Title(p.Title);
-            Body(p.Body);
+            bool hasNotice = p.Body != null && (p.Body.Contains("【终夜通告】") || p.Body.Contains("【特别事务署公告】"));
+            if (!hasNotice && gm.S != null && gm.S.doneScenes.Contains("prologue"))
+                Notice("【终夜通告】马影彬将于下一个月圆之夜化为厉鬼。在此之前，杀死他的人，将继承他的一切。", pinned: true);
+            if (!string.IsNullOrEmpty(p.Title)) Title(p.Title);
+
+            // 正文：一般段落照常显示，「【终夜通告】」「【特别事务署公告】」开头的行做成通告框
+            var block = new System.Text.StringBuilder();
+            foreach (var line in (p.Body ?? "").Split('\n'))
+            {
+                bool notice = line.StartsWith("【终夜通告】") || line.StartsWith("【特别事务署公告】");
+                if (notice)
+                {
+                    if (block.ToString().Trim().Length > 0) Body(block.ToString().Trim('\n'));
+                    block.Clear();
+                    Notice(line, pinned: false);
+                }
+                else block.Append(line).Append('\n');
+            }
+            if (block.ToString().Trim().Length > 0) Body(block.ToString().Trim('\n'));
+
             foreach (var c in p.Choices) ChoiceButton(c);
+
+            // 广播和被找上门：整个画面闪一下红光、震一下
+            if (p != lastFlashed && p.Title != null && (p.Title.EndsWith("广播") || p.Title == "有人找上门"))
+            {
+                lastFlashed = p;
+                flashOverlay.enabled = true;
+                var f = flashOverlay.gameObject.AddComponent<Flash>(); f.overlay = flashOverlay; f.shake = root;
+#if UNITY_ANDROID && !UNITY_EDITOR
+                Handheld.Vibrate();
+#endif
+            }
         }
+
+        // ---------------- 标题画面 ----------------
+
+        void RenderTitle(Page p)
+        {
+            if (p == null) return;
+            var spacer = new GameObject("Space", typeof(RectTransform), typeof(LayoutElement));
+            spacer.transform.SetParent(content, false); spacer.GetComponent<LayoutElement>().minHeight = 120;
+
+            // 月亮：一圈红色光晕 + 柔边的白月
+            var moonBox = new GameObject("Moon", typeof(RectTransform), typeof(LayoutElement)).GetComponent<RectTransform>();
+            moonBox.SetParent(content, false); moonBox.GetComponent<LayoutElement>().minHeight = 520;
+            var halo = NewImage("Halo", moonBox, new Color(1f, 0.23f, 0.3f, 0.55f)); halo.sprite = FX.Glow;
+            halo.rectTransform.sizeDelta = new Vector2(760, 760); halo.raycastTarget = false;
+            var pulse = halo.gameObject.AddComponent<HaloPulse>(); pulse.img = halo;
+            var moon = NewImage("MoonDisc", moonBox, new Color32(0xF3, 0xE9, 0xE0, 0xFF)); moon.sprite = FX.Circle;
+            moon.rectTransform.sizeDelta = new Vector2(300, 300); moon.raycastTarget = false;
+
+            var t = NewText("Title", content, 150, TextMain, TextAnchor.MiddleCenter);
+            t.text = "<b>三 十 夜</b>"; FX.AddGlow(t, Accent, 1f);
+            var sub = NewText("Sub", content, 38, TextDim, TextAnchor.MiddleCenter);
+            sub.text = Nb("终 夜 通 告 · 吉 隆 坡");
+            var gap = new GameObject("Space", typeof(RectTransform), typeof(LayoutElement));
+            gap.transform.SetParent(content, false); gap.GetComponent<LayoutElement>().minHeight = 60;
+
+            bool first = true;
+            foreach (var c in p.Choices) { var b = ChoiceButton(c); if (first) Highlight(b); first = false; }
+
+            var foot = NewText("Foot", content, 30, new Color32(0x6F, 0x77, 0x87, 0xFF), TextAnchor.UpperCenter);
+            foot.text = Nb("每个选择都会花掉游戏里的时间。6:00、12:00、18:00 广播你在哪个区。每次选择后自动存档，不能回档。");
+            foot.lineSpacing = 1.3f;
+        }
+
+        void Highlight(Button b)
+        {
+            var ol = b.GetComponent<Outline>(); ol.effectColor = Accent;
+            var pu = b.gameObject.AddComponent<Pulse>(); pu.target = ol; pu.color = Accent; pu.min = 0.55f; pu.max = 1f;
+        }
+
+        // ---------------- 通告框 ----------------
+
+        /// <summary>
+        /// 终夜通告：红框、扫描线、打字机、故障闪烁（来源不明的系统）。
+        /// 特别事务署公告：冷蓝框、淡入，没有故障（官方、冷静）。
+        /// pinned = 固定在剧情页顶部的小通告，不打字。
+        /// </summary>
+        void Notice(string line, bool pinned)
+        {
+            bool gov = line.StartsWith("【特别事务署");
+            int close = line.IndexOf('】');
+            string body = close > 0 ? line.Substring(close + 1).Trim() : line;
+            Color col = gov ? (Color)new Color32(0x6F, 0xA8, 0xFF, 0xFF) : Accent;
+
+            var box = NewImage("Notice", content, gov ? (Color)new Color32(0x0E, 0x15, 0x22, 0xFF) : new Color32(0x1C, 0x0D, 0x12, 0xFF));
+            box.gameObject.AddComponent<RectMask2D>();
+            var vl = box.gameObject.AddComponent<VerticalLayoutGroup>();
+            vl.padding = pinned ? new RectOffset(28, 28, 16, 16) : new RectOffset(34, 34, 26, 30);
+            vl.spacing = 8; vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
+            var ol = box.gameObject.AddComponent<Outline>(); ol.effectColor = col; ol.effectDistance = new Vector2(3, -3);
+            var pu = box.gameObject.AddComponent<Pulse>(); pu.target = ol; pu.color = col; pu.speed = gov ? 1.2f : 2.6f;
+
+            var head = NewText("Head", box.transform, pinned ? 24 : 27, col, TextAnchor.UpperLeft);
+            head.text = Nb(gov ? "■ 特别事务署 · 正式公告" : (pinned ? "SYSTEM NOTICE · 无法关闭" : "SYSTEM NOTICE · 来源：未知 · 无法关闭"));
+
+            var txt = NewText("Body", box.transform, pinned ? 31 : 40, gov ? (Color)new Color32(0xDC, 0xE8, 0xFF, 0xFF) : new Color32(0xFF, 0xD5, 0xDA, 0xFF), TextAnchor.UpperLeft);
+            txt.lineSpacing = 1.3f;
+            string shown = Nb(body);
+            txt.text = shown;
+
+            if (gov)
+            {
+                var cg = box.gameObject.AddComponent<CanvasGroup>();
+                var fi = box.gameObject.AddComponent<FadeIn>(); fi.group = cg; fi.move = box.rectTransform; fi.time = 0.6f;
+                return;
+            }
+
+            // 红、青两层残影（故障时才出现）
+            Text Ghost(Color c)
+            {
+                var g = NewText("Ghost", txt.transform, txt.fontSize, c, TextAnchor.UpperLeft);
+                g.lineSpacing = txt.lineSpacing; g.text = shown; Stretch(g.rectTransform); g.enabled = false;
+                return g;
+            }
+            var gl = txt.gameObject.AddComponent<Glitch>();
+            gl.body = txt.rectTransform; gl.src = txt;
+            gl.red = Ghost(new Color(1f, 0.15f, 0.25f, 0.6f)); gl.cyan = Ghost(new Color(0.25f, 0.9f, 1f, 0.5f));
+            if (pinned) { gl.minGap = 5f; gl.maxGap = 11f; }
+
+            // 扫描线
+            var bar = NewImage("Scan", box.transform, new Color(col.r, col.g, col.b, 0.22f)).rectTransform;
+            bar.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            bar.anchorMin = new Vector2(0, 1); bar.anchorMax = new Vector2(1, 1); bar.pivot = new Vector2(0.5f, 1); bar.sizeDelta = new Vector2(0, 5);
+            var sl = box.gameObject.AddComponent<ScanLine>(); sl.bar = bar;
+
+            if (!pinned)
+            {
+                var tw = txt.gameObject.AddComponent<Typewriter>(); tw.text = txt; tw.full = shown;
+            }
+        }
+
+        /// <summary>中文段落里的半角空格换成不断行空格，避免「Bangsar / South」「24 / 小时」这样断开。</summary>
+        static string Nb(string t) => string.IsNullOrEmpty(t) ? t : t.Replace(' ', '\u00A0');
 
         void RenderMap()
         {
@@ -318,19 +465,19 @@ namespace ThirtyNights
         void Title(string t)
         {
             var x = NewText("Title", content, 58, TextMain, TextAnchor.UpperLeft);
-            x.text = $"<b>{t}</b>";
+            x.text = $"<b>{Nb(t)}</b>";
         }
 
         void Body(string t)
         {
             var x = NewText("Body", content, 40, TextBody, TextAnchor.UpperLeft);
-            x.text = t; x.lineSpacing = 1.35f;
+            x.text = NbTags(t); x.lineSpacing = 1.35f;
         }
 
-        void ChoiceButton(Choice c)
+        Button ChoiceButton(Choice c)
         {
-            string main = c.Enabled ? $"<b>{c.Label}</b>" : $"<color={OffHex}>{c.Label}</color>";
-            var label = main + (string.IsNullOrEmpty(c.Sub) ? "" : $"\n<size=31><color={DimHex}>{c.Sub}</color></size>");
+            string main = c.Enabled ? $"<b>{Nb(c.Label)}</b>" : $"<color={OffHex}>{Nb(c.Label)}</color>";
+            var label = main + (string.IsNullOrEmpty(c.Sub) ? "" : $"\n<size=31><color={DimHex}>{NbTags(c.Sub)}</color></size>");
             var b = NewButton(content, label, 42, () => { if (c.Enabled) c.Act?.Invoke(); });
             b.interactable = c.Enabled;
             var img = b.GetComponent<Image>();
@@ -343,6 +490,22 @@ namespace ThirtyNights
             var le = b.gameObject.AddComponent<LayoutElement>(); le.minHeight = 120;
             var vl = b.gameObject.AddComponent<VerticalLayoutGroup>();
             vl.padding = new RectOffset(36, 36, 26, 26); vl.childControlHeight = true; vl.childControlWidth = true;
+            return b;
+        }
+
+        /// <summary>和 Nb 一样，但保留富文本标签里的空格（例如 &lt;color=#...&gt; 没有空格，安全起见只换标签外的）。</summary>
+        static string NbTags(string t)
+        {
+            if (string.IsNullOrEmpty(t)) return t;
+            var sb = new System.Text.StringBuilder(t.Length);
+            bool inTag = false;
+            foreach (char ch in t)
+            {
+                if (ch == '<') inTag = true;
+                if (ch == '>') inTag = false;
+                sb.Append(ch == ' ' && !inTag ? '\u00A0' : ch);
+            }
+            return sb.ToString();
         }
 
         Text NewText(string name, Transform parent, int size, Color color, TextAnchor anchor)

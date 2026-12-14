@@ -1,0 +1,158 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ThirtyNights
+{
+    /// <summary>界面特效用的小工具：程序生成的圆形/光晕贴图、文字发光。</summary>
+    public static class FX
+    {
+        static Sprite circle, glow;
+
+        /// <summary>边缘柔和的实心圆（月亮、魂灯）。</summary>
+        public static Sprite Circle => circle ??= MakeSprite(256, (d) => Mathf.Clamp01((0.5f - d) * 256f / 3f));
+
+        /// <summary>从中间往外淡出的光晕。</summary>
+        public static Sprite Glow => glow ??= MakeSprite(256, (d) => Mathf.Pow(Mathf.Clamp01(1f - d * 2f), 2.2f));
+
+        static Sprite MakeSprite(int size, System.Func<float, float> alpha)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size - 0.5f, dy = (y + 0.5f) / size - 0.5f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(alpha(d) * 255));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        /// <summary>文字霓虹发光：两层半透明描边叠出光晕。</summary>
+        public static void AddGlow(Graphic g, Color c, float strength = 1f)
+        {
+            var o1 = g.gameObject.AddComponent<Outline>();
+            o1.effectColor = new Color(c.r, c.g, c.b, 0.45f * strength); o1.effectDistance = new Vector2(2, -2);
+            var o2 = g.gameObject.AddComponent<Outline>();
+            o2.effectColor = new Color(c.r, c.g, c.b, 0.18f * strength); o2.effectDistance = new Vector2(5, -5);
+        }
+    }
+
+    /// <summary>边框（或文字光晕）慢慢呼吸。</summary>
+    public class Pulse : MonoBehaviour
+    {
+        public Outline target; public Color color; public float speed = 2.2f, min = 0.25f, max = 0.9f;
+        void Update()
+        {
+            if (target == null) return;
+            float a = Mathf.Lerp(min, max, (Mathf.Sin(Time.unscaledTime * speed) + 1f) * 0.5f);
+            target.effectColor = new Color(color.r, color.g, color.b, a);
+        }
+    }
+
+    /// <summary>
+    /// 打字机效果：整段文字一开始就排好版（高度不会跳），还没出现的字先透明，再一个个显示。
+    /// 只用在没有富文本标签的纯文字上。
+    /// </summary>
+    public class Typewriter : MonoBehaviour
+    {
+        public Text text; public string full; public float charsPerSecond = 28f, delay = 0.15f;
+        float t; int shown = -1;
+        void Start() { if (text != null) text.text = "<color=#00000000>" + full + "</color>"; }
+        void Update()
+        {
+            if (text == null || full == null) return;
+            t += Time.unscaledDeltaTime;
+            int n = Mathf.Clamp(Mathf.FloorToInt((t - delay) * charsPerSecond), 0, full.Length);
+            if (n == shown) return;
+            shown = n;
+            text.text = n >= full.Length ? full : full.Substring(0, n) + "<color=#00000000>" + full.Substring(n) + "</color>";
+            if (n >= full.Length) enabled = false;
+        }
+    }
+
+    /// <summary>
+    /// 故障闪烁：每隔几秒，文字抖一下，同时出现红、青两层错开的残影，像被干扰的屏幕。
+    /// </summary>
+    public class Glitch : MonoBehaviour
+    {
+        public RectTransform body; public Text src, red, cyan; public float minGap = 1.8f, maxGap = 4.5f;
+        float next, until; Color baseColor; bool colorSet;
+        void OnEnable() { next = Time.unscaledTime + Random.Range(0.4f, 1.2f); }
+        void Update()
+        {
+            if (src == null) return;
+            if (!colorSet) { baseColor = src.color; colorSet = true; }
+            float now = Time.unscaledTime;
+            if (now >= next) { until = now + Random.Range(0.08f, 0.22f); next = now + Random.Range(minGap, maxGap); }
+            bool on = now < until;
+            // 故障时本体闪一下变暗（不动位置，避免和排版打架），红青残影左右错开
+            src.color = on ? new Color(baseColor.r, baseColor.g, baseColor.b, Random.Range(0.35f, 0.8f)) : baseColor;
+            if (on && src) { if (red) red.text = src.text; if (cyan) cyan.text = src.text; }
+            if (red) { red.enabled = on; red.rectTransform.anchoredPosition = new Vector2(Random.Range(-9f, -3f), 0); }
+            if (cyan) { cyan.enabled = on; cyan.rectTransform.anchoredPosition = new Vector2(Random.Range(3f, 9f), 0); }
+        }
+    }
+
+    /// <summary>一条亮线从上往下扫过，像旧屏幕的扫描线。</summary>
+    public class ScanLine : MonoBehaviour
+    {
+        public RectTransform bar; public float period = 2.6f;
+        void Update()
+        {
+            if (bar == null) return;
+            var parent = (RectTransform)bar.parent;
+            float h = parent.rect.height;
+            float p = (Time.unscaledTime % period) / period;
+            bar.anchoredPosition = new Vector2(0, -p * (h + 20f) + 10f);
+        }
+    }
+
+    /// <summary>出现时淡入并往上滑一点（官方公告用，比较冷静）。</summary>
+    public class FadeIn : MonoBehaviour
+    {
+        public CanvasGroup group; public RectTransform move; public float time = 0.5f;
+        float t;
+        void Update()
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / time); float e = 1f - (1f - k) * (1f - k);
+            if (group) group.alpha = e;
+            if (move) move.localScale = Vector3.one * Mathf.Lerp(0.97f, 1f, e);
+            if (k >= 1f) enabled = false;
+        }
+    }
+
+    /// <summary>整个画面闪一下红光，同时轻轻震动（广播、被找上门）。</summary>
+    public class Flash : MonoBehaviour
+    {
+        public Image overlay; public RectTransform shake; public float time = 0.7f; public Color color = new Color(1f, 0.23f, 0.3f, 0.35f);
+        float t; Vector2 home;
+        void Start() { if (shake) home = shake.anchoredPosition; }
+        void Update()
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / time);
+            if (overlay) overlay.color = new Color(color.r, color.g, color.b, color.a * (1f - k));
+            if (shake) shake.anchoredPosition = k < 1f ? home + Random.insideUnitCircle * 10f * (1f - k) : home;
+            if (k >= 1f) { if (overlay) overlay.enabled = false; Destroy(this); }
+        }
+    }
+}
+
+namespace ThirtyNights
+{
+    /// <summary>月亮的光晕：慢慢放大缩小、明暗呼吸。</summary>
+    public class HaloPulse : MonoBehaviour
+    {
+        public Image img;
+        void Update()
+        {
+            if (img == null) return;
+            float k = (Mathf.Sin(Time.unscaledTime * 1.3f) + 1f) * 0.5f;
+            img.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.92f, 1.06f, k);
+            var c = img.color; c.a = Mathf.Lerp(0.35f, 0.65f, k); img.color = c;
+        }
+    }
+}
