@@ -91,6 +91,9 @@ namespace ThirtyNights
                         (S.night > sc.night || (S.night == sc.night && S.hour >= sc.hour)));
             if (due != null)
             {
+                // 有时效的小事件：错过太久（例如睡过头）就不再发生
+                float late = (S.night - due.night) * 24f + S.hour - due.hour;
+                if (due.window > 0 && late > due.window) { S.doneScenes.Add(due.id); Next(); return; }
                 // 条件不满足（例如没有赴约）就跳过这一场
                 if (!string.IsNullOrEmpty(due.requires) && !S.flags.Contains(due.requires)) { S.doneScenes.Add(due.id); Next(); return; }
                 // 固定发生的事件
@@ -539,7 +542,9 @@ namespace ThirtyNights
                 var v = sc.variants.FirstOrDefault(x => x.place == S.place) ?? sc.variants.FirstOrDefault(x => x.place == "*");
                 if (v != null) { text = v.text; opts = v.options; }
             }
-            var p = new Page { Title = sc.title, Body = Rules.FillSlots(text, S), Blocking = true };
+            // 标题上的时间用现在的时间（剧情可能比预定时间晚一点才发生）
+            string title = System.Text.RegularExpressions.Regex.Replace(sc.title ?? "", @"^第\s*\d+\s*夜\s*\d{1,2}:\d{2}", $"第 {S.night} 夜 {S.Clock.TrimStart('0').PadLeft(4, '0')}");
+            var p = new Page { Title = title, Body = Rules.FillSlots(text, S), Blocking = true };
             foreach (var raw in opts)
             {
                 string o = raw;

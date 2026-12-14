@@ -38,7 +38,8 @@ namespace ThirtyNights
         public string variantPlace;    // 玩家在这个地点时用另一版（"*" = 任何室内地点）
         public string variantText;
         public string[] variantOptions;
-        public SceneVariant[] variants; // 按地点分的多个版本："苏棠家"、"*"（任何室内）
+        public SceneVariant[] variants;
+        public float window;          // >0：错过这么多小时就不再发生（例如睡过头） // 按地点分的多个版本："苏棠家"、"*"（任何室内）
     }
     [Serializable] public class SceneVariant { public string place; public string text; public string[] options; }
     [Serializable] class SceneFile { public SceneDef[] scenes; }

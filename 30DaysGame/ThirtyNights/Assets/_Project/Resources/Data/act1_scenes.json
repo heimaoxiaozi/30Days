@@ -139,7 +139,8 @@
    "variantPlace": "",
    "variantText": "",
    "variantOptions": [],
-   "variants": []
+   "variants": [],
+   "window": 2
   },
   {
    "id": "n1_knock",
@@ -188,7 +189,8 @@
       "从窗缝偷看他的直播画面（15 分钟 · 理智 -3）→ 弹幕在刷：「去敲门啊」「哪一栋？」你看见自己住的这栋楼，出现在别人的手机上。"
      ]
     }
-   ]
+   ],
+   "window": 1.5
   },
   {
    "id": "n1_dawn",
@@ -212,7 +214,8 @@
    "variantPlace": "",
    "variantText": "",
    "variantOptions": [],
-   "variants": []
+   "variants": [],
+   "window": 0.5
   },
   {
    "id": "n3_invite",
