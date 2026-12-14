@@ -143,9 +143,13 @@ namespace ThirtyNights
                     if (S.night >= 4) S.flags.Remove("公司门禁"); // HR 第 3 夜后停卡
                     S.Log($"第 {S.night} 夜开始。");
                 }
-                // 热度每小时降 2
-                int cool = Drain(ref S.heatAcc, step * 2f);
-                if (cool > 0) foreach (var h in S.heat) h.value = Mathf.Max(0, h.value - cool);
+                // 热度：你离开的区每小时降 3；你待着的区只在静默期（0:00–6:00）每小时降 1
+                int cool = Drain(ref S.heatAcc, step);
+                if (cool > 0) foreach (var h in S.heat)
+                {
+                    int c = h.key == S.district ? (S.hour < 6 ? cool : 0) : cool * 3;
+                    h.value = Mathf.Max(0, h.value - c);
+                }
             }
         }
 
@@ -164,15 +168,18 @@ namespace ThirtyNights
             string d = S.district; int night = S.night;
             pending.Enqueue(() =>
             {
+                S.broadcastStreak = S.lastBroadcast == d ? S.broadcastStreak + 1 : 0;
                 S.lastBroadcast = d;
-                int add = 10 + S.exposure / 4;
+                // 一直待在同一区：每多一次连续广播，多 +5（大家开始确定你就在这里）
+                int add = 10 + S.exposure / 4 + S.broadcastStreak * 5;
                 S.AddHeat(d, add);
                 bool first = !S.flags.Contains("第一次广播");
                 if (first) S.flags.Add("第一次广播");
                 S.SetUse("trend", -1); S.SetUse("look", -1);
                 S.Log($"{hourMark}:00 广播：{d}");
                 var p = new Page { Title = $"{hourMark}:00 广播", Blocking = true,
-                    Body = $"所有手机同时震动。\n\n【终夜通告】候选人马影彬目前位于：{d}。\n\n{d} 热度 +{add}（现在 {S.GetHeat(d)}）" };
+                    Body = $"所有手机同时震动。\n\n【终夜通告】候选人马影彬目前位于：{d}。\n\n{d} 热度 +{add}（现在 {S.GetHeat(d)}）" +
+                        (S.broadcastStreak > 0 ? $"\n<color=#FFC857>你已经连续 {S.broadcastStreak + 1} 次被广播在 {d}。越来越多人确定你就在这一区。</color>" : "") };
                 if (first) p.Body += "\n\n<color=#E8C07D>每天 6:00、12:00、18:00 会公开你所在的区。0:00 到 6:00 是静默期。</color>";
                 var a115 = GameData.Event("A115");
                 if (first && a115 != null && !S.seenEvents.Contains("A115"))
@@ -419,7 +426,12 @@ namespace ThirtyNights
             if (restless) ch.Add("睡不安稳");
             if (hours >= 6 && S.wounds > 0) { S.wounds--; ch.Add("伤势 -1"); }
             if (S.place == "廉价旅社") S.flags.Remove("旅社房间");
-            double wake = risk + heat / 250.0;
+            // 同一个地方连续睡：邻居和楼下的人开始记住你进出的时间
+            string where = S.district + "/" + S.place;
+            S.sleepStreak = S.sleepPlace == where ? S.sleepStreak + 1 : 0;
+            S.sleepPlace = where;
+            if (S.sleepStreak >= 2) ch.Add($"连续第 {S.sleepStreak + 1} 次睡在这里");
+            double wake = risk + heat / 250.0 + S.sleepStreak * 0.08;
             if (rng.NextDouble() < wake)
             {
                 pending.Enqueue(ChasePage);

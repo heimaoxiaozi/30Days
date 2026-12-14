@@ -17,7 +17,9 @@ namespace ThirtyNights
         public float staminaAcc, sanityAcc, heatAcc; // 15 分钟一格时的小数累积
         public string district = "Bangsar South";
         public string place = "";          // 区里的具体地点；空 = 在街上
-        public string lastBroadcast = "";  // 最近一次广播公布的区
+        public string lastBroadcast = "";
+        public int broadcastStreak;   // 同一区连续被广播几次
+        public string sleepPlace = ""; public int sleepStreak; // 同一个地方连续睡几次  // 最近一次广播公布的区
 
         public int stamina = 100;      // 体力
         public int sanity = 100;       // 理智
