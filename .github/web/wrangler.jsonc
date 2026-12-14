@@ -5,5 +5,7 @@
   "assets": {
     "directory": "./public",
     "not_found_handling": "single-page-application"
-  }
+  },
+  // 非正式分支用 wrangler preview 部署时需要这一段
+  "previews": {}
 }
