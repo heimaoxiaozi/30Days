@@ -9,6 +9,7 @@ namespace ThirtyNights
     public class Choice
     {
         public string Label; public string Sub; public Action Act; public bool Enabled = true;
+        public AbilityDef Card; // 有值时画成权柄卡，不是普通剧情按钮
         public Choice(string label, Action act, string sub = null) { Label = label; Act = act; Sub = sub; }
     }
 
@@ -637,8 +638,7 @@ namespace ThirtyNights
             foreach (var a in picks)
             {
                 var ab = a;
-                p.Choices.Add(new Choice($"{ab.Name}（{ab.Rarity} · {ab.Type}）", () => TakeAbility(ab),
-                    $"{ab.Effect}\n弱点：{ab.Weakness}　鬼化 {ab.GhostCost}"));
+                p.Choices.Add(new Choice(ab.Name, () => TakeAbility(ab)) { Card = ab });
             }
             if (picks.Count == 0) p.Choices.Add(new Choice("（权柄池是空的）", Next));
             return p;

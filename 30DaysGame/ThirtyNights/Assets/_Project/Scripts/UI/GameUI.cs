@@ -281,7 +281,8 @@ namespace ThirtyNights
             }
             if (block.ToString().Trim().Length > 0) Body(block.ToString().Trim('\n'));
 
-            foreach (var c in p.Choices) ChoiceButton(c);
+            if (p.Choices.Any(c => c.Card != null)) CardHeader("三 支 香 · 选 一 个 权 柄");
+            foreach (var c in p.Choices) { if (c.Card != null) AbilityCard(c); else ChoiceButton(c); }
 
             // 广播和被找上门：整个画面闪一下红光、震一下
             if (p != lastFlashed && p.Title != null && (p.Title.EndsWith("广播") || p.Title == "有人找上门"))
@@ -494,6 +495,57 @@ namespace ThirtyNights
             var vl = b.gameObject.AddComponent<VerticalLayoutGroup>();
             vl.padding = new RectOffset(36, 36, 26, 26); vl.childControlHeight = true; vl.childControlWidth = true;
             return b;
+        }
+
+        static Color RarityColor(string r) => r switch
+        {
+            "传说" => new Color32(0xFF, 0xB8, 0x4D, 255),
+            "稀有" => new Color32(0xB3, 0x6B, 0xFF, 255),
+            "罕见" => new Color32(0x4D, 0xA3, 0xFF, 255),
+            _ => new Color32(0x9A, 0xA3, 0xB2, 255),
+        };
+
+        void CardHeader(string text)
+        {
+            var t = NewText("CardHeader", content, 30, Accent, TextAnchor.MiddleCenter);
+            t.text = $"—— {Nb(text)} ——";
+            var le = t.gameObject.AddComponent<LayoutElement>(); le.minHeight = 70;
+        }
+
+        /// <summary>权柄卡：像一张香签，稀有度色边、居中名字、效果、弱点和鬼化代价分开写。</summary>
+        void AbilityCard(Choice c)
+        {
+            var a = c.Card; var rc = RarityColor(a.Rarity); string rh = "#" + ColorUtility.ToHtmlStringRGB(rc);
+            var img = NewImage("AbilityCard", content, new Color32(0x17, 0x11, 0x14, 255));
+            var b = img.gameObject.AddComponent<Button>(); b.targetGraphic = img;
+            b.onClick.AddListener(() => c.Act?.Invoke());
+            var cb = b.colors; cb.highlightedColor = new Color(1.2f, 1.2f, 1.2f); cb.pressedColor = new Color(1.5f, 1.1f, 1.1f); b.colors = cb;
+            var ol = img.gameObject.AddComponent<Outline>(); ol.effectColor = rc; ol.effectDistance = new Vector2(3, -3);
+            var ol2 = img.gameObject.AddComponent<Outline>(); ol2.effectColor = new Color(rc.r, rc.g, rc.b, 0.35f); ol2.effectDistance = new Vector2(7, -7);
+            var pu = img.gameObject.AddComponent<Pulse>(); pu.target = ol2; pu.color = rc; pu.min = 0.1f; pu.max = 0.6f; pu.speed = 1.6f;
+
+            var vl = img.gameObject.AddComponent<VerticalLayoutGroup>();
+            vl.padding = new RectOffset(40, 40, 22, 28); vl.spacing = 10;
+            vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
+            img.gameObject.AddComponent<LayoutElement>().minHeight = 260;
+
+            // 顶部色条
+            var bar = NewImage("Bar", img.transform, rc); bar.gameObject.AddComponent<LayoutElement>().minHeight = 6;
+
+            var tag = NewText("Tag", img.transform, 28, rc, TextAnchor.MiddleLeft);
+            tag.text = $"<b>{Nb(a.Rarity)}</b>　·　{Nb(a.Type)}";
+
+            var name = NewText("Name", img.transform, 54, TextMain, TextAnchor.MiddleCenter);
+            name.text = $"<b>【{Nb(a.Name)}】</b>";
+            FX.AddGlow(name, new Color(rc.r, rc.g, rc.b, 0.5f));
+
+            var eff = NewText("Effect", img.transform, 34, TextBody, TextAnchor.MiddleCenter);
+            eff.text = NbTags(a.Effect);
+
+            var line = NewImage("Line", img.transform, new Color(1, 1, 1, 0.08f)); line.gameObject.AddComponent<LayoutElement>().minHeight = 2;
+
+            var foot = NewText("Foot", img.transform, 29, TextDim, TextAnchor.MiddleLeft);
+            foot.text = $"弱点：{NbTags(a.Weakness)}\n<color={AccentHex}>鬼化 {a.GhostCost}</color>　{Nb(a.Uses)}　<color={rh}>▶ 点燃这支香</color>";
         }
 
         /// <summary>和 Nb 一样，但保留富文本标签里的空格（例如 &lt;color=#...&gt; 没有空格，安全起见只换标签外的）。</summary>
