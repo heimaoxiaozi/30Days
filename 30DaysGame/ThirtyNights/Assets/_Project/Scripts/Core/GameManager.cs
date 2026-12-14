@@ -134,9 +134,18 @@ namespace ThirtyNights
                 S.hour += step; left -= step;
                 if (!sleeping)
                 {
+                    float awakeBefore = S.awakeHours;
                     S.awakeHours += step;
                     if (S.awakeHours > 18) S.stamina = Mathf.Max(0, S.stamina - Drain(ref S.staminaAcc, step * 3f));
-                    if (S.awakeHours > 36) S.sanity = Mathf.Max(0, S.sanity - Drain(ref S.sanityAcc, step * 5f));
+                    // 每醒着满 8 小时扣一次理智，越久不睡扣越多：8 小时 -5、16 小时 -10、24 小时 -15……
+                    int k = Mathf.FloorToInt(S.awakeHours / 8f);
+                    if (k > Mathf.FloorToInt(awakeBefore / 8f))
+                    {
+                        int loss = 5 * k;
+                        S.sanity = Mathf.Max(0, S.sanity - loss);
+                        Toast = $"你已经 {k * 8} 小时没睡了。理智 -{loss}";
+                        S.Log(Toast);
+                    }
                 }
                 foreach (int b in new[] { 6, 12, 18 })
                     if (before < b && S.hour >= b) QueueBroadcast(b);
@@ -201,7 +210,7 @@ namespace ThirtyNights
             int heat = S.GetHeat(S.district);
             string status = $"第 {S.night} 夜 · {S.Clock}　距离月圆还有 {30 - S.night} 夜\n" +
                             $"这一区的热度：{HeatWord(heat)}（{heat}）\n" +
-                            (S.awakeHours > 18 ? $"<color=#E57373>你已经 {S.awakeHours:0} 小时没睡了。</color>\n" : "") +
+                            (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。再过 {(Mathf.FloorToInt(S.awakeHours / 8f) + 1) * 8 - S.awakeHours:0.#} 小时，理智 -{5 * (Mathf.FloorToInt(S.awakeHours / 8f) + 1)}。</color>\n" : "") +
                             (S.hour < 6 ? "<color=#9AA5B1>静默期：现在不会广播你的位置。</color>\n" : "");
             var place = string.IsNullOrEmpty(S.place) ? null : GameData.Place(S.place);
             if (!string.IsNullOrEmpty(S.place) && place == null) S.place = "";
