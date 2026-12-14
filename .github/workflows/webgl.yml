@@ -32,6 +32,14 @@ jobs:
           echo "::warning::还没有设定 UNITY_LICENSE / UNITY_EMAIL / UNITY_PASSWORD，这次跳过打包。"
           exit 0
 
+      - name: 腾出硬盘空间（Unity 6.6 镜像很大）
+        if: env.UNITY_LICENSE != ''
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force
+          df -h /
+
       - uses: actions/checkout@v4
         if: env.UNITY_LICENSE != ''
 
