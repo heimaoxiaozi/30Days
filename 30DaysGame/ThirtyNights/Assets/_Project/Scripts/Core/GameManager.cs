@@ -494,7 +494,7 @@ namespace ThirtyNights
             else if (pick == 0)
             {
                 p.Body = "后面有人一直跟着你。\n你快，他也快。你停，他也停。";
-                p.Choices.Add(OptionChoice("interrupt", "加快脚步，转进小巷（15 分钟 · 进入「逃」）→ 成功：脚步声没有跟进来。 失败：他追上来，撞了你一下就跑了。你的口袋被翻过。令吉 -30"));
+                p.Choices.Add(OptionChoice("interrupt", "加快脚步，转进小巷（15 分钟 · 进入「逃」）→ 成功：脚步声没有跟进来。 失败：他追上来，撞了你一下就跑了。你回头的时候，他已经在拍你的背影。暴露 +5"));
                 p.Choices.Add(OptionChoice("interrupt", "停下来，回头看（15 分钟 · 理智 -3）→ 没有人。只有一只猫，蹲在你刚才走过的地方。"));
             }
             else if (pick == 1)

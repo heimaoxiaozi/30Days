@@ -283,7 +283,7 @@ namespace ThirtyNights
                     case "鬼化": s.ghost = Mathf.Clamp(s.ghost + v, 0, 100); break;
                     case "罪孽": s.sin += v; break;
                     case "伤势": s.wounds = Mathf.Clamp(s.wounds + v, 0, 4); break;
-                    case "令吉": s.ringgit += v; break;
+                    case "令吉": s.ringgit = System.Math.Max(0, s.ringgit + v); break;
                     case "热度": s.AddHeat(s.district, v); break;
                     case "暴露":
                         // 事件表用 ±1 这种「级」，剧本用 ±10 这种「点」。试玩版：小数字按一级 = 15 点
