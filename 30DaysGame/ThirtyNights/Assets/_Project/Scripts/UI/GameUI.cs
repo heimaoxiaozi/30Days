@@ -224,8 +224,11 @@ namespace ThirtyNights
                 hudPlace.text = string.IsNullOrEmpty(s.place) ? s.district : $"{s.district} · {s.place}";
                 string lamps = new string('●', Mathf.Max(0, s.lamps)) + new string('○', Mathf.Max(0, 3 - s.lamps));
                 string v(int x) => $"<color=#E8EAEE>{x}</color>";
-                hudStats.text = $"体力 {v(s.stamina)}　理智 {v(s.sanity)}　鬼化 <color=#E8EAEE>{s.ghost:0}%</color>　暴露 {v(s.exposure)}\n" +
-                                $"伤势 {v(s.wounds)}/4　魂灯 <color=#FFB84D>{lamps}</color>　令吉 <color=#5EE3A1>RM{s.ringgit}</color>";
+                var (bh, bm) = gm.NextBroadcast();
+                string cd = bm >= 60 ? $"{bm / 60} 小时 {bm % 60:00} 分" : $"{bm} 分钟";
+                string bc = bm <= 60 ? AccentHex : "#FFC857";
+                hudStats.text = $"体力 {v(s.stamina)}　理智 {v(s.sanity)}　鬼化 <color=#E8EAEE>{s.ghost:0}%</color>　暴露 {v(s.exposure)}　伤势 {v(s.wounds)}/4\n" +
+                                $"魂灯 <color=#FFB84D>{lamps}</color>　RM <color=#5EE3A1>{s.ringgit}</color>　<color={bc}>下次广播 {bh:00}:00 · 还有 {cd}</color>";
             }
             else { hudTop.text = "<b>三十夜</b>"; hudPlace.text = "终夜通告 · 吉隆坡"; hudStats.text = ""; }
 

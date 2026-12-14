@@ -47,8 +47,9 @@ namespace ThirtyNights
             GameState.DeleteSave();
             S = new GameState();
             foreach (var d in GameData.Districts) S.AddHeat(d, 0);
+            S.AddHeat("茨厂街", 20); // 陈伯和邻居都知道你住哪
             S.Log("通告出现。");
-            Show(ScenePage(GameData.Scenes.FirstOrDefault(x => x.id == "prologue")));
+            Show(ScenePage(GameData.Scenes.FirstOrDefault(x => x.id == "pro1")));
         }
 
         // ---------------- 页面 ----------------
@@ -100,6 +101,13 @@ namespace ThirtyNights
                     Next(); return;
                 }
                 Show(ScenePage(due)); return;
+            }
+
+            // 打扰：不管在街上还是屋里，热度越高越容易被打扰（每 2 小时最多一次）
+            if (CooldownLeft("interrupt", 120) == 0 && rng.NextDouble() < 0.08 + S.GetHeat(S.district) / 300.0)
+            {
+                MarkUsed("interrupt");
+                Show(InterruptPage()); return;
             }
 
             Hub();
@@ -401,9 +409,13 @@ namespace ThirtyNights
             int heat = S.GetHeat(S.district);
             Advance(hours, sleeping: true);
             S.awakeHours = 0; S.hideStreak = 0;
-            S.stamina = Mathf.Min(100, S.stamina + hours * 8);
-            S.sanity = Mathf.Min(100, S.sanity + hours * 3);
-            var ch = new List<string> { $"体力 +{hours * 8}", $"理智 +{hours * 3}" };
+            // 热度高的时候睡不安稳：恢复减半
+            bool restless = heat >= 40;
+            int st = restless ? hours * 4 : hours * 8, sa = restless ? hours * 1 : hours * 3;
+            S.stamina = Mathf.Min(100, S.stamina + st);
+            S.sanity = Mathf.Min(100, S.sanity + sa);
+            var ch = new List<string> { $"体力 +{st}", $"理智 +{sa}" };
+            if (restless) ch.Add("睡不安稳");
             if (hours >= 6 && S.wounds > 0) { S.wounds--; ch.Add("伤势 -1"); }
             if (S.place == "廉价旅社") S.flags.Remove("旅社房间");
             double wake = risk + heat / 250.0;
@@ -413,7 +425,7 @@ namespace ThirtyNights
                 Done("被吵醒", string.IsNullOrEmpty(S.place) ? "有人用脚踢你：「喂，你是不是那个……」" : "你被门外的脚步声吵醒。有人在一间一间地敲门。", ch);
                 return;
             }
-            Done("睡觉", $"你睡了 {hours} 小时。梦里什么都没有。", ch);
+            Done("睡觉", restless ? $"你睡了 {hours} 小时，每隔一阵就被楼下的声音吵醒。" : $"你睡了 {hours} 小时。梦里什么都没有。", ch);
         }
 
         public void MoveTo(string d)
@@ -453,6 +465,49 @@ namespace ThirtyNights
             return p;
         }
 
+        // ---------------- 打扰 ----------------
+
+        Page InterruptPage()
+        {
+            bool indoor = !string.IsNullOrEmpty(S.place);
+            int pick = rng.Next(3);
+            var p = new Page { Title = "……", Blocking = true };
+            if (pick == 0 && indoor)
+            {
+                p.Body = "门外有脚步声，在门口停了一下。\n然后又走了。";
+                p.Choices.Add(OptionChoice("interrupt", "屏住呼吸，等它走远（15 分钟 · 理智 -2）→ 脚步声下了楼。你数到一百，才敢动。"));
+                p.Choices.Add(OptionChoice("interrupt", "从门缝往外看（15 分钟 · 理智 -3）→ 走廊没有人。楼梯上留着一个湿的脚印，脚尖朝着你的门。"));
+            }
+            else if (pick == 0)
+            {
+                p.Body = "后面有人一直跟着你。\n你快，他也快。你停，他也停。";
+                p.Choices.Add(OptionChoice("interrupt", "加快脚步，转进小巷（15 分钟 · 进入「逃」）→ 成功：脚步声没有跟进来。 失败：他追上来，撞了你一下就跑了。你的口袋被翻过。令吉 -30"));
+                p.Choices.Add(OptionChoice("interrupt", "停下来，回头看（15 分钟 · 理智 -3）→ 没有人。只有一只猫，蹲在你刚才走过的地方。"));
+            }
+            else if (pick == 1)
+            {
+                p.Body = "手机震了一下。陌生号码：\n「我知道你在哪。」";
+                p.Choices.Add(OptionChoice("interrupt", "回：「你是谁？」（15 分钟 · 暴露 +5）→ 对方已读。没有回。"));
+                p.Choices.Add(OptionChoice("interrupt", "封锁这个号码（15 分钟 · 理智 -2）→ 一分钟后，另一个陌生号码：「封锁没有用的。」"));
+            }
+            else
+            {
+                p.Body = indoor ? "灯闪了两下，灭了。\n整栋楼一片黑。楼下有人在喊：「TNB 又跳电了！」" : "整排店屋的灯同时灭了。\n远处有人在喊：「TNB 又跳电了！」";
+                p.Choices.Add(OptionChoice("interrupt", "等电来（30 分钟 · 理智 -2）→ 黑暗里，你一直觉得有人站在你旁边。电来的时候，旁边什么都没有。"));
+                p.Choices.Add(OptionChoice("interrupt", "趁黑换个位置（15 分钟 · 暴露 -5）→ 没有人看得见你。这是今晚第一次，你觉得自己是安全的。"));
+            }
+            return p;
+        }
+
+        /// <summary>下一次广播的时刻和还剩几分钟（状态栏倒数用）。</summary>
+        public (int hour, int minutes) NextBroadcast()
+        {
+            if (S == null) return (6, 0);
+            int now = Mathf.RoundToInt(S.hour * 60);
+            foreach (int b in new[] { 6, 12, 18 }) if (now < b * 60) return (b, b * 60 - now);
+            return (6, 24 * 60 - now + 6 * 60);
+        }
+
         // ---------------- 剧情与事件 ----------------
 
         Page ScenePage(SceneDef sc)
@@ -466,6 +521,11 @@ namespace ThirtyNights
                            (sc.variantPlace == "*" || sc.variantPlace == S.place);
             var text = away ? sc.textAway : variant ? sc.variantText : sc.text;
             var opts = away ? sc.optionsAway : variant ? sc.variantOptions : sc.options;
+            if (!away && sc.variants != null && sc.variants.Length > 0 && !string.IsNullOrEmpty(S.place))
+            {
+                var v = sc.variants.FirstOrDefault(x => x.place == S.place) ?? sc.variants.FirstOrDefault(x => x.place == "*");
+                if (v != null) { text = v.text; opts = v.options; }
+            }
             var p = new Page { Title = sc.title, Body = Rules.FillSlots(text, S), Blocking = true };
             foreach (var raw in opts)
             {

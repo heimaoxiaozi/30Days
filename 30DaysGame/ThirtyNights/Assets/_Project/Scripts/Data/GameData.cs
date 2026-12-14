@@ -26,7 +26,7 @@ namespace ThirtyNights
 
     [Serializable] public class SceneDef
     {
-        public string id; public int night; public int hour;
+        public string id; public int night; public float hour;
         public string title; public string text; public string[] options; public string after;
         public string district;   // 场景开始时所在的区（空 = 不变）
         public string place;      // 场景开始时所在的地点（空 = 街上；不写 = 不变）
@@ -38,7 +38,9 @@ namespace ThirtyNights
         public string variantPlace;    // 玩家在这个地点时用另一版（"*" = 任何室内地点）
         public string variantText;
         public string[] variantOptions;
+        public SceneVariant[] variants; // 按地点分的多个版本："苏棠家"、"*"（任何室内）
     }
+    [Serializable] public class SceneVariant { public string place; public string text; public string[] options; }
     [Serializable] class SceneFile { public SceneDef[] scenes; }
 
     [Serializable] public class PlaceAction { public string text; public float cooldown; public string time; public string cond; }
