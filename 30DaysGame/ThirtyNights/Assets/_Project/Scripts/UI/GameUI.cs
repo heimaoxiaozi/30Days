@@ -492,10 +492,14 @@ namespace ThirtyNights
             var cg = box.gameObject.AddComponent<CanvasGroup>();
             var fi = box.gameObject.AddComponent<FadeIn>(); fi.group = cg; fi.move = box.rectTransform; fi.time = 0.35f;
 
-            var head = NewText("Head", box.transform, 27, orange, TextAnchor.UpperLeft);
-            head.text = $"<b>▲ {Nb(rank)}</b>　<color=#FFFFFF><b> 爆 </b></color>";
-            var hpu = head.gameObject.AddComponent<Outline>(); hpu.effectDistance = new Vector2(2, -2);
-            var hp = head.gameObject.AddComponent<Pulse>(); hp.target = hpu; hp.color = orange; hp.speed = 5f;
+            // 标题条：实心橙色底、白色粗字，清楚好认；整条慢慢闪
+            var badge = NewImage("Badge", box.transform, orange);
+            badge.gameObject.AddComponent<LayoutElement>().minHeight = 52;
+            var head = NewText("Head", badge.transform, 30, Color.white, TextAnchor.MiddleLeft);
+            head.text = $"<b>  ▲ {Nb(rank)}　·　爆</b>";
+            Stretch(head.rectTransform);
+            var bcg = badge.gameObject.AddComponent<CanvasGroup>();
+            var bh = badge.gameObject.AddComponent<GroupBlink>(); bh.group = bcg;
 
             var t = NewText("Topic", box.transform, 46, TextMain, TextAnchor.UpperLeft);
             string shown = $"<b>{Nb(topic)}</b>";

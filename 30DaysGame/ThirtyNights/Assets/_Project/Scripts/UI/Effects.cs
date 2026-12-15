@@ -156,6 +156,13 @@ namespace ThirtyNights
         }
     }
 
+    /// <summary>整组慢慢明暗闪（不会糊掉字）。</summary>
+    public class GroupBlink : MonoBehaviour
+    {
+        public CanvasGroup group; public float min = 0.75f, speed = 3f;
+        void Update() { if (group != null) group.alpha = Mathf.Lerp(min, 1f, (Mathf.Sin(Time.unscaledTime * speed) + 1f) * 0.5f); }
+    }
+
     /// <summary>热搜讨论数：一直往上跳。</summary>
     public class CountUp : MonoBehaviour
     {
