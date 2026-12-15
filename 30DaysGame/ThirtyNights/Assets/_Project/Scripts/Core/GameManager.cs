@@ -255,7 +255,7 @@ namespace ThirtyNights
                 var p = new Page { Title = $"{hourMark}:00 广播", Blocking = true,
                     Body = $"所有手机同时震动。\n\n【终夜通告】候选人马影彬目前位于：{d}。\n\n{d} 热度 +{add}（现在 {S.GetHeat(d)}）" +
                         (S.broadcastStreak > 0 ? $"\n<color=#FFC857>你已经连续 {S.broadcastStreak + 1} 次被广播在 {d}。越来越多人确定你就在这一区。</color>" : "") };
-                if (first) p.Body += "\n\n<color=#E8C07D>每天 6:00、12:00、18:00 会公开你所在的区。0:00 到 6:00 是静默期。</color>";
+                if (first) p.Body += "\n\n<color=#E8C07D>每天 6:00、12:00、18:00 会公开你所在的区。0:00 到 6:00 通告会暗下来，像在休息，没有人知道为什么。\n摄像头和人脸识别认不出你的脸，追你的人只能靠眼睛和手机。</color>";
                 var a115 = GameData.Event("A115");
                 if (first && a115 != null && !S.seenEvents.Contains("A115"))
                     p.Choices.Add(new Choice("继续", () => Show(EventPage(a115))));
