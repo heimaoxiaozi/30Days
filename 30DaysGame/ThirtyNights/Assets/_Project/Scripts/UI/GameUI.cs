@@ -405,7 +405,7 @@ namespace ThirtyNights
             Sfx.SetHeart(fight || t == "有人找上门" || (s != null && s.search >= 85f));
             if (p == lastSfx) return;
             lastSfx = p;
-            if (t.EndsWith("广播")) { Sfx.Play("broadcast", 0.8f); Sfx.Play("vibrate", 0.6f); }
+            if (t.EndsWith("广播")) Sfx.Play("broadcast", 0.8f);
             else if (t == "有人找上门") Sfx.Play("knock_door");
             else if (t == "……") Sfx.Play(b.Contains("门") || b.Contains("脚步") ? "knock_metal" : "breath", 0.8f);
             else if (t == "幻觉") Sfx.Play("drone");
