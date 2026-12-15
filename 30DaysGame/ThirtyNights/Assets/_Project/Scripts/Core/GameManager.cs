@@ -862,7 +862,7 @@ namespace ThirtyNights
         {
             var r = Rules.Resolve(option, S, id);
             if (r.MiniGame != null && S.chaseBonus > 0) S.chaseBonus = 0; // 权柄留下的加成用掉了
-            if (show && r.Chance >= 0 && r.Success.HasValue)
+            if (r.Chance >= 0 && r.Success.HasValue)
             {
                 string type = Rules.Chance(option, S).type;
                 nextRoll = new RollInfo { chance = r.Chance, ok = r.Success.Value, what = type == "风险" ? "不出事" : type == "运气" ? "判定" : type };
