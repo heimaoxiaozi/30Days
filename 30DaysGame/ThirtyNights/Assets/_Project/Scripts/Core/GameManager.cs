@@ -193,7 +193,7 @@ namespace ThirtyNights
             if (S.night >= 8 && pending.Count == 0 && !S.flags.Contains("第七夜过去")) { Show(AfterNight7Page()); return; }
             if (S.ghost >= 100f && pending.Count == 0) { Show(EndingPage("厉鬼降世")); return; }
             if (S.night == 23 && S.hour >= 21f && pending.Count == 0 && !S.flags.Contains("背叛之夜")) { Show(BetrayalPage()); return; }
-            if (S.night >= 30 && S.hour >= 19f && pending.Count == 0) { ChapterEnd(); return; }
+            if (MoonUp && pending.Count == 0) { ChapterEnd(); return; }
             if (pending.Count > 0) { Show(pending.Dequeue()()); return; }
 
             if (NeedDraw()) { Show(DrawPage()); return; }
@@ -533,7 +533,7 @@ namespace ThirtyNights
 
         bool SomethingHappens()
         {
-            if (pending.Count > 0 || NeedDraw()) return true;
+            if (pending.Count > 0 || NeedDraw() || MoonUp) return true;
             if (GameData.Scenes.Any(sc => !S.doneScenes.Contains(sc.id) && (S.night > sc.night || (S.night == sc.night && S.hour >= sc.hour)))) return true;
             return false;
         }
@@ -720,6 +720,7 @@ namespace ThirtyNights
             {
                 Advance(0.25f, sleeping: true); slept += 0.25f;
                 if (GameData.Scenes.Any(sc => sc.window > 0 && !S.doneScenes.Contains(sc.id) && S.night == sc.night && S.hour >= sc.hour && S.hour - sc.hour <= sc.window)) break;
+                if (MoonUp) break;
             }
             bool wokenByStory = slept + 0.001f < hours;
             int planned = hours;
@@ -895,6 +896,8 @@ namespace ThirtyNights
             p.Choices.Add(OptionChoice("interrupt", it.b));
             return p;
         }
+
+        bool MoonUp => S.night > 30 || (S.night == 30 && S.hour >= 19f);
 
         /// <summary>第 30 夜没有静默期，每 3 小时广播一次。</summary>
         int[] BroadcastHours() => S != null && S.night >= 30 ? new[] { 3, 6, 9, 12, 15, 18 } : new[] { 6, 12, 18 };
