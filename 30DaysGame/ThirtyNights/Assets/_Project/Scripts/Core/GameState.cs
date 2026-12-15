@@ -80,28 +80,52 @@ namespace ThirtyNights
         static string SavePath => Path.Combine(Application.persistentDataPath, "thirty_nights_save.json");
         static string MemoPath => Path.Combine(Application.persistentDataPath, "thirty_nights_memo.json");
 
+        // 网页版：PlayerPrefs 会写进浏览器的 IndexedDB，换新版本、重新整理都还在。
+        // 同时也写一份文件（手机 App 版用），读的时候哪个有就用哪个。
+        const string SaveKey = "thirty_nights_save", MemoKey = "thirty_nights_memo";
+
         public void Save()
         {
-            try { File.WriteAllText(SavePath, JsonUtility.ToJson(this)); }
-            catch (Exception e) { Debug.LogError("存档失败：" + e.Message); }
+            string json = JsonUtility.ToJson(this);
+            try { PlayerPrefs.SetString(SaveKey, json); PlayerPrefs.Save(); } catch (Exception e) { Debug.LogError("存档失败：" + e.Message); }
+            try { File.WriteAllText(SavePath, json); } catch { }
         }
 
         public static GameState LoadOrNull()
         {
-            try { return File.Exists(SavePath) ? JsonUtility.FromJson<GameState>(File.ReadAllText(SavePath)) : null; }
+            try
+            {
+                string json = PlayerPrefs.GetString(SaveKey, "");
+                if (string.IsNullOrEmpty(json) && File.Exists(SavePath)) json = File.ReadAllText(SavePath);
+                return string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<GameState>(json);
+            }
             catch { return null; }
         }
 
-        public static void DeleteSave() { if (File.Exists(SavePath)) File.Delete(SavePath); }
+        public static void DeleteSave()
+        {
+            PlayerPrefs.DeleteKey(SaveKey); PlayerPrefs.Save();
+            try { if (File.Exists(SavePath)) File.Delete(SavePath); } catch { }
+        }
 
         /// <summary>备忘录：跨周目保留（见过的权柄、线索）。</summary>
         [Serializable] public class Memo { public List<string> abilitiesSeen = new List<string>(); public int runs; }
 
         public static Memo LoadMemo()
         {
-            try { return File.Exists(MemoPath) ? JsonUtility.FromJson<Memo>(File.ReadAllText(MemoPath)) : new Memo(); }
+            try
+            {
+                string json = PlayerPrefs.GetString(MemoKey, "");
+                if (string.IsNullOrEmpty(json) && File.Exists(MemoPath)) json = File.ReadAllText(MemoPath);
+                return string.IsNullOrEmpty(json) ? new Memo() : JsonUtility.FromJson<Memo>(json);
+            }
             catch { return new Memo(); }
         }
-        public static void SaveMemo(Memo m) => File.WriteAllText(MemoPath, JsonUtility.ToJson(m));
+        public static void SaveMemo(Memo m)
+        {
+            string json = JsonUtility.ToJson(m);
+            try { PlayerPrefs.SetString(MemoKey, json); PlayerPrefs.Save(); } catch { }
+            try { File.WriteAllText(MemoPath, json); } catch { }
+        }
     }
 }
