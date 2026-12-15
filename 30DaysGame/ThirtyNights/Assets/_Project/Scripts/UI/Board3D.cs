@@ -333,22 +333,22 @@ namespace ThirtyNights
             Cam.backgroundColor = eye ? new Color(0.09f, 0.01f, 0.02f) : new Color(0.025f, 0.03f, 0.05f);
             RenderSettings.fogColor = Cam.backgroundColor;
 
-            // 降头线
+            // 降头陷阱：路中间埋着的降头瓮
             foreach (var e in m.edges)
             {
                 int key = GameState.TrapKey(e[0], e[1]);
                 if (s.traps.Contains(key) && !s.cut.Contains(key) && gm.TrapVisible(key))
-                {
-                    Road(dynRoot, pts[e[0]], pts[e[1]], 0.07f, new Color(1f, 0.15f, 0.25f), 0.03f);
-                    var mid = (pts[e[0]] + pts[e[1]]) / 2;
-                    pulses.Add((Glow(dynRoot, mid + new Vector3(0, 0.05f, 0), 0.9f, new Color(1f, 0.1f, 0.2f, 0.6f)), 0f));
-                }
+                    Trap(dynRoot, (pts[e[0]] + pts[e[1]]) / 2, pts[e[1]] - pts[e[0]]);
             }
 
             for (int i = 0; i < pts.Length; i++)
             {
                 var p = pts[i];
                 if (s.safes.Contains(i)) House(dynRoot, p);
+                string who = gm.PersonAt(i);
+                if (who != null && gm.SceneAt(i) != null)
+                    pulses.Add((Glow(dynRoot, p + new Vector3(0.42f, 0.12f, 0.18f), 1.1f, new Color(1f, 0.55f, 0.75f, 0.75f)), i * 0.4f));
+                if (i == gm.JobNode && who == null) Lantern(dynRoot, p);
                 if (s.qnodes.Contains(i))
                 {
                     // 浮在空中、慢慢转的金色问号（用小方块拼）
@@ -401,18 +401,33 @@ namespace ThirtyNights
                 if (h.type == "pozhazu") col = h.stun > 0 ? col : new Color(0.35f, 0.35f, 0.4f);
                 SetPawn("h" + i + h.type, pts[h.at] + off, col, h.type == "laogui" ? 2.1f : 1.7f, alive, false, h);
             }
+            // 住在地图上的人
+            for (int i = 0; i < pts.Length; i++)
+            {
+                string who = gm.PersonAt(i); if (who == null) continue;
+                SetPawn("npc" + who, pts[i] + new Vector3(0.42f, 0, 0.18f), new Color(1f, 0.6f, 0.78f), 1.7f, alive, false, null, false, NpcModel(who));
+            }
             foreach (var k in pawns.Keys.ToList()) if (!alive.Contains(k)) { Destroy(pawns[k].gameObject); pawns.Remove(k); pawnTarget.Remove(k); }
             if (snap) foreach (var kv in pawns) kv.Value.localPosition = pawnTarget[kv.Key];
         }
 
-        void SetPawn(string key, Vector3 pos, Color col, float size, HashSet<string> alive, bool player, Hunter h = null, bool echo = false)
+        static string NpcModel(string who) => who switch
+        {
+            "苏棠" => "character-female-f",
+            "陈砚" => "character-female-d",
+            "老鬼" => "character-male-b",
+            "父亲" => "character-male-a",
+            _ => "character-female-b",
+        };
+
+        void SetPawn(string key, Vector3 pos, Color col, float size, HashSet<string> alive, bool player, Hunter h = null, bool echo = false, string model = null)
         {
             alive.Add(key);
             string sig = key + col.ToString() + size + (h != null && h.alert) + (h != null ? h.stun : 0);
             if (pawns.TryGetValue(key, out var tr) && tr.name != sig) { Destroy(tr.gameObject); pawns.Remove(key); }
             if (!pawns.ContainsKey(key))
             {
-                var t0 = Pawn(root, pos, col, size, player, h, echo); t0.name = sig;
+                var t0 = Pawn(root, pos, col, size, player, h, echo, model); t0.name = sig;
                 pawns[key] = t0;
             }
             pawnTarget[key] = pos;
@@ -460,14 +475,14 @@ namespace ThirtyNights
         void SetLayer(GameObject go) { go.layer = Layer; foreach (Transform c in go.transform) SetLayer(c.gameObject); }
 
         /// <summary>人物棋子：Kenney 的人物模型 + 各自的道具；没有模型时退回简单的方块小人。</summary>
-        Transform Pawn(Transform parent, Vector3 pos, Color col, float size, bool player = false, Hunter h = null, bool echo = false)
+        Transform Pawn(Transform parent, Vector3 pos, Color col, float size, bool player = false, Hunter h = null, bool echo = false, string model = null)
         {
             var go = new GameObject("Pawn"); go.layer = Layer; go.transform.SetParent(parent, false); go.transform.localPosition = pos;
             var tr = go.transform;
             Glow(tr, new Vector3(0, 0.02f, 0), 0.8f * size, new Color(0, 0, 0, echo ? 0.3f : 0.9f), shadowTex);
             if (!echo) Glow(tr, new Vector3(0, 0.15f, 0), 1.2f * size, new Color(col.r, col.g, col.b, player ? 0.7f : 0.5f));
 
-            string id = ModelFor(player, h);
+            string id = model ?? ModelFor(player, h);
             if (!modelCache.TryGetValue(id, out var prefab)) { prefab = Resources.Load<GameObject>("Models/" + id); modelCache[id] = prefab; }
             if (colormap == null) colormap = Resources.Load<Texture2D>("Models/Textures/colormap");
             var rig = go.AddComponent<PawnRig>();
@@ -478,7 +493,7 @@ namespace ThirtyNights
                 var body = Instantiate(prefab, tr);
                 body.name = "Body"; SetLayer(body);
                 body.transform.localPosition = Vector3.zero; body.transform.localRotation = Quaternion.Euler(0, 180f, 0);
-                var tint = TintFor(player, h, echo);
+                var tint = model != null ? new Color(0.95f, 0.9f, 0.92f) : TintFor(player, h, echo);
                 var mpb = new MaterialPropertyBlock();
                 mpb.SetColor("_BaseColor", tint); mpb.SetColor("_Color", tint);
                 if (colormap != null) { mpb.SetTexture("_BaseMap", colormap); mpb.SetTexture("_MainTex", colormap); }
@@ -503,7 +518,7 @@ namespace ThirtyNights
                 // 各自的道具：挂在右手上，跟着动作一起动
                 var hand = FindDeep(body.transform, "arm-right");
                 var head = FindDeep(body.transform, "head");
-                if (!echo) Props(hand, head, body.transform, player, h, height);
+                if (!echo && model == null) Props(hand, head, body.transform, player, h, height);
             }
             else
             {
@@ -574,6 +589,43 @@ namespace ThirtyNights
             }
         }
 
+        /// <summary>降头陷阱：路中间一个封着红符的黑瓮，两边插着小红旗，地上一圈红光。</summary>
+        void Trap(Transform parent, Vector3 p, Vector3 dir)
+        {
+            var g = new GameObject("Trap").transform; g.SetParent(parent, false); g.localPosition = p; g.gameObject.layer = Layer;
+            dir.y = 0; if (dir.sqrMagnitude > 0.0001f) g.localRotation = Quaternion.LookRotation(dir.normalized);
+            pulses.Add((Glow(g, new Vector3(0, 0.04f, 0), 0.95f, new Color(1f, 0.08f, 0.15f, 0.75f)), 0f));
+            var jar = new Color(0.13f, 0.09f, 0.08f);
+            Prim(PrimitiveType.Sphere, g, new Vector3(0, 0.14f, 0), new Vector3(0.28f, 0.26f, 0.28f), jar);
+            Prim(PrimitiveType.Cylinder, g, new Vector3(0, 0.29f, 0), new Vector3(0.14f, 0.04f, 0.14f), jar);
+            var red = new Color(0.95f, 0.12f, 0.16f);
+            Prim(PrimitiveType.Cube, g, new Vector3(0, 0.31f, 0), new Vector3(0.05f, 0.02f, 0.26f), red);
+            var x = Prim(PrimitiveType.Cube, g, new Vector3(0, 0.31f, 0), new Vector3(0.26f, 0.02f, 0.05f), red).transform;
+            Prim(PrimitiveType.Cube, g, new Vector3(0, 0.17f, 0.14f), new Vector3(0.09f, 0.14f, 0.01f), new Color(1f, 0.85f, 0.3f)); // 黄符
+            for (int k = -1; k <= 1; k += 2)
+            {
+                Prim(PrimitiveType.Cylinder, g, new Vector3(k * 0.32f, 0.16f, 0), new Vector3(0.025f, 0.16f, 0.025f), new Color(0.3f, 0.22f, 0.15f));
+                Prim(PrimitiveType.Cube, g, new Vector3(k * 0.32f + k * 0.05f, 0.27f, 0), new Vector3(0.1f, 0.07f, 0.01f), red);
+            }
+            Prim(PrimitiveType.Cube, g, new Vector3(0, 0.09f, 0), new Vector3(0.64f, 0.012f, 0.012f), red); // 红线
+            Glow(g, new Vector3(0, 0.42f, 0), 0.5f, new Color(1f, 0.15f, 0.2f, 0.45f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+        }
+
+        /// <summary>今晚的委托：一盏浮在空中的红灯笼，下面一道橙色的光柱。</summary>
+        void Lantern(Transform parent, Vector3 p)
+        {
+            pulses.Add((Glow(parent, p + new Vector3(0, 0.15f, 0), 1.5f, new Color(1f, 0.6f, 0.2f, 0.85f), ringTex), 0.3f));
+            var beam = Glow(parent, p + new Vector3(0, 1.0f, 0), 1f, new Color(1f, 0.6f, 0.2f, 0.32f), glowTex, false);
+            beam.localScale = new Vector3(0.45f, 2.0f, 1f); beam.gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            var l = new GameObject("Lantern").transform; l.SetParent(parent, false); l.localPosition = p + new Vector3(0, 0.95f, 0); l.gameObject.layer = Layer;
+            Prim(PrimitiveType.Sphere, l, Vector3.zero, new Vector3(0.26f, 0.32f, 0.26f), new Color(1f, 0.32f, 0.2f));
+            Prim(PrimitiveType.Cylinder, l, new Vector3(0, 0.17f, 0), new Vector3(0.12f, 0.02f, 0.12f), new Color(0.25f, 0.15f, 0.08f));
+            Prim(PrimitiveType.Cylinder, l, new Vector3(0, -0.17f, 0), new Vector3(0.12f, 0.02f, 0.12f), new Color(0.25f, 0.15f, 0.08f));
+            Prim(PrimitiveType.Cube, l, new Vector3(0, -0.27f, 0), new Vector3(0.02f, 0.14f, 0.02f), new Color(1f, 0.8f, 0.3f));
+            Glow(l, Vector3.zero, 0.8f, new Color(1f, 0.55f, 0.25f, 0.55f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            spinners.Add(l);
+        }
+
         /// <summary>安全屋：一间老店屋，斜屋顶、红招牌、亮着的窗、紫色的门。</summary>
         void House(Transform parent, Vector3 p)
         {
@@ -590,8 +642,90 @@ namespace ThirtyNights
             beacon.localScale = new Vector3(0.5f, 1.6f, 1f); beacon.gameObject.AddComponent<FaceCam>().cam = Cam.transform;
         }
 
+        // ---------------- 屏息：小巷里的 3D 场景 ----------------
+
+        Camera stageCam; Transform stageRoot, stageHunter, stageBeam; public RenderTexture StageRT;
+        float stageZ, stageX, stageT0; int stageEnd; // 0 进行中 / 1 走过去了 / 2 被发现
+
+        /// <summary>开一个小巷场景：你蹲在垃圾桶后面，猎人拿着手电筒慢慢走过来。</summary>
+        public RenderTexture StageStart(string hunterType)
+        {
+            if (stageRoot != null) Destroy(stageRoot.gameObject);
+            stageRoot = new GameObject("BreathStage").transform; stageRoot.position = new Vector3(0, -900, 0);
+            if (stageCam == null)
+            {
+                var cg = new GameObject("StageCam"); stageCam = cg.AddComponent<Camera>();
+                stageCam.clearFlags = CameraClearFlags.SolidColor; stageCam.backgroundColor = new Color(0.02f, 0.015f, 0.03f);
+                stageCam.cullingMask = 1 << Layer; stageCam.fieldOfView = 40f; stageCam.nearClipPlane = 0.2f; stageCam.farClipPlane = 30f;
+                StageRT = new RenderTexture(1000, 560, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
+                stageCam.targetTexture = StageRT; stageCam.aspect = 1000f / 560f;
+            }
+            stageCam.transform.SetParent(stageRoot, false);
+            stageCam.transform.localPosition = new Vector3(1.1f, 1.25f, -2.6f);
+            stageCam.transform.LookAt(stageRoot.TransformPoint(new Vector3(-0.1f, 0.55f, 2.2f)));
+            stageCam.enabled = true;
+            var sr = stageRoot;
+            // 地面、两边的墙、远处的街灯
+            Prim(PrimitiveType.Cube, sr, new Vector3(0, -0.05f, 4), new Vector3(5f, 0.1f, 14f), new Color(0.55f, 0.55f, 0.7f), groundTex, new Vector2(3, 8));
+            for (int k = -1; k <= 1; k += 2)
+                Prim(PrimitiveType.Cube, sr, new Vector3(k * 1.9f, 1.6f, 4), new Vector3(0.4f, 3.2f, 14f), new Color(0.8f, 0.8f, 0.95f), windowTex, new Vector2(6, 3));
+            CityModel("dumpster", sr, new Vector3(0.25f, 0, 0.15f), Quaternion.Euler(0, 90, 0), Vector3.one * 1.1f, new Color(0.45f, 0.5f, 0.45f));
+            CityModel("light-curved", sr, new Vector3(-1.5f, 0, 6.5f), Quaternion.Euler(0, 90, 0), Vector3.one * 1.6f, new Color(0.5f, 0.5f, 0.55f));
+            Glow(sr, new Vector3(-1.0f, 2.2f, 6.5f), 2.2f, new Color(1f, 0.25f, 0.3f, 0.35f), glowTex, false);
+            Glow(sr, new Vector3(-0.9f, 0.02f, 6.5f), 2.6f, new Color(1f, 0.3f, 0.3f, 0.35f));
+            // 你：蹲在垃圾桶后面
+            var me = Pawn(sr, new Vector3(0.75f, 0, -0.35f), new Color(0.3f, 0.95f, 0.85f), 1.6f, true);
+            me.localScale = new Vector3(1f, 0.78f, 1f);
+            var rig = me.GetComponent<PawnRig>(); if (rig != null && rig.body != null) rig.body.localRotation = Quaternion.Euler(0, 20f, 0);
+            Destroy(rig);
+            // 猎人
+            var h = new Hunter { type = hunterType ?? "bounty", alert = false };
+            stageHunter = Pawn(sr, new Vector3(-0.2f, 0, 6f), new Color(1f, 0.3f, 0.3f), 1.9f, false, h);
+            var hr = stageHunter.GetComponent<PawnRig>(); if (hr != null) { if (hr.anim != null && hr.anim.GetClip("walk") != null) hr.anim.Play("walk"); hr.body.localRotation = Quaternion.Euler(0, 180f, 0); Destroy(hr); }
+            stageBeam = Glow(sr, new Vector3(0, 0.03f, 4.6f), 1f, new Color(1f, 0.9f, 0.6f, 0.4f));
+            stageBeam.localScale = new Vector3(1.3f, 2.4f, 1f);
+            stageZ = 6f; stageX = -0.2f; stageEnd = 0; stageT0 = Time.unscaledTime;
+            return StageRT;
+        }
+
+        /// <summary>每按一次：失误越多，猎人越近。</summary>
+        public void StageStep(int hits, int misses, int maxMiss)
+        {
+            stageZ = 6f - 4.2f * misses / Mathf.Max(1, maxMiss) - 0.5f * hits;
+        }
+
+        public void StageFinish(bool ok) { stageEnd = ok ? 1 : 2; }
+        public void StageStop() { if (stageCam != null) stageCam.enabled = false; if (stageRoot != null) Destroy(stageRoot.gameObject); stageRoot = null; }
+
+        void StageUpdate()
+        {
+            if (stageRoot == null || stageHunter == null) return;
+            float tt = Time.unscaledTime - stageT0;
+            Vector3 target;
+            if (stageEnd == 1) target = new Vector3(-0.9f, 0, -3f);           // 走过去了
+            else if (stageEnd == 2) target = new Vector3(0.55f, 0, 0.35f);    // 扑过来
+            else target = new Vector3(stageX + Mathf.Sin(tt * 0.9f) * 0.25f, 0, stageZ - Mathf.Min(1.2f, tt * 0.06f));
+            var cur = stageHunter.localPosition;
+            stageHunter.localPosition = Vector3.MoveTowards(cur, target, Time.unscaledDeltaTime * (stageEnd == 2 ? 6f : stageEnd == 1 ? 2.2f : 0.9f));
+            var body = stageHunter.Find("Body");
+            if (body != null)
+            {
+                var d = target - cur; d.y = 0;
+                if (d.sqrMagnitude > 0.0004f) body.localRotation = Quaternion.Slerp(body.localRotation, Quaternion.LookRotation(d.normalized), Time.unscaledDeltaTime * 6f);
+            }
+            if (stageBeam != null)
+            {
+                float sweep = stageEnd == 2 ? 0f : Mathf.Sin(tt * 1.3f) * 35f;
+                var hp = stageHunter.localPosition;
+                var dir = Quaternion.Euler(0, 180f + sweep, 0) * Vector3.forward;
+                stageBeam.localPosition = hp + dir * 1.4f + new Vector3(0, 0.03f, 0);
+                stageBeam.localRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(90, 0, 0);
+            }
+        }
+
         void Update()
         {
+            StageUpdate();
             if (Cam == null || !Cam.enabled) return;
             t += Time.deltaTime;
             Cam.transform.localPosition = camBase + new Vector3(Mathf.Sin(t * 0.25f) * 0.12f, Mathf.Sin(t * 0.33f) * 0.05f, 0);

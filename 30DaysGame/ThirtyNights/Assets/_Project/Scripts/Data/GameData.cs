@@ -51,12 +51,25 @@ namespace ThirtyNights
         public string Id, Pool, Type, Scene, Detail; public int NightMin = 1, NightMax = 30; public string[] Options;
     }
 
-    [Serializable] public class NightChoice { public string text; public string result; public string effect; }
+    [Serializable] public class NightChoice { public string text; public string result; public string effect; public string need; }
+    /// <summary>同一夜按条件换成另一个版本（例如看苏棠的信任度）。cond：「苏棠>=8」「苏棠<4」「flag:x」「!flag:x」，用 & 连起来。</summary>
+    [Serializable] public class NightAlt { public string cond; public string from; public string text; public string effect; public NightChoice[] choices; }
+
+    /// <summary>住在地图上的人（苏棠、陈砚、老鬼……）的一段剧情。走到那个地点就会触发。</summary>
+    [Serializable] public class SceneDef
+    {
+        public string id, who, map, place, image, title, text, need;
+        public int node, nightMin = 1, nightMax = 30;
+        public NightChoice[] choices;
+    }
+    /// <summary>信任够了，那个人的地方就能当安全屋。</summary>
+    [Serializable] public class HavenDef { public string who, map, name; public int node, trust = 2; }
+    [Serializable] class QuestList { public SceneDef[] scenes; public HavenDef[] havens; }
     /// <summary>每一夜开始时手机上的剧情：通告、私信、选择。</summary>
     [Serializable] public class NightDef
     {
         public int night; public string title; public string image; public string from; public string text;
-        public string effect; public bool checkpoint; public NightChoice[] choices;
+        public string effect; public bool checkpoint; public NightChoice[] choices; public NightAlt[] alt;
     }
     [Serializable] class NightList { public NightDef[] nights; }
 
@@ -64,18 +77,20 @@ namespace ThirtyNights
     {
         public static List<EventDef> Events = new List<EventDef>();
         public static List<NightDef> Nights = new List<NightDef>();
+        public static List<SceneDef> Scenes = new List<SceneDef>();
+        public static List<HavenDef> Havens = new List<HavenDef>();
         static bool loaded;
 
         public static readonly CardDef[] Cards =
         {
             new CardDef("decoy", "纸人替身", "放下一个纸人。两回合内，发现你的猎人会去追纸人。", target: false, ghost: 0),
-            new CardDef("glimpse", "阴视", "免费看一眼鬼眼，今晚的降头线一直看得见。", ghost: 0),
+            new CardDef("glimpse", "阴视", "免费看一眼鬼眼，今晚的降头陷阱一直看得见。", ghost: 0),
             new CardDef("mask", "鸭舌帽和口罩", "被动：猎人要走到你同一格才会发现你。", passive: true),
             new CardDef("seal", "镇煞符", "贴一张符：身边一格内的猎人定住两回合。", ghost: 1),
             new CardDef("block", "封路符", "选一个相邻的地点，今晚猎人进不去。", target: true, ghost: 0),
             new CardDef("bell", "引魂铃", "选两格内的一个地点摇铃。所有猎人忘了你，跑去那里查看两回合。", target: true, ghost: 2),
             new CardDef("bike", "摩托钥匙", "被动：每夜多走 1 步。", passive: true),
-            new CardDef("copper", "铜铃", "被动：附近有降头线就会响，不开鬼眼也看得见。", passive: true),
+            new CardDef("copper", "铜铃", "被动：附近有降头陷阱就会响，不开鬼眼也看得见。", passive: true),
         };
         public static CardDef Card(string id) => Cards.FirstOrDefault(c => c.id == id);
         public static CardDef CardByName(string name) => Cards.FirstOrDefault(c => c.name == name);
@@ -86,7 +101,7 @@ namespace ThirtyNights
             new ClauseDef("broadcast", "每日三次广播持契人所在之处。", "每日只广播一次持契人所在之处。", "每夜少一个猎人", 2),
             new ClauseDef("inherit", "凡夺其命者，继承其力。", "凡夺其命者，同受其咒。", "每夜少一个猎人，直播者不再出现", 2),
             new ClauseDef("border", "持契人不得离开国境。", "持契人可以渡海。", "在柔佛的国境边可以离开（结局）", 2, 15),
-            new ClauseDef("moon", "月圆之夜，持契人化为厉鬼。", "月圆之夜，厉鬼归还立契之人。", "改写结局", 3, 24),
+            new ClauseDef("moon", "月圆之夜，持契人化为厉鬼。", "月圆之夜，厉鬼归还立契之人。", "改写结局", 4, 24),
         };
 
         static int[] E(int a, int b) => new[] { a, b };
@@ -108,7 +123,7 @@ namespace ThirtyNights
                     new NodeDef(3, "山路弯道", 0.45f, 0.45f), new NodeDef(4, "文冬老街", 0.25f, 0.75f), new NodeDef(5, "温泉", 0.75f, 0.70f, "spring"), new NodeDef(6, "文冬车站", 0.50f, 0.92f, "station") },
                 edges = new[] { E(0,1),E(1,2),E(0,3),E(1,3),E(2,3),E(3,4),E(3,5),E(4,6),E(5,6),E(4,5) },
                 safeCandidates = new[] { 1, 4, 5 }, station = 6 },
-            new MapDef { id = "melaka", name = "马六甲州 · 古城和葡萄牙村", rule = "降头的源头：降头线特别多，开鬼眼的代价比较低。",
+            new MapDef { id = "melaka", name = "马六甲州 · 古城和葡萄牙村", rule = "降头的源头：降头陷阱特别多，开鬼眼的代价比较低。",
                 nodes = new[] {
                     new NodeDef(0, "鸡场街", 0.20f, 0.20f, "crowd"), new NodeDef(1, "三宝山", 0.70f, 0.12f), new NodeDef(2, "马六甲河畔", 0.45f, 0.40f),
                     new NodeDef(3, "红屋广场", 0.15f, 0.55f, "crowd"), new NodeDef(4, "葡萄牙村", 0.72f, 0.62f), new NodeDef(5, "老渔村码头", 0.85f, 0.88f, "cave"), new NodeDef(6, "马六甲车站", 0.35f, 0.88f, "station") },
@@ -150,11 +165,20 @@ namespace ThirtyNights
             if (loaded) return; loaded = true;
             var nt = Resources.Load<TextAsset>("Data/nights");
             if (nt != null) Nights = JsonUtility.FromJson<NightList>(nt.text).nights.ToList();
+            var qt = Resources.Load<TextAsset>("Data/quests");
+            if (qt != null) LoadQuests(qt.text);
             var et = Resources.Load<TextAsset>("Data/events_kl_batch1");
             if (et != null) LoadEvents(et.text);
         }
 
         public static void LoadNights(string json) { Nights = JsonUtility.FromJson<NightList>(json).nights.ToList(); loaded = true; }
+
+        public static void LoadQuests(string json)
+        {
+            var q = JsonUtility.FromJson<QuestList>(json);
+            Scenes = q.scenes?.ToList() ?? new List<SceneDef>();
+            Havens = q.havens?.ToList() ?? new List<HavenDef>();
+        }
 
         public static void LoadEvents(string text)
         {

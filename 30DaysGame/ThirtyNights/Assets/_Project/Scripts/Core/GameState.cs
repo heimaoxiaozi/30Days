@@ -48,11 +48,18 @@ namespace ThirtyNights
         public string pendingCard = "";
         public List<string> log = new List<string>();
 
+        // ---- 今晚的委托、做了什么 ----
+        public string jobText = "", jobReward = "", jobMap = "", jobScene = "";
+        public int jobNode = -1;
+        public bool jobDone, didSomething, alertStart;
+        public int lastSafe = -1; public string lastSafeMap = "";
+        public List<string> seenTonight = new List<string>();
+
         public int Intimacy(string who) { int i = intimacyKeys.IndexOf(who); return i < 0 ? 0 : intimacyVals[i]; }
         public void AddIntimacy(string who, int v)
         {
             int i = intimacyKeys.IndexOf(who);
-            if (i < 0) { intimacyKeys.Add(who); intimacyVals.Add(v); } else intimacyVals[i] += v;
+            if (i < 0) { intimacyKeys.Add(who); intimacyVals.Add(Math.Max(0, Math.Min(10, v))); } else intimacyVals[i] = Math.Max(0, Math.Min(10, intimacyVals[i] + v));
         }
         public bool Has(string flag) => flags.Contains(flag);
         public void Flag(string f) { if (!flags.Contains(f)) flags.Add(f); }

@@ -235,6 +235,7 @@ namespace ThirtyNights
             if (p != lastPage && p.Breath == null && p.Title != null && (p.Title.Contains("找上门") || p.Title.EndsWith("来了"))) FlashScreen();
             if (p != lastPage && p.Breath != null) FlashScreen();
             lastPage = p;
+            if (p.Breath == null) board3d.StageStop();
             if (!string.IsNullOrEmpty(p.Image)) HeaderImage(p.Image);
             if (!string.IsNullOrEmpty(p.Title)) Title(p.Title);
             if (!string.IsNullOrEmpty(p.Notice)) Notice(p.Notice);
@@ -274,10 +275,13 @@ namespace ThirtyNights
                 var lb = NewText("Label", rr, me ? 30 : 26, me ? Teal : can ? Gold : new Color(0.78f, 0.82f, 0.9f, 0.9f), TextAnchor.UpperCenter);
                 string nm = s.sight && !me ? Garble(m.Node(i).name, 0.6f) : m.Node(i).name;
                 lb.text = me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm);
+                string who = gm.PersonAt(i);
+                if (who != null) lb.text += $"\n<size=24><color=#FFB3C7>{Nb(gm.SceneAt(i) != null ? who + " 在等你" : gm.HavenName(i))}</color></size>";
+                else if (i == gm.JobNode) lb.text += $"\n<size=24><color=#FF9A3C>{Nb(s.jobMap != s.map ? "坐夜车" : "今晚的事")}</color></size>";
                 var sh = lb.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.9f); sh.effectDistance = new Vector2(2, -2);
                 var ol = lb.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(0, 0, 0, 0.75f); ol.effectDistance = new Vector2(1.5f, -1.5f);
                 var lr = lb.rectTransform; lr.anchorMin = lr.anchorMax = v; lr.pivot = new Vector2(0.5f, 1f);
-                lr.sizeDelta = new Vector2(260, 44); lr.anchoredPosition = new Vector2(0, -30);
+                lr.sizeDelta = new Vector2(300, 80); lr.anchoredPosition = new Vector2(0, -30);
             }
 
             // 横幅：危险、选目标、瞬移、气息
@@ -287,11 +291,25 @@ namespace ThirtyNights
             else if (!string.IsNullOrEmpty(s.pendingCard)) { banner = $"点一个发光的地点使用「{GameData.Card(s.pendingCard).name}」· 再按一次取消"; bc = Gold; }
             else if (s.teleport) { banner = "点任何一个没有猎人的地点，直接出现在那里"; bc = Purple; }
             else { var hint = gm.Hint(); if (hint != null) { banner = hint; bc = new Color(0.85f, 0.7f, 0.35f); } }
+            // 今晚的委托：一直贴在上面
+            var job = gm.JobBanner;
+            float bannerY = -54;
+            if (job != null)
+            {
+                var jImg = NewImage("Job", boardView, new Color(0.16f, 0.1f, 0.03f, 0.88f)); jImg.sprite = FX.Round; jImg.type = Image.Type.Sliced; jImg.pixelsPerUnitMultiplier = 1.4f;
+                var jr = jImg.rectTransform; jr.anchorMin = new Vector2(0, 1); jr.anchorMax = new Vector2(1, 1); jr.pivot = new Vector2(0.5f, 1);
+                jr.sizeDelta = new Vector2(-48, 72); jr.anchoredPosition = new Vector2(0, -52);
+                var jol = jImg.gameObject.AddComponent<Outline>(); jol.effectColor = new Color(1f, 0.6f, 0.24f, s.jobDone ? 0.3f : 0.8f); jol.effectDistance = new Vector2(2, -2);
+                var jt = NewText("JobText", jr, 27, Color.white, TextAnchor.MiddleCenter); jt.text = Nb(job); Stretch(jt.rectTransform);
+                jt.rectTransform.offsetMin = new Vector2(16, 0); jt.rectTransform.offsetMax = new Vector2(-16, 0);
+                jt.resizeTextForBestFit = true; jt.resizeTextMinSize = 18; jt.resizeTextMaxSize = 27;
+                bannerY = -134;
+            }
             if (banner != null)
             {
                 var bImg = NewImage("Banner", boardView, new Color(bc.r * 0.25f, bc.g * 0.12f, bc.b * 0.12f, 0.92f));
                 var br = bImg.rectTransform; br.anchorMin = new Vector2(0, 1); br.anchorMax = new Vector2(1, 1); br.pivot = new Vector2(0.5f, 1);
-                br.sizeDelta = new Vector2(-48, 84); br.anchoredPosition = new Vector2(0, -54);
+                br.sizeDelta = new Vector2(-48, 84); br.anchoredPosition = new Vector2(0, bannerY);
                 var bol = bImg.gameObject.AddComponent<Outline>(); bol.effectColor = bc; bol.effectDistance = new Vector2(2, -2);
                 var bt = NewText("BannerText", br, 32, Color.white, TextAnchor.MiddleCenter); bt.text = $"<b>{Nb(banner)}</b>"; Stretch(bt.rectTransform);
                 if (danger) { var pu = bImg.gameObject.AddComponent<Pulse>(); pu.target = bol; pu.color = Accent; pu.speed = 6f; }
@@ -301,7 +319,7 @@ namespace ThirtyNights
 
             // 图例
             var leg = NewText("Legend", boardView, 24, TextDim, TextAnchor.MiddleCenter);
-            leg.text = $"<color=#4FE0C8>●</color> 你　<color={GoldHex}>◎</color> 可以走　<color=#B36BFF>●</color> 安全屋　<color={GoldHex}>？</color> 事件　<color={AccentHex}>●</color> 追你的猎人　<color=#C8C8D0>●</color> 巡逻　<color={AccentHex}>━</color> 降头线";
+            leg.text = $"<color=#4FE0C8>●</color> 你　<color={GoldHex}>◎</color> 可以走　<color=#B36BFF>●</color> 安全屋　<color=#FF9A3C>▮</color> 今晚的事　<color={GoldHex}>？</color> 事件　<color={AccentHex}>●</color> 猎人　<color={AccentHex}>◆</color> 降头陷阱";
             var lgr = leg.rectTransform; lgr.anchorMin = new Vector2(0, 1); lgr.anchorMax = new Vector2(1, 1); lgr.pivot = new Vector2(0.5f, 1);
             lgr.sizeDelta = new Vector2(0, 40); lgr.anchoredPosition = new Vector2(0, -8);
 
@@ -322,7 +340,7 @@ namespace ThirtyNights
 
             // 第一排：鬼眼 + 今晚带的权柄（中间写功效，右上角写代价）
             var tools = new List<Choice>();
-            tools.Add(new Choice("鬼眼", gm.ToggleEye, s.eye ? "开着，走一步就闭上" : "看见藏起来的猎人和降头线") { Enabled = !s.eye, Style = "eye", Cost = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}" });
+            tools.Add(new Choice("鬼眼", gm.ToggleEye, s.eye ? "开着，走一步就闭上" : "看见藏起来的猎人和降头陷阱") { Enabled = !s.eye, Style = "eye", Cost = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}" });
             foreach (var id in s.loadout)
             {
                 var c = GameData.Card(id); if (c.passive) continue;
@@ -362,7 +380,7 @@ namespace ThirtyNights
         static string CardShort(string id) => id switch
         {
             "decoy" => "放纸人，骗走追你的人",
-            "glimpse" => "免费看一眼，看见降头线",
+            "glimpse" => "免费看一眼，看见降头陷阱",
             "seal" => "定住身边的猎人两回合",
             "block" => "封住一个路口",
             "bell" => "摇铃，把猎人引开",
@@ -518,21 +536,36 @@ namespace ThirtyNights
 
         void BreathGame(BreathInfo info)
         {
-            var box = NewImage("Breath", content, new Color32(0x12, 0x0C, 0x10, 0xFF));
-            var le = box.gameObject.AddComponent<LayoutElement>(); le.minHeight = 520; le.preferredHeight = 520;
+            var box = NewImage("Breath", content, new Color32(0x0C, 0x09, 0x0D, 0xFF)); box.sprite = FX.Round; box.type = Image.Type.Sliced; box.pixelsPerUnitMultiplier = 1.4f;
+            var le = box.gameObject.AddComponent<LayoutElement>(); le.minHeight = 900; le.preferredHeight = 900;
             var br = box.rectTransform;
-            var bar = NewImage("Bar", br, new Color32(0x26, 0x2B, 0x36, 0xFF));
-            var barR = bar.rectTransform; barR.anchorMin = new Vector2(0.08f, 0.62f); barR.anchorMax = new Vector2(0.92f, 0.72f); barR.offsetMin = barR.offsetMax = Vector2.zero;
-            var zone = NewImage("Zone", barR, new Color32(0x3F, 0xD0, 0x8A, 0xFF));
+            // 上面：3D 小巷
+            var stageGo = new GameObject("Stage", typeof(RectTransform), typeof(RawImage));
+            stageGo.transform.SetParent(br, false);
+            var stage = stageGo.GetComponent<RawImage>(); stage.raycastTarget = false;
+            var sR = stage.rectTransform; sR.anchorMin = new Vector2(0.02f, 0.40f); sR.anchorMax = new Vector2(0.98f, 0.985f); sR.offsetMin = sR.offsetMax = Vector2.zero;
+            stage.texture = board3d.StageStart(gm.CatcherType);
+            var counter = NewText("Count", sR, 44, TextMain, TextAnchor.MiddleCenter);
+            var cr = counter.rectTransform; cr.anchorMin = new Vector2(0, 0.84f); cr.anchorMax = new Vector2(1, 0.99f); cr.offsetMin = cr.offsetMax = Vector2.zero;
+            var csh = counter.gameObject.AddComponent<Outline>(); csh.effectColor = new Color(0, 0, 0, 0.9f); csh.effectDistance = new Vector2(2, -2);
+            // 中间：心跳槽（圆角、内凹）
+            var bar = NewImage("Bar", br, new Color32(0x1A, 0x1D, 0x26, 0xFF)); bar.sprite = FX.Round; bar.type = Image.Type.Sliced; bar.pixelsPerUnitMultiplier = 2.4f;
+            var barR = bar.rectTransform; barR.anchorMin = new Vector2(0.07f, 0.29f); barR.anchorMax = new Vector2(0.93f, 0.36f); barR.offsetMin = barR.offsetMax = Vector2.zero;
+            var bol = bar.gameObject.AddComponent<Outline>(); bol.effectColor = new Color(0.73f, 0.5f, 0.26f, 0.8f); bol.effectDistance = new Vector2(2, -2);
+            var zone = NewImage("Zone", barR, new Color32(0x3F, 0xD0, 0x8A, 0xE6)); zone.sprite = FX.Round; zone.type = Image.Type.Sliced; zone.pixelsPerUnitMultiplier = 2.4f;
             var marker = NewImage("Marker", barR, Color.white);
-            var counter = NewText("Count", br, 44, TextMain, TextAnchor.MiddleCenter);
-            var cr = counter.rectTransform; cr.anchorMin = new Vector2(0, 0.80f); cr.anchorMax = new Vector2(1, 0.95f); cr.offsetMin = cr.offsetMax = Vector2.zero;
-            var btnImg = NewImage("Press", br, Accent);
-            var bR = btnImg.rectTransform; bR.anchorMin = new Vector2(0.2f, 0.10f); bR.anchorMax = new Vector2(0.8f, 0.44f); bR.offsetMin = bR.offsetMax = Vector2.zero;
+            var hint = NewText("Hint", br, 26, TextDim, TextAnchor.MiddleCenter); hint.text = Nb("白线落进绿色的时候按下去。失误越多，他走得越近。");
+            var hr2 = hint.rectTransform; hr2.anchorMin = new Vector2(0, 0.365f); hr2.anchorMax = new Vector2(1, 0.40f); hr2.offsetMin = hr2.offsetMax = Vector2.zero;
+            // 下面：黑漆按钮
+            var btnImg = NewImage("Press", br, new Color32(0x2A, 0x0E, 0x12, 0xFF)); btnImg.sprite = FX.Round; btnImg.type = Image.Type.Sliced; btnImg.pixelsPerUnitMultiplier = 1.2f;
+            var bR = btnImg.rectTransform; bR.anchorMin = new Vector2(0.16f, 0.04f); bR.anchorMax = new Vector2(0.84f, 0.25f); bR.offsetMin = bR.offsetMax = Vector2.zero;
+            var bbo = btnImg.gameObject.AddComponent<Outline>(); bbo.effectColor = Accent; bbo.effectDistance = new Vector2(3, -3);
             var bt = NewText("PressText", bR, 56, Color.white, TextAnchor.MiddleCenter); bt.text = "<b>屏 住</b>"; Stretch(bt.rectTransform);
             var btn = btnImg.gameObject.AddComponent<Button>(); btn.targetGraphic = btnImg;
             var game = box.gameObject.AddComponent<BreathMini>();
-            game.Setup(info, barR, zone.rectTransform, marker.rectTransform, counter, ok => gm.CatchResult(ok));
+            game.onStep = (h, m, mm) => board3d.StageStep(h, m, mm);
+            game.onFinish = ok => board3d.StageFinish(ok);
+            game.Setup(info, barR, zone.rectTransform, marker.rectTransform, counter, ok => { board3d.StageStop(); gm.CatchResult(ok); });
             btn.onClick.AddListener(game.Press);
             Sfx.SetHeart(true);
         }
@@ -653,6 +686,7 @@ namespace ThirtyNights
     public class BreathMini : MonoBehaviour
     {
         BreathInfo info; RectTransform bar, zone, marker; Text counter; System.Action<bool> done;
+        public System.Action<int, int, int> onStep; public System.Action<bool> onFinish;
         int hits, misses; float t, zoneW = 0.26f, zoneC = 0.5f, endAt = -1; bool finished;
 
         public void Setup(BreathInfo i, RectTransform bar, RectTransform zone, RectTransform marker, Text counter, System.Action<bool> done)
@@ -685,7 +719,8 @@ namespace ThirtyNights
             float p = Pos;
             if (Mathf.Abs(p - zoneC) <= zoneW / 2) { hits++; Sfx.Play("tap", 0.7f); zoneW = Mathf.Max(0.12f, zoneW - 0.04f); zoneC = Random.Range(0.25f, 0.75f); PlaceZone(); }
             else { misses++; Sfx.Play("fail", 0.6f); }
-            if (hits >= info.need || misses >= info.misses) { finished = true; endAt = Time.unscaledTime + 0.5f; }
+            onStep?.Invoke(hits, misses, info.misses);
+            if (hits >= info.need || misses >= info.misses) { finished = true; endAt = Time.unscaledTime + 1.1f; onFinish?.Invoke(hits >= info.need); }
             Refresh();
         }
 
