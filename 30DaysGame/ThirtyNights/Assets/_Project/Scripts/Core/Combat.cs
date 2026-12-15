@@ -41,7 +41,8 @@ namespace ThirtyNights
             public List<string> log = new List<string>();
             public int startWounds;
             public bool desperate, talkTried;
-            public bool sealedNext, sealedNow, dogNext, phase2, ghostFaceUsed, fakeHint; public string shownIntent;
+            public bool sealedNext, sealedNow, dogNext, phase2, ghostFaceUsed, fakeHint, counterReady; public string shownIntent;
+            public int viewWill = -1, viewWounds = -1;
         }
         Fight F;
 
@@ -160,16 +161,17 @@ namespace ThirtyNights
             sb.Append(F.round == 1 ? F.foe.desc + "\n\n" : "");
             if (F.round == 1 && F.desperate) sb.Append($"<color=#FFB84D>继承物估值已经过了 RM 300 万。他的眼神告诉你：他会拼命。（气势 +2，第一次说服没用）</color>\n\n");
             if (F.log.Count > 0) { sb.Append(string.Join("\n", F.log)).Append("\n\n"); F.log.Clear(); }
-            sb.Append($"<color=#FF6A6A>{F.foe.name} 气势 {Bar(F.will, F.maxWill)}</color>\n");
-            sb.Append($"<color=#C9CED8>你：伤势 {S.wounds}/4　体力 {S.stamina}　理智 {S.sanity}</color>\n\n");
-            if (F.nullified) sb.Append("<color=#8BC34A>这一回合，他找不到你。</color>");
-            else if (F.scouted) sb.Append($"<color=#B36BFF>【看穿】他下一步：{F.intent}</color>");
-            else sb.Append(IntentHint.TryGetValue(F.shownIntent ?? F.intent, out var h) ? h : "他盯着你。");
-            if (S.sanity < 25 && !F.scouted && !F.nullified) sb.Append("\n<color=#B36BFF>（你的理智太低，看到的不一定是真的。）</color>");
-            if (F.sealedNow) sb.Append("\n<color=#FF5A6A>铜钱阵压着你：这一回合不能发动权柄。</color>");
-            if (F.phase2) sb.Append("\n<color=#FF5A6A>老鬼不再留手。说服已经没有用了。</color>");
+            string shown = F.shownIntent ?? F.intent;
+            string hintText = F.nullified ? "这一回合，他找不到你。"
+                : F.scouted ? $"【看穿】他下一步：{F.intent}。" + (IntentHint.TryGetValue(F.intent, out var h0) ? h0 : "")
+                : (IntentHint.TryGetValue(shown, out var h) ? h : "他盯着你。");
+            var view = new FightView { foe = F.foe.name, will = Mathf.Max(0, F.will), maxWill = F.maxWill, prevWill = F.viewWill < 0 ? F.will : F.viewWill,
+                round = F.round, wounds = S.wounds, prevWounds = F.viewWounds < 0 ? S.wounds : F.viewWounds, stamina = S.stamina, sanity = S.sanity,
+                intentText = hintText, intentKind = F.nullified ? "空" : F.scouted ? F.intent : shown,
+                fake = S.sanity < 25 && !F.scouted && !F.nullified, scouted = F.scouted, nullified = F.nullified, sealedNow = F.sealedNow, phase2 = F.phase2, counter = F.counterReady };
+            F.viewWill = F.will; F.viewWounds = S.wounds;
 
-            var p = new Page { Title = $"对峙 · {F.foe.name} · 第 {F.round} 回合", Blocking = true, Body = sb.ToString() };
+            var p = new Page { Title = $"对峙 · {F.foe.name} · 第 {F.round} 回合", Blocking = true, Body = sb.ToString().TrimEnd('\n'), Fight = view };
             if (F.round == 1 && F.foe.id == "chen") { p.Image = "char_uncle_chen"; p.Portrait = true; }
 
             // 先放权柄（不算这一回合的动作）
@@ -185,12 +187,16 @@ namespace ThirtyNights
                         { Enabled = left > 0, Style = "ability" });
                 }
 
-            p.Choices.Add(new Choice("攻击", () => FightAct("攻击"), $"体力 -8 · 打中让他气势 -3 · {Pct(AttackChance())}"));
-            p.Choices.Add(new Choice("防守", () => FightAct("防守"), "挡住这一回合的攻击，挡住普通攻击时反挫他的气势 -2"));
-            p.Choices.Add(new Choice("逃", () => FightAct("逃"), $"甩掉他，结束对峙 · {Pct(EscapeChance())}"));
-            if (F.phase2) p.Choices.Add(new Choice("说服", null, "他已经听不进任何话了") { Enabled = false });
-            else p.Choices.Add(new Choice("说服", () => FightAct("说服"), $"让他冷静，气势 -3 · {Pct(F.desperate && !F.talkTried ? 0 : TalkChance())}"));
-            if (S.ghost >= 10 && !F.ghostFaceUsed)
+            p.Choices.Add(new Choice(F.counterReady ? "反击" : "攻击", () => FightAct("攻击"),
+                F.counterReady ? "<color=#5EE3A1>看破了他的破绽：必中，气势 -4</color>" : $"体力 -8 · 气势 -3 · {Pct(AttackChance())}") { Style = "grid" });
+            p.Choices.Add(new Choice("防守", () => FightAct("防守"), "挡下攻击就能看破他，下回合反击必中") { Style = "grid" });
+            p.Choices.Add(new Choice("逃", () => FightAct("逃"), $"结束对峙 · {Pct(EscapeChance())}") { Style = "grid" });
+            if (F.phase2) p.Choices.Add(new Choice("说服", null, "他听不进任何话了") { Enabled = false, Style = "grid" });
+            else p.Choices.Add(new Choice("说服", () => FightAct("说服"), $"气势 -3 · {Pct(F.desperate && !F.talkTried ? 0 : TalkChance())}") { Style = "grid" });
+            bool finish = F.will <= Mathf.Max(2, Mathf.CeilToInt(F.maxWill * 0.3f)) && F.foe.id != "laogui";
+            if (S.ghost >= 10 && !F.ghostFaceUsed && finish)
+                p.Choices.Add(new Choice("显露鬼相 · 了结", () => FightAct("终结"), "他已经撑不住了：直接结束这场对峙 · 鬼化 +5% · 理智 -10" + (F.foe.innocent ? " · 罪孽 +1" : "")) { Style = "ability" });
+            else if (S.ghost >= 10 && !F.ghostFaceUsed)
                 p.Choices.Add(new Choice("显露鬼相", () => FightAct("鬼相"),
                     "气势 -6" + (F.foe.innocent ? "，普通人一半会直接吓跑" : "") + " · 鬼化 +5% · 理智 -10" + (F.foe.innocent ? " · 罪孽 +1" : "") + " · 每场一次") { Style = "ability" });
             foreach (var it in F.items.ToList())
@@ -258,7 +264,8 @@ namespace ThirtyNights
                 S.stamina = Mathf.Max(0, S.stamina - 8);
                 int pa = AttackChance(); bool okA = rng.Next(100) < pa;
                 nextRoll = new RollInfo { chance = pa, ok = okA, what = "攻击", fast = true };
-                if (okA) { F.will -= 3; F.log.Add("你一拳打中他。他的气势 -3"); }
+                if (F.counterReady) { okA = true; nextRoll = null; F.counterReady = false; F.will -= 4; F.log.Add("你早就看穿了他的动作，一拳打在他的破绽上。气势 -4"); }
+                else if (okA) { F.will -= 3; F.log.Add("你一拳打中他。他的气势 -3"); }
                 else F.log.Add("你扑了个空，差点摔倒。");
             }
             else if (act == "防守") { guard = true; F.log.Add("你护住头，往后退了半步。"); }
@@ -276,6 +283,14 @@ namespace ThirtyNights
                 if (F.desperate && first) F.log.Add("「几百万啊兄弟，你叫我冷静？」他根本听不进去。");
                 else if (RollTalk()) { F.will -= 3; F.log.Add("「你看清楚，我也只是一个人。」他的眼神松动了。气势 -3"); }
                 else F.log.Add("他根本没在听。");
+            }
+            else if (act == "终结")
+            {
+                F.ghostFaceUsed = true;
+                S.ghost = Mathf.Min(100, S.ghost + 5); S.sanity = Mathf.Max(0, S.sanity - 10);
+                if (F.foe.innocent) S.sin++;
+                F.log.Add("<color=#B36BFF>你慢慢抬起头。路灯一盏一盏暗下去。他看着你的脸，整个人软在地上。鬼化 +5%　理智 -10</color>");
+                F.will = 0; EndFight("win"); return;
             }
             else if (act == "鬼相")
             {
@@ -306,11 +321,11 @@ namespace ThirtyNights
             else switch (F.intent)
             {
                 case "攻击":
-                    if (guard) { F.will -= 2; F.log.Add("他打过来，被你挡住了。你顺势把他推开。气势 -2"); }
+                    if (guard) { F.will -= 2; F.counterReady = true; F.log.Add("他打过来，被你挡住了。你顺势把他推开。气势 -2　<color=#5EE3A1>你看破了他的动作</color>"); }
                     else { S.wounds++; F.log.Add("他一拳打在你身上。伤势 +1"); }
                     break;
                 case "重击":
-                    if (guard) { S.stamina = Mathf.Max(0, S.stamina - 15); F.log.Add("你硬挡下他的重击，手臂发麻。体力 -15"); }
+                    if (guard) { S.stamina = Mathf.Max(0, S.stamina - 15); F.counterReady = true; F.log.Add("你硬挡下他的重击，手臂发麻。体力 -15　<color=#5EE3A1>可是他露出了破绽</color>"); }
                     else { S.wounds += 2; F.log.Add("他用尽全力砸下来。伤势 +2"); }
                     break;
                 case "叫人":
@@ -336,7 +351,7 @@ namespace ThirtyNights
                     else { S.wounds++; S.stamina = Mathf.Max(0, S.stamina - 10); F.log.Add("麻袋罩住了你的头。你在黑暗里挨了好几下才挣脱。伤势 +1　体力 -10"); }
                     break;
                 case "抓人":
-                    if (guard) F.log.Add("他想抓你，被你甩开了。");
+                    if (guard) { F.counterReady = true; F.log.Add("他想抓你，被你甩开了。<color=#5EE3A1>你看破了他的动作</color>"); }
                     else { S.stamina = Mathf.Max(0, S.stamina - 10); F.log.Add("他抓住你的衣领，你挣扎了好久才甩开。体力 -10"); }
                     break;
                 default: F.log.Add("他站在原地，没有动。"); break;

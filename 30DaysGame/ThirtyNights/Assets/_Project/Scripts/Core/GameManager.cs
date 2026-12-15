@@ -23,6 +23,14 @@ namespace ThirtyNights
         public string Status;  // 地点页的状态栏（目标、搜查、热度、天气），画成独立的框
         public string Image;   // 页面顶部的图（Resources/Images 里的文件名）
         public bool Portrait;  // true = 人物立绘，显示得高一点
+        public FightView Fight; // 对峙中：画成专用的战斗面板
+    }
+
+    /// <summary>对峙面板要显示的东西。</summary>
+    public class FightView
+    {
+        public string foe, intentText, intentKind; public int will, maxWill, prevWill, round, wounds, prevWounds, stamina, sanity;
+        public bool fake, scouted, nullified, sealedNow, phase2, counter;
     }
 
     /// <summary>一次判定的结果，给画面播动画用。</summary>

@@ -331,6 +331,7 @@ namespace ThirtyNights
                 Notice($"【终夜通告】马影彬将于下一个月圆之夜化为厉鬼。在此之前，杀死他的人，将继承他的一切。\n继承物估值：{gm.S.PoolText}", pinned: true);
             if (!string.IsNullOrEmpty(p.Image)) HeaderImage(p.Image, p.Portrait);
             if (!string.IsNullOrEmpty(p.Title)) Title(p.Title);
+            if (p.Fight != null) FightHud(p.Fight, p);
 
             // 正文：一般段落照常显示，「【终夜通告】」「【特别事务署公告】」开头的行做成通告框
             var block = new System.Text.StringBuilder();
@@ -359,7 +360,26 @@ namespace ThirtyNights
             choicesAnchor = (RectTransform)anchorGo.transform;
 
             if (p.Choices.Any(c => c.Card != null)) CardHeader("三 支 香 · 选 一 个 权 柄");
-            foreach (var c in p.Choices) { if (c.Card != null) AbilityCard(c); else ChoiceButton(c); }
+            Transform gridRow = null; int inRow = 0;
+            foreach (var c in p.Choices)
+            {
+                if (c.Style == "grid")
+                {
+                    if (gridRow == null || inRow >= 2)
+                    {
+                        var rowGo = new GameObject("GridRow", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+                        rowGo.transform.SetParent(content, false);
+                        var hl = rowGo.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 16; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
+                        gridRow = rowGo.transform; inRow = 0;
+                    }
+                    var gb = ChoiceButton(c, gridRow); inRow++;
+                    var gt = gb.GetComponentInChildren<Text>(); gt.alignment = TextAnchor.MiddleCenter;
+                    gb.GetComponent<LayoutElement>().minHeight = 150;
+                    continue;
+                }
+                gridRow = null;
+                if (c.Card != null) AbilityCard(c); else ChoiceButton(c);
+            }
 
             PageSfx(p);
 
@@ -451,6 +471,106 @@ namespace ThirtyNights
         }
 
         /// <summary>状态框：目标、搜查、热度、天气放在一个有边框的深色框里，不会跟剧情正文混在一起。</summary>
+        // ---------------- 对峙面板 ----------------
+
+        Page lastFightHud;
+
+        static Color IntentColor(string k) => k switch
+        {
+            "攻击" => new Color32(0xFF, 0x5A, 0x6A, 0xFF),
+            "重击" => new Color32(0xFF, 0x2A, 0x3A, 0xFF),
+            "叫人" => new Color32(0xFF, 0xC8, 0x57, 0xFF),
+            "拍摄" => new Color32(0x4F, 0xE0, 0xF0, 0xFF),
+            "打赏刷屏" => new Color32(0x4F, 0xE0, 0xF0, 0xFF),
+            "抓人" => new Color32(0xFF, 0x9A, 0x4D, 0xFF),
+            "麻袋" => new Color32(0xFF, 0x9A, 0x4D, 0xFF),
+            "犹豫" => new Color32(0x9A, 0xA5, 0xB1, 0xFF),
+            "空" => new Color32(0x5E, 0xE3, 0xA1, 0xFF),
+            _ => new Color32(0xB3, 0x6B, 0xFF, 0xFF),
+        };
+
+        static string IntentWord(string k) => k switch
+        {
+            "攻击" => "要动手", "重击" => "要下重手", "叫人" => "要叫人", "拍摄" => "在拍你", "打赏刷屏" => "在直播",
+            "抓人" => "要抓你", "麻袋" => "要套你", "犹豫" => "在犹豫", "空" => "找不到你", "铜钱阵" => "要封你的权柄", "放狗" => "要放狗", _ => "在盯着你",
+        };
+
+        RectTransform MiniBar(Transform parent, string label, float ratio, Color col, string value)
+        {
+            var go = new GameObject("Mini", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var vl = go.GetComponent<VerticalLayoutGroup>(); vl.spacing = 6; vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
+            var t = NewText("L", go.transform, 28, TextDim, TextAnchor.MiddleLeft); t.text = $"{label}  <color=#{ColorUtility.ToHtmlStringRGB(col)}><b>{value}</b></color>";
+            var bg = NewImage("Bg", go.transform, new Color(1, 1, 1, 0.08f)); bg.gameObject.AddComponent<LayoutElement>().minHeight = 14;
+            var fill = NewImage("Fill", bg.transform, col); var fr = fill.rectTransform;
+            fr.anchorMin = Vector2.zero; fr.anchorMax = new Vector2(Mathf.Clamp01(ratio), 1); fr.offsetMin = fr.offsetMax = Vector2.zero;
+            return (RectTransform)go.transform;
+        }
+
+        void FightHud(FightView v, Page p)
+        {
+            bool fresh = p != lastFightHud; lastFightHud = p;
+            var box = NewImage("FightHud", content, new Color32(0x14, 0x0E, 0x12, 0xFF));
+            var vl = box.gameObject.AddComponent<VerticalLayoutGroup>();
+            vl.padding = new RectOffset(32, 32, 24, 26); vl.spacing = 14; vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
+            var ol = box.gameObject.AddComponent<Outline>(); ol.effectColor = new Color32(0x5A, 0x1E, 0x28, 0xFF); ol.effectDistance = new Vector2(3, -3);
+
+            // 敌人：名字 + 气势条
+            var name = NewText("Foe", box.transform, 40, new Color32(0xFF, 0x6A, 0x6A, 0xFF), TextAnchor.MiddleLeft);
+            name.text = $"<b>{Nb(v.foe)}</b>　<size={Sz(28)}><color={DimHex}>第 {v.round} 回合</color></size>" + (v.phase2 ? $"　<size={Sz(28)}><color=#FF2A3A><b>第二阶段</b></color></size>" : "");
+            var barBg = NewImage("WillBg", box.transform, new Color32(0x3A, 0x10, 0x16, 0xFF));
+            barBg.gameObject.AddComponent<LayoutElement>().minHeight = 40;
+            float from = v.maxWill > 0 ? Mathf.Clamp01((float)v.prevWill / v.maxWill) : 0, to = v.maxWill > 0 ? Mathf.Clamp01((float)v.will / v.maxWill) : 0;
+            var lag = NewImage("Lag", barBg.transform, new Color(1f, 0.9f, 0.9f, 0.85f)); var lr = lag.rectTransform;
+            lr.anchorMin = Vector2.zero; lr.anchorMax = new Vector2(fresh ? from : to, 1); lr.offsetMin = lr.offsetMax = Vector2.zero;
+            var fill = NewImage("Will", barBg.transform, new Color32(0xE0, 0x2A, 0x3C, 0xFF)); var fr = fill.rectTransform;
+            fr.anchorMin = Vector2.zero; fr.anchorMax = new Vector2(to, 1); fr.offsetMin = fr.offsetMax = Vector2.zero;
+            if (fresh && from > to) { var bt = lag.gameObject.AddComponent<BarTween>(); bt.bar = lr; bt.from = from; bt.to = to; bt.delay = 0.35f; bt.duration = 0.5f; }
+            var wl = NewText("WillText", barBg.transform, 26, Color.white, TextAnchor.MiddleCenter); Stretch(wl.rectTransform);
+            wl.text = $"<b>气势 {v.will} / {v.maxWill}</b>";
+            if (fresh && v.prevWill > v.will)
+            {
+                var pop = NewText("Dmg", barBg.transform, 46, new Color32(0xFF, 0xE0, 0x70, 0xFF), TextAnchor.MiddleRight);
+                var prr = pop.rectTransform; Stretch(prr); prr.offsetMax = new Vector2(-12, 0);
+                pop.text = $"<b>-{v.prevWill - v.will}</b>"; pop.gameObject.AddComponent<FloatUp>();
+            }
+
+            // 意图
+            var ic = IntentColor(v.intentKind);
+            var ib = NewImage("Intent", box.transform, new Color(ic.r, ic.g, ic.b, 0.14f));
+            var ivl = ib.gameObject.AddComponent<VerticalLayoutGroup>(); ivl.padding = new RectOffset(24, 24, 16, 18); ivl.spacing = 6; ivl.childControlHeight = true; ivl.childControlWidth = true; ivl.childForceExpandHeight = false;
+            var iol = ib.gameObject.AddComponent<Outline>(); iol.effectColor = ic; iol.effectDistance = new Vector2(2, -2);
+            var head = NewText("IntentHead", ib.transform, 30, ic, TextAnchor.MiddleLeft);
+            head.text = $"<b>他下一步：{IntentWord(v.intentKind)}</b>" + (v.scouted ? "　<color=#B36BFF>（看穿）</color>" : v.fake ? "　<color=#B36BFF>（不一定是真的）</color>" : "");
+            var it = NewText("IntentText", ib.transform, 34, TextBody, TextAnchor.MiddleLeft); it.text = NbTags(v.intentText);
+            if (v.fake) { var pu = ib.gameObject.AddComponent<Pulse>(); pu.target = iol; pu.color = new Color32(0xB3, 0x6B, 0xFF, 0xFF); pu.speed = 6f; pu.min = 0.1f; pu.max = 1f; }
+            else if (v.intentKind == "重击" || v.intentKind == "麻袋") { var pu = ib.gameObject.AddComponent<Pulse>(); pu.target = iol; pu.color = ic; pu.speed = 3f; pu.min = 0.3f; pu.max = 1f; }
+            if (v.sealedNow || v.counter)
+            {
+                var note = NewText("Note", box.transform, 30, TextBody, TextAnchor.MiddleLeft);
+                note.text = (v.sealedNow ? "<color=#FF5A6A>铜钱阵压着你：这一回合不能发动权柄。</color>" : "") + (v.sealedNow && v.counter ? "\n" : "") +
+                            (v.counter ? "<color=#5EE3A1><b>你看破了他：这一回合反击必中。</b></color>" : "");
+            }
+
+            // 你
+            var row = new GameObject("You", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            row.transform.SetParent(box.transform, false);
+            var hl = row.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 22; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true;
+            string pips = "";
+            for (int i = 0; i < 4; i++) pips += i < v.wounds ? "<color=#FF3B4E>■</color>" : "<color=#3A4150>□</color>";
+            var wt = NewText("Wounds", row.transform, 28, TextDim, TextAnchor.MiddleLeft); wt.text = $"伤势\n<size={Sz(40)}>{pips}</size>";
+            wt.gameObject.AddComponent<LayoutElement>().preferredWidth = 200;
+            MiniBar(row.transform, "体力", v.stamina / 100f, new Color32(0x5E, 0xE3, 0xA1, 0xFF), v.stamina.ToString());
+            MiniBar(row.transform, "理智", v.sanity / 100f, v.sanity < 25 ? (Color)new Color32(0xB3, 0x6B, 0xFF, 0xFF) : (Color)new Color32(0x4F, 0xA8, 0xF0, 0xFF), v.sanity.ToString());
+
+            // 刚受伤：画面闪红
+            if (fresh && v.wounds > v.prevWounds)
+            {
+                flashOverlay.enabled = true;
+                var f = flashOverlay.gameObject.AddComponent<Flash>(); f.overlay = flashOverlay; f.shake = root;
+            }
+        }
+
         void StatusPanel(string text)
         {
             var box = NewImage("Status", content, new Color32(0x12, 0x15, 0x1B, 0xFF));
@@ -770,11 +890,12 @@ namespace ThirtyNights
             x.text = NbTags(t); x.lineSpacing = 1.35f;
         }
 
-        Button ChoiceButton(Choice c)
+        Button ChoiceButton(Choice c) => ChoiceButton(c, content);
+        Button ChoiceButton(Choice c, Transform parent)
         {
             string main = c.Enabled ? $"<b>{Nb(c.Label)}</b>" : $"<color={OffHex}>{Nb(c.Label)}</color>";
             var label = main + (string.IsNullOrEmpty(c.Sub) ? "" : $"\n<size={Sz(34)}><color={DimHex}>{NbTags(c.Sub)}</color></size>");
-            var b = NewButton(content, label, 42, () => { if (c.Enabled) c.Act?.Invoke(); });
+            var b = NewButton(parent, label, 42, () => { if (c.Enabled) c.Act?.Invoke(); });
             b.interactable = c.Enabled;
             var img = b.GetComponent<Image>();
             img.color = c.Enabled ? Btn : BtnOff;

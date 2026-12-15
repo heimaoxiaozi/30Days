@@ -287,6 +287,34 @@ namespace ThirtyNights
         }
     }
 
+    /// <summary>气势条：被打中以后，白色的残影慢慢缩回去。</summary>
+    public class BarTween : MonoBehaviour
+    {
+        public RectTransform bar; public float from, to, delay = 0.3f, duration = 0.5f; float t;
+        void Update()
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01((t - delay) / duration);
+            k = 1f - Mathf.Pow(1f - k, 3f);
+            bar.anchorMax = new Vector2(Mathf.Lerp(from, to, k), 1);
+            if (t > delay + duration) Destroy(this);
+        }
+    }
+
+    /// <summary>伤害数字往上飘、淡掉。</summary>
+    public class FloatUp : MonoBehaviour
+    {
+        Text txt; RectTransform r; float t; Vector2 start;
+        void Start() { txt = GetComponent<Text>(); r = (RectTransform)transform; start = r.anchoredPosition; }
+        void Update()
+        {
+            t += Time.unscaledDeltaTime;
+            r.anchoredPosition = start + new Vector2(0, t * 70f);
+            var c = txt.color; c.a = Mathf.Clamp01(1.2f - t); txt.color = c;
+            if (t > 1.2f) Destroy(gameObject);
+        }
+    }
+
     /// <summary>热搜讨论数：一直往上跳。</summary>
     public class CountUp : MonoBehaviour
     {
