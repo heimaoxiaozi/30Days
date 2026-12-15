@@ -678,7 +678,7 @@ namespace ThirtyNights
                     var bgo = CityModel("Commercial/" + row[(z + (k > 0 ? 3 : 0)) % row.Length], sr, new Vector3(k * 2.0f, 0, -1.5f + z * 1.05f), Quaternion.Euler(0, k > 0 ? -90f : 90f, 0), new Vector3(1.1f, 1.5f, 1.1f), new Color(0.36f, 0.37f, 0.48f));
                     if (bgo == null) Prim(PrimitiveType.Cube, sr, new Vector3(k * 2.0f, 1.2f, -1.5f + z * 1.05f), new Vector3(0.9f, 2.4f, 1.0f), new Color(0.12f, 0.12f, 0.16f));
                 }
-            CityModel("dumpster", sr, new Vector3(0.25f, 0, 0.15f), Quaternion.Euler(0, 90, 0), Vector3.one * 1.1f, new Color(0.45f, 0.5f, 0.45f));
+            CityModel("dumpster", sr, new Vector3(0.7f, 0, 1.35f), Quaternion.Euler(0, 90, 0), Vector3.one * 1.1f, new Color(0.45f, 0.5f, 0.45f));
             CityModel("light-curved", sr, new Vector3(-1.5f, 0, 6.5f), Quaternion.Euler(0, 90, 0), Vector3.one * 1.6f, new Color(0.5f, 0.5f, 0.55f));
             Glow(sr, new Vector3(-1.0f, 2.2f, 6.5f), 2.2f, new Color(1f, 0.25f, 0.3f, 0.35f), glowTex, false);
             Glow(sr, new Vector3(-0.9f, 0.02f, 6.5f), 2.6f, new Color(1f, 0.3f, 0.3f, 0.35f));
