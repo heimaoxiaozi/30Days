@@ -796,12 +796,13 @@ namespace ThirtyNights
                     $"热度 {GameManager.HeatWord(h)} · {h}　" + (here ? "你在这里" : fromOut ? $"回吉隆坡 · 约 {GameData.TravelText(GameData.TravelHours(s.district, d))}" : $"搭 Grab {GameData.TravelText(th)}")) { Enabled = !here };
                 ChoiceButton(c);
             }
-            CardHeader("远 行 · 跨 州");
+            string lastState = "";
             foreach (var o in GameData.Outstations)
             {
+                if (o.state != lastState) { CardHeader(o.state == GameData.Outstations[0].state ? "远 行 · 跨 州 · " + o.state : o.state); lastState = o.state; }
                 string dd = o.name; int h = s.GetHeat(dd); bool here = dd == s.district;
                 string dot = here ? $"<color={AccentHex}>●</color>" : $"<color={OffHex}>○</color>";
-                ChoiceButton(new Choice($"{dot}  {o.name}（{o.state}）", () => gm.TravelTo(dd),
+                ChoiceButton(new Choice($"{dot}  {o.name}", () => gm.TravelTo(dd),
                     here ? "你在这里" : $"约 {GameData.TravelText(GameData.TravelHours(s.district, dd))} · {o.note}") { Enabled = !here });
             }
         }

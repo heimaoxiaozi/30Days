@@ -496,7 +496,7 @@ namespace ThirtyNights
             }
             if (S.gear.Contains("旧手提电脑"))
             {
-                int lw = CooldownLeft("takedown", 24 * 60); int amt = S.district == "槟城" ? 20 : 12;
+                int lw = CooldownLeft("takedown", 24 * 60); int amt = GameData.StateOf(S.district) == "槟城州" ? 20 : 12;
                 p.Choices.Add(new Choice("用旧电脑举报下架你的照片", () =>
                 {
                     Advance(1f); MarkUsed("takedown"); S.exposure = Mathf.Max(0, S.exposure - amt);
@@ -884,7 +884,8 @@ namespace ThirtyNights
         public void TravelTo(string d)
         {
             if (Current != null && Current.Blocking) return;
-            if (GameData.IsOutstation(d) || GameData.IsOutstation(S.district)) { Show(LongTripPage(d)); return; }
+            bool sameState = GameData.IsOutstation(d) && GameData.IsOutstation(S.district) && GameData.StateOf(d) == GameData.StateOf(S.district);
+            if (!sameState && (GameData.IsOutstation(d) || GameData.IsOutstation(S.district))) { Show(LongTripPage(d)); return; }
             MoveTo(d);
         }
 
@@ -935,7 +936,7 @@ namespace ThirtyNights
                     else body = "你缩在一堆榴莲箱子后面，一路颠到天亮。司机收了钱，一句话都没问。";
                     break;
             }
-            if (GameData.IsOutstation(d) && !S.flags.Contains("到过:" + d)) { S.flags.Add("到过:" + d); body += $"\n\n这是你第一次在通告之后离开吉隆坡。手机上的广播，以后只会写「{GameData.StateOf(d)}」。"; }
+            if (GameData.IsOutstation(d) && !S.flags.Contains("到过:" + GameData.StateOf(d))) { S.flags.Add("到过:" + GameData.StateOf(d)); body += $"\n\n这是你第一次在通告之后离开吉隆坡。手机上的广播，以后只会写「{GameData.StateOf(d)}」。"; }
             S.Log($"远行：从 {from} 到 {d}");
             Done($"到了{d}", body, ch);
         }
@@ -1031,7 +1032,7 @@ namespace ThirtyNights
 
         // 场景类型：H 住处（有邻居、有门）、V 店里或公共室内、S 城里的街、W 荒郊（森林、港口、废弃地方）
         static readonly HashSet<string> HomePlaces = new HashSet<string> { "苏棠家", "自己的房间", "同学的空屋", "廉价旅社", "大学宿舍" };
-        static readonly HashSet<string> WildPlaces = new HashSet<string> { "废弃工寮", "旧锡矿湖", "废弃实验楼", "货柜场", "渔船码头", "金宝旧锡矿", "三宝山", "走私码头" };
+        static readonly HashSet<string> WildPlaces = new HashSet<string> { "废弃工寮", "旧锡矿湖", "废弃实验楼", "货柜场", "渔船码头", "金宝旧锡矿", "三宝山", "走私码头", "红树林", "石灰岩山采石场" };
         public string Setting =>
             string.IsNullOrEmpty(S.place) ? (GameData.IsFar(S.district) ? "W" : "S")
             : HomePlaces.Contains(S.place) ? "H" : WildPlaces.Contains(S.place) ? "W" : "V";

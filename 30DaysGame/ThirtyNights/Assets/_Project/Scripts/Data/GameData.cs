@@ -152,23 +152,30 @@ namespace ThirtyNights
         public static readonly (string name, string state, float hours, string note)[] Outstations =
         {
             ("云顶高原", "彭亨州", 2f, "山上常年起雾，广播在山上不太准"),
-            ("马六甲", "马六甲州", 3f, "鸡场街、三宝山。阿嫲年轻时去过的地方"),
-            ("怡保", "霹雳州", 3f, "旧街场、金宝的旧锡矿。人少，吃得便宜，比较少人管闲事"),
-            ("新山", "柔佛州", 4f, "看得到新加坡，过不去。码头有人做偷渡"),
-            ("槟城", "槟城州", 5f, "乔治市的老巷子。网吧多，删照片比较有效"),
+            ("文冬", "彭亨州", 1.5f, "山脚的小镇，老街和温泉，生姜很出名"),
+            ("马六甲古城", "马六甲州", 3f, "鸡场街、三宝山。阿嫲年轻时去过的地方"),
+            ("葡萄牙村", "马六甲州", 3f, "海边的渔村，烧烤摊，晚上很安静"),
+            ("怡保", "霹雳州", 3f, "旧街场、旧火车站。人少，吃得便宜"),
+            ("金宝", "霹雳州", 2.5f, "一个接一个的旧锡矿湖和石灰岩山"),
+            ("新山市区", "柔佛州", 4f, "看得到新加坡，过不去"),
+            ("边佳兰海边", "柔佛州", 4.5f, "偏僻的海边和红树林，有人做偷渡"),
+            ("乔治市", "槟城州", 5f, "老巷子、网吧多，删照片比较有效"),
+            ("升旗山", "槟城州", 5f, "山顶看得到整个槟岛，游客很多"),
         };
         public static bool IsOutstation(string d) => Outstations.Any(o => o.name == d);
         public static string StateOf(string d) { foreach (var o in Outstations) if (o.name == d) return o.state; return "吉隆坡"; }
         // 外州之间直接走，不用绕回吉隆坡（大约的公路车程）
         static readonly (string a, string b, float h)[] Routes =
         {
-            ("云顶高原", "马六甲", 3.5f), ("云顶高原", "怡保", 3f), ("云顶高原", "新山", 5f), ("云顶高原", "槟城", 5f),
-            ("马六甲", "怡保", 4.5f), ("马六甲", "新山", 3f), ("马六甲", "槟城", 6f),
-            ("怡保", "新山", 6.5f), ("怡保", "槟城", 2f), ("新山", "槟城", 8f),
+            ("彭亨州", "马六甲州", 3.5f), ("彭亨州", "霹雳州", 3f), ("彭亨州", "柔佛州", 5f), ("彭亨州", "槟城州", 5f),
+            ("马六甲州", "霹雳州", 4.5f), ("马六甲州", "柔佛州", 3f), ("马六甲州", "槟城州", 6f),
+            ("霹雳州", "柔佛州", 6.5f), ("霹雳州", "槟城州", 2f), ("柔佛州", "槟城州", 8f),
         };
         static float Between(string a, string b)
         {
-            foreach (var r in Routes) if ((r.a == a && r.b == b) || (r.a == b && r.b == a)) return r.h;
+            string sa = StateOf(a), sb = StateOf(b);
+            if (sa == sb) return 1f; // 同一个州里，搭 Grab 大约一小时
+            foreach (var r in Routes) if ((r.a == sa && r.b == sb) || (r.a == sb && r.b == sa)) return r.h;
             return OutHours(a) + OutHours(b);
         }
         static float OutHours(string d) { foreach (var o in Outstations) if (o.name == d) return o.hours; return 0; }

@@ -115,7 +115,7 @@ namespace ThirtyNights
                 done = s => s.flags.Contains("认识阿七"),
                 doneText = "阿七。和你一样，被一个没有来源的系统选中。",
                 reward = (s, ch) => { } },
-            new Objective { night = 18, title = "去马六甲找黄师傅", hint = "打开地图 → 远行 → 马六甲（单程约 3 小时），到「三宝山」找黄师傅的坟。",
+            new Objective { night = 18, title = "去马六甲找黄师傅", hint = "打开地图 → 远行 → 马六甲古城（单程约 3 小时），到「三宝山」找黄师傅的坟。",
                 done = s => s.flags.Contains("马六甲账簿"),
                 doneText = "第三代的命，抵前两代的福。你终于知道自己欠的是什么。",
                 reward = (s, ch) => { },
