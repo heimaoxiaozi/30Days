@@ -903,13 +903,29 @@ namespace ThirtyNights
 
         Page EventPage(EventDef e)
         {
-            var p = new Page { Title = $"{e.Type} · {e.Id}", Blocking = true,
-                Body = Rules.FillSlots(e.Scene, S) + (string.IsNullOrEmpty(e.Detail) ? "" : "\n\n" + Rules.FillSlots(e.Detail, S)) };
+            // 空位栏写着「{NPC:外卖骑士}」：正文里的 {NPC} 就换成「外卖骑士」
+            var slots = new Dictionary<string, string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(e.Slots ?? "", @"\{([^:{}]+):([^{}]+)\}"))
+                slots[m.Groups[1].Value] = m.Groups[2].Value;
+            string Fill(string t)
+            {
+                if (string.IsNullOrEmpty(t)) return t;
+                foreach (var kv in slots) t = t.Replace("{" + kv.Key + "}", kv.Value);
+                t = Rules.FillSlots(t, S);
+                return System.Text.RegularExpressions.Regex.Replace(t, @"\{NPC\}", "陌生人");
+            }
+            string title = e.Type switch
+            {
+                "人际" => "有人找上你", "直播" => "镜头", "追兵" => "追兵", "民俗" => "怪事",
+                "环境" => "四周", "感情" => "消息", _ => "突发",
+            };
+            var p = new Page { Title = $"{title} · {S.district}", Blocking = true,
+                Body = Fill(e.Scene) + (string.IsNullOrEmpty(e.Detail) ? "" : "\n\n" + Fill(e.Detail)) };
             foreach (var opt in e.Options)
             {
                 string o = opt;
                 if (!Rules.Requirement(ref o, S)) continue;
-                p.Choices.Add(OptionChoice(e.Id, Rules.FillSlots(o, S)));
+                p.Choices.Add(OptionChoice(e.Id, Fill(o)));
             }
             S.seenEvents.Add(e.Id);
             return p;
