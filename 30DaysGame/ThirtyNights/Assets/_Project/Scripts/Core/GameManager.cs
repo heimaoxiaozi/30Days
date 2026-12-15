@@ -772,13 +772,29 @@ namespace ThirtyNights
 
 
 
+        static readonly string[] KlWords = { "吉隆坡", "茨厂街", "秋杰路", "KLCC", "Bangsar", "八打灵", "PJ", "巴生", "甲洞", "Kepong", "Bukit Bintang", "Petaling", "MRT", "LRT", "双子塔", "Chow Kit", "Pudu" };
+        static bool KlOnly(EventDef e)
+        {
+            string t = (e.Scene ?? "") + (e.Detail ?? "") + (e.Options != null ? string.Join("", e.Options) : "");
+            return KlWords.Any(w => t.Contains(w));
+        }
+
         void Wander()
         {
             Advance(1); S.hideStreak = 0;
             var pool = GameData.Events.Where(e => e.Pool != "情报" && e.Pool != "主线" && Rules.EventAvailable(e, S)).ToList();
+            bool outstation = GameData.IsOutstation(S.district);
+            if (outstation)
+            {
+                // 在外州：当地的事件优先；内容写死吉隆坡地方的通用事件不出现
+                pool = pool.Where(e => e.Pool == "外州" || !KlOnly(e)).ToList();
+                var local = pool.Where(e => e.Pool == "外州").ToList();
+                if (local.Count > 0 && rng.NextDouble() < 0.7) pool = local;
+            }
+            else pool = pool.Where(e => e.Pool != "外州").ToList();
             // 第一幕专属事件优先一点
             string actPool = S.Act switch { 1 => "第一幕", 2 => "第二幕", 3 => "第三幕", _ => "第四幕" };
-            var act = pool.Where(e => e.Pool == actPool).ToList();
+            var act = outstation ? new List<EventDef>() : pool.Where(e => e.Pool == actPool).ToList();
             var pick = (act.Count > 0 && rng.NextDouble() < 0.6) ? act[rng.Next(act.Count)]
                      : pool.Count > 0 ? pool[rng.Next(pool.Count)] : null;
             if (pick == null)
@@ -992,7 +1008,7 @@ namespace ThirtyNights
 
         // 场景类型：H 住处（有邻居、有门）、V 店里或公共室内、S 城里的街、W 荒郊（森林、港口、废弃地方）
         static readonly HashSet<string> HomePlaces = new HashSet<string> { "苏棠家", "自己的房间", "同学的空屋", "廉价旅社", "大学宿舍" };
-        static readonly HashSet<string> WildPlaces = new HashSet<string> { "废弃工寮", "旧锡矿湖", "废弃实验楼", "货柜场", "渔船码头" };
+        static readonly HashSet<string> WildPlaces = new HashSet<string> { "废弃工寮", "旧锡矿湖", "废弃实验楼", "货柜场", "渔船码头", "金宝旧锡矿", "三宝山", "走私码头" };
         public string Setting =>
             string.IsNullOrEmpty(S.place) ? (GameData.IsFar(S.district) ? "W" : "S")
             : HomePlaces.Contains(S.place) ? "H" : WildPlaces.Contains(S.place) ? "W" : "V";
