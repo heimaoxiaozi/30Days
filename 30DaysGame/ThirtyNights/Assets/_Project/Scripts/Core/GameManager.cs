@@ -149,7 +149,7 @@ namespace ThirtyNights
             }
 
             // 打扰：不管在街上还是屋里，热度越高越容易被打扰（每 2 小时最多一次）
-            if (CooldownLeft("interrupt", 120) == 0 && rng.NextDouble() < 0.08 + S.GetHeat(S.district) / 300.0)
+            if (S.AbsHour >= S.scoutUntil && CooldownLeft("interrupt", 120) == 0 && rng.NextDouble() < 0.08 + S.GetHeat(S.district) / 300.0)
             {
                 MarkUsed("interrupt");
                 Show(InterruptPage()); return;
@@ -178,7 +178,8 @@ namespace ThirtyNights
                     float awakeBefore = S.awakeHours;
                     S.awakeHours += step;
                     // 不睡觉：超过 8 小时每 30 分钟体力、理智各 -1；超过 16 小时各 -2；超过 24 小时各 -3（而且所有判定 -10%）
-                    float tier = S.awakeHours > 24 ? 3f : S.awakeHours > 16 ? 2f : S.awakeHours > 8 ? 1f : 0f;
+                    bool noFatigue = S.AbsHour < S.noFatigueUntil;
+                    float tier = noFatigue ? 0f : S.awakeHours > 24 ? 3f : S.awakeHours > 16 ? 2f : S.awakeHours > 8 ? 1f : 0f;
                     if (tier > 0)
                     {
                         S.stamina = Mathf.Max(0, S.stamina - Drain(ref S.staminaAcc, step * 2f * tier));
@@ -186,7 +187,7 @@ namespace ThirtyNights
                     }
                     // 每醒着满 8 小时扣一次理智，越久不睡扣越多：8 小时 -5、16 小时 -10、24 小时 -15……
                     int k = Mathf.FloorToInt(S.awakeHours / 8f);
-                    if (k > Mathf.FloorToInt(awakeBefore / 8f))
+                    if (!noFatigue && k > Mathf.FloorToInt(awakeBefore / 8f))
                     {
                         int loss = 5 * k;
                         S.sanity = Mathf.Max(0, S.sanity - loss);
@@ -196,6 +197,7 @@ namespace ThirtyNights
                 }
                 // 继承物估值：每小时约 +RM 1 万，鬼化越高涨越快
                 S.pool += 10000.0 * step * (1.0 + S.ghost / 50.0);
+                TickWeather(step);
                 foreach (int b in new[] { 6, 12, 18 })
                     if (before < b && S.hour >= b) QueueBroadcast(b);
                 if (S.hour >= 24f)
@@ -227,7 +229,14 @@ namespace ThirtyNights
         void QueueBroadcast(int hourMark)
         {
             if (S.night == 7 && hourMark == 6) return; // 第 7 夜 6:00 由接管剧情代替
+            if (S.skipBroadcasts > 0) { S.skipBroadcasts--; S.Log("这次广播没有出现。"); return; }
             string d = S.district; int night = S.night;
+            if (S.broadcastShift > 0 || S.AbsHour < S.fakeBroadcastUntil)
+            {
+                if (S.broadcastShift > 0) S.broadcastShift--;
+                var others = GameData.Districts.Where(x => x != S.district && !GameData.IsFar(x)).ToList();
+                d = others[rng.Next(others.Count)];
+            }
             pending.Enqueue(() =>
             {
                 S.broadcastStreak = S.lastBroadcast == d ? S.broadcastStreak + 1 : 0;
@@ -262,7 +271,9 @@ namespace ThirtyNights
             string status = $"第 {S.night} 夜 · {S.Clock}　距离月圆还有 {30 - S.night} 夜\n" +
                             $"这一区的热度：{HeatWord(heat)}（{heat}）\n" +
                             (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。{SleepDebtLine()}</color>\n" : "") +
-                            (S.hour < 6 ? "<color=#9AA5B1>静默期：现在不会广播你的位置。</color>\n" : "");
+                            (S.hour < 6 ? "<color=#9AA5B1>静默期：现在不会广播你的位置。</color>\n" : "") +
+                            $"<color=#9AA5B1>天气 · {WeatherLine()}</color>\n" +
+                            (BuffLine().Length > 0 ? BuffLine() + "\n" : "");
             var place = string.IsNullOrEmpty(S.place) ? null : GameData.Place(S.place);
             if (!string.IsNullOrEmpty(S.place) && place == null) S.place = "";
             var page = place != null ? PlacePage(place, status) : StreetPage(status);
@@ -436,7 +447,7 @@ namespace ThirtyNights
                 if (stop != null && stop()) break;
                 if (SomethingHappens()) { interrupted = true; break; }
                 // 每小时检查一次打扰（和平常一样，热度越高越容易）
-                if (Mathf.Abs(passed % 1f) < 0.01f && rng.NextDouble() < 0.05 + S.GetHeat(S.district) / 400.0) { pending.Enqueue(InterruptPage); interrupted = true; break; }
+                if (Mathf.Abs(passed % 1f) < 0.01f && S.AbsHour >= S.scoutUntil && rng.NextDouble() < 0.05 + S.GetHeat(S.district) / 400.0) { pending.Enqueue(InterruptPage); interrupted = true; break; }
             }
             var ch = new List<string> { $"过了 {GameData.TravelText(passed)}" };
             if (expo > 0) ch.Add($"暴露 +{expo}");
@@ -600,6 +611,7 @@ namespace ThirtyNights
                 return;
             }
             double wake = risk + heat / 250.0 + S.sleepStreak * 0.08;
+            if (S.safeSleep) { wake = 0; S.safeSleep = false; ch.Add("没有人找到你"); }
             if (rng.NextDouble() < wake)
             {
                 pending.Enqueue(ChasePage);
@@ -785,6 +797,7 @@ namespace ThirtyNights
         Rules.Outcome Resolve(string option, string id, string action, bool show = true)
         {
             var r = Rules.Resolve(option, S, id);
+            if (r.MiniGame != null && S.chaseBonus > 0) S.chaseBonus = 0; // 权柄留下的加成用掉了
             if (show && r.Chance >= 0 && r.Success.HasValue)
             {
                 string type = Rules.Chance(option, S).type;
@@ -896,6 +909,8 @@ namespace ThirtyNights
             if (Timing(a) == "对峙") { Toast = $"【{a.Name}】只能在对峙中发动。"; Changed?.Invoke(); return; }
             int left = UsesLeft(a);
             if (left == 0) { Toast = $"【{a.Name}】今天的次数用完了。"; Changed?.Invoke(); return; }
+            string block = AbilityBlock(a);
+            if (block != null) { Toast = $"【{a.Name}】现在用不了：{block}"; Changed?.Invoke(); return; }
             S.SetUse(UseKey(a), S.GetUse(UseKey(a)) < 0 ? 1 : S.GetUse(UseKey(a)) + 1);
             S.hideStreak = 0;
             float cost = 2f;
@@ -904,15 +919,10 @@ namespace ThirtyNights
             S.ghost = Mathf.Min(100, S.ghost + cost);
             Advance(0.25f);
             var ch = new List<string> { $"鬼化 +{cost}%" };
-            string body = $"你用了【{a.Name}】。\n\n{a.Effect}";
-            switch (a.Type)
-            {
-                case "隐匿": S.exposure = Mathf.Max(0, S.exposure - 10); ch.Add("暴露 -10"); break;
-                case "位移": S.AddHeat(S.district, -15); ch.Add("热度 -15"); break;
-                case "干扰控制": S.AddHeat(S.district, -8); ch.Add("热度 -8"); break;
-                default: body += "\n\n<color=#9AA5B1>（试玩版：侦察和叙事类的效果之后接进事件里）</color>"; break;
-            }
+            string extra = ApplyAbility(a, ch, out bool openMove);
             S.Log($"使用 {a.Name}");
+            if (openMove) { S.Save(); Show(AbilityMovePage(a)); return; }
+            string body = $"你用了【{a.Name}】。\n\n{a.Effect}" + (string.IsNullOrEmpty(extra) ? "" : "\n\n" + extra);
             Done(a.Name, body, ch);
         }
 
@@ -932,6 +942,13 @@ namespace ThirtyNights
 
         void LoseLamp(string why)
         {
+            if (S.cheatDeath > 0)
+            {
+                S.cheatDeath--; S.wounds = 2;
+                S.Log("多出来的那条命用掉了。");
+                Done("没有死", why + "\n\n可是你又睁开了眼睛。权柄替你挡下了这一次。魂灯没有熄。", new List<string> { "多出来的那条命用掉了", "伤势 2/4" });
+                return;
+            }
             S.lamps--; S.deaths++; S.wounds = 1;
             S.Log("一盏魂灯熄灭。");
             if (S.lamps <= 0)

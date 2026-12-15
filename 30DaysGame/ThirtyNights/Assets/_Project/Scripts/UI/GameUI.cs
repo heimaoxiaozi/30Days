@@ -221,7 +221,7 @@ namespace ThirtyNights
             if (s != null)
             {
                 hudTop.text = $"<b>第 {s.night} 夜</b>  <color={AccentHex}>{s.Clock}</color>";
-                hudPlace.text = string.IsNullOrEmpty(s.place) ? s.district : $"{s.district} · {s.place}";
+                hudPlace.text = (string.IsNullOrEmpty(s.place) ? s.district : $"{s.district} · {s.place}") + $" · {s.weather}";
                 string lamps = new string('●', Mathf.Max(0, s.lamps)) + new string('○', Mathf.Max(0, 3 - s.lamps));
                 string v(int x) => $"<color=#E8EAEE>{x}</color>";
                 var (bh, bm) = gm.NextBroadcast();
@@ -488,8 +488,10 @@ namespace ThirtyNights
                 string aid = id;
                 int left = gm.UsesLeft(a);
                 string tm = GameManager.Timing(a);
+                string blk = gm.AbilityBlock(a);
                 ChoiceButton(new Choice($"使用【{a.Name}】（{a.Rarity} · {a.Type} · {tm}）", () => gm.UseAbility(aid),
-                    $"{a.Effect}\n弱点：{a.Weakness}\n鬼化 {a.GhostCost} · {a.Uses} · 今天还剩 {left} 次" + (tm == "对峙" ? "\n<color=#B36BFF>只能在对峙中发动</color>" : tm == "平时" ? "\n<color=#9AA5B1>对峙中不能用</color>" : "")) { Enabled = left > 0 && tm != "对峙" });
+                    $"{a.Effect}\n弱点：{a.Weakness}\n鬼化 {a.GhostCost} · {a.Uses} · 今天还剩 {left} 次" + (tm == "对峙" ? "\n<color=#B36BFF>只能在对峙中发动</color>" : tm == "平时" ? "\n<color=#9AA5B1>对峙中不能用</color>" : "") +
+                    (blk != null ? $"\n<color=#E57373>现在用不了：{blk}</color>" : "")) { Enabled = left > 0 && tm != "对峙" && blk == null });
             }
         }
 

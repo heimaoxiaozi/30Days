@@ -21,6 +21,16 @@ namespace ThirtyNights
         public double pool = 500000;  // 继承物估值（令吉）
         public double poolAcc;         // 每小时上涨的小数累积
         public int payouts;            // 领过几次存活奖励（脏钱）
+        // 天气
+        public string weather = "闷热"; public float weatherLeft = 3f; public float rainAgo = 99f;
+        // 权柄留下的效果（到期时间用「绝对小时」：(夜-1)*24 + 小时）
+        public float scoutUntil, shieldUntil, noFatigueUntil, invincibleUntil, fakeBroadcastUntil;
+        public int chaseBonus, broadcastShift, skipBroadcasts, cheatDeath;
+        public bool safeSleep;
+        public float AbsHour => (night - 1) * 24f + hour;
+        public bool Raining => weather == "阵雨" || weather == "雷雨";
+        public bool Wet => Raining || rainAgo < 3f;
+        public bool ShieldOn => AbsHour < shieldUntil;
         public int abilityNotices;    // 全城通告过几次「得到权柄」
         public int broadcastStreak;   // 同一区连续被广播几次
         public string sleepPlace = ""; public int sleepStreak; // 同一个地方连续睡几次  // 最近一次广播公布的区

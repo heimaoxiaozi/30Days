@@ -103,7 +103,7 @@ namespace ThirtyNights
         int EscapeChance()
         {
             int heat = S.GetHeat(S.district);
-            float p = (S.awakeHours > 24 ? 40 : 50) + (S.stamina - 50) * 0.3f - S.wounds * 10 - heat * 0.15f + F.escapeBonus + (F.intent == "抓人" && !F.nullified ? -25 : 0);
+            float p = S.chaseBonus + (S.awakeHours > 24 ? 40 : 50) + (S.stamina - 50) * 0.3f - S.wounds * 10 - heat * 0.15f + F.escapeBonus + (F.intent == "抓人" && !F.nullified ? -25 : 0);
             return Mathf.Clamp(Mathf.RoundToInt(p), 5, 95);
         }
         int TalkChance() => Mathf.Clamp((S.awakeHours > 24 ? 35 : 45) + F.foe.talk + (S.sanity - 50) * 3 / 10 - S.sin * 3 + (F.intent == "犹豫" ? 20 : 0), 5, 95);
@@ -128,6 +128,8 @@ namespace ThirtyNights
                 {
                     var a = GameData.Ability(id); if (a == null || Timing(a) == "平时") continue;
                     int left = UsesLeft(a); string aid = id;
+                    string blk = AbilityBlock(a);
+                    if (blk != null) { p.Choices.Add(new Choice($"发动【{a.Name}】", null, "现在用不了：" + blk) { Enabled = false, Style = "ability" }); continue; }
                     p.Choices.Add(new Choice($"发动【{a.Name}】", () => FightAbility(aid),
                         $"权柄 · {FightAbilityHint(a)} · 鬼化 +{FightCost(a):0.#}% · 今天还剩 {left} 次 · 本场还能发动 {MaxFightAbilities - F.abilitiesUsed} 次")
                         { Enabled = left > 0, Style = "ability" });
@@ -209,6 +211,7 @@ namespace ThirtyNights
             {
                 int pe = EscapeChance(); bool okE = rng.Next(100) < pe;
                 nextRoll = new RollInfo { chance = pe, ok = okE, what = "逃", fast = true };
+                S.chaseBonus = 0;
                 if (okE) { EndFight("escape"); return; }
                 F.log.Add("你转身想跑，被他堵住了去路。");
             }
@@ -256,6 +259,7 @@ namespace ThirtyNights
                 default: F.log.Add("他站在原地，没有动。"); break;
             }
 
+            if (S.AbsHour < S.invincibleUntil && S.wounds > woundsBefore) { S.wounds = woundsBefore; F.log.Add("<color=#B36BFF>厉鬼形态：伤口一下子就合上了。</color>"); }
             // 止血（叙事）这类权柄：第一次受伤时自己发动
             if (S.wounds > woundsBefore && !F.stopBloodUsed)
             {

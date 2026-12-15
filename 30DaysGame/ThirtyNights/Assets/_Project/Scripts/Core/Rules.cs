@@ -207,9 +207,9 @@ namespace ThirtyNights
             string type; float p;
 
             if (head.Contains("进入「逃」"))
-            { type = "逃"; p = 55 + (s.stamina - 50) * 0.3f - s.wounds * 10 - heat * 0.2f; }
+            { type = "逃"; p = s.chaseBonus + 55 + (s.stamina - 50) * 0.3f - s.wounds * 10 - heat * 0.2f; }
             else if (head.Contains("进入「藏」"))
-            { type = "藏"; p = 65 - s.exposure * 0.3f - heat * 0.2f + (string.IsNullOrEmpty(s.place) ? 0 : 10); }
+            { type = "藏"; p = s.chaseBonus + 65 - s.exposure * 0.3f - heat * 0.2f + (string.IsNullOrEmpty(s.place) ? 0 : 10); }
             else
             {
                 var m = CheckRx.Match(head);
@@ -218,7 +218,7 @@ namespace ThirtyNights
                 switch (type)
                 {
                     case "体力": p = 40 + s.stamina * 0.4f - s.wounds * 10; break;
-                    case "伪装": p = 75 - s.exposure * 0.5f - heat * 0.2f + (hasGearDisguise ? 15 : 0); break;
+                    case "伪装": p = (s.Raining || s.weather == "雾" ? 10 : 0) + 75 - s.exposure * 0.5f - heat * 0.2f + (hasGearDisguise ? 15 : 0); break;
                     case "说服": p = 50 + (s.sanity - 50) * 0.3f - s.sin * 3; break;
                     case "理智": p = 30 + s.sanity * 0.55f; break;
                     case "投掷": p = 45 + (s.stamina - 50) * 0.2f - s.wounds * 8; break;
@@ -300,6 +300,8 @@ namespace ThirtyNights
                     if (v <= -1000 && s.payouts > 0) { s.exposure = System.Math.Min(100, s.exposure + 5); foreach (var d in GameData.Districts) s.AddHeat(d, 3); bigDirty = true; }
                     break;
                     case "热度": s.AddHeat(s.district, v); break;
+                    case "暴露" when v > 0 && s.ShieldOn:
+                        o.Changes.Add("暴露没有上升（权柄）"); continue;
                     case "暴露":
                         // 事件表用 ±1 这种「级」，剧本用 ±10 这种「点」。试玩版：小数字按一级 = 15 点
                         if (Mathf.Abs(v) <= 3) { Issue($"{sourceId}：暴露用了「级」({v})，剧本用「点」，两种写法要统一"); v *= 15; }
