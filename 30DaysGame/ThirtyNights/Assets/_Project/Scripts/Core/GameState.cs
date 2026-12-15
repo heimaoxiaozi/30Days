@@ -54,8 +54,13 @@ namespace ThirtyNights
         public bool Desperate => pool >= 3000000; // 过了 RM 300 万：普通人也会拼命
         public string Clock => $"{(int)hour:00}:{Mathf.RoundToInt((hour % 1f) * 60) % 60:00}";
 
-        public int GetHeat(string d) => Find(heat, d)?.value ?? 0;
-        public void AddHeat(string d, int v) => Add(heat, d, v, 0, 100);
+        /// <summary>
+        /// 热度最低值：全城都收到了通告，再怎么躲也不会变成 0。
+        /// 第 1 夜大约 8，越到后面、估值越高，底线越高（最高 40）。
+        /// </summary>
+        public int HeatFloor => Math.Min(40, 5 + night + (int)(pool / 500000) * 2);
+        public int GetHeat(string d) => Math.Max(HeatFloor, Find(heat, d)?.value ?? 0);
+        public void AddHeat(string d, int v) => Add(heat, d, v, HeatFloor, 100);
         public int GetIntimacy(string who) => Find(intimacy, who)?.value ?? 0;
         public void AddIntimacy(string who, int v) => Add(intimacy, who, v, -50, 100);
 

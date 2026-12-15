@@ -406,7 +406,8 @@ namespace ThirtyNights
         {
             var s = gm.S;
             Title("地图 · 吉隆坡");
-            Body("搭 Grab：隔壁区 30 分钟，其他区 1 小时，巴生港和甲洞森林 1.5 小时。热度高的区，广播后容易被找上门。");
+            Body("搭 Grab：隔壁区 30 分钟，其他区 1 小时，巴生港和甲洞森林 1.5 小时。热度高的区，广播后容易被找上门。\n" +
+                 $"<color=#E8C07D>全城最低热度 {s.HeatFloor}：通告让所有人都在找你，再怎么躲也降不到这以下。越到后面、估值越高，底线越高。</color>");
             foreach (var d in GameData.Districts)
             {
                 string dd = d; int h = s.GetHeat(d);

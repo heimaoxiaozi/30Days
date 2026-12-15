@@ -201,7 +201,7 @@ namespace ThirtyNights
                 if (cool > 0) foreach (var h in S.heat)
                 {
                     int c = h.key == S.district ? (S.hour < 6 ? cool : 0) : cool * 3;
-                    h.value = Mathf.Max(0, h.value - c);
+                    h.value = Mathf.Max(S.HeatFloor, h.value - c);
                 }
             }
         }
