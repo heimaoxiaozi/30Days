@@ -70,7 +70,7 @@ namespace ThirtyNights
             for (int y = 0; y < 64; y++) for (int x = 0; x < 32; x++)
             {
                 bool win = x % 4 != 0 && y % 5 > 1;
-                float lit = win && rnd.NextDouble() < 0.07 ? 1f : 0f;
+                float lit = win && rnd.NextDouble() < 0.035 ? 1f : 0f;
                 Color c = win ? new Color(0.07f, 0.08f, 0.10f) : new Color(0.11f, 0.12f, 0.15f);
                 if (lit > 0) c = rnd.NextDouble() < 0.3 ? new Color(0.95f, 0.35f, 0.35f) : new Color(1f, 0.82f, 0.55f);
                 windowTex.SetPixel(x, y, c);
@@ -151,25 +151,25 @@ namespace ThirtyNights
             var pts = m.nodes.Select(World).ToArray();
             // 路：Kenney City Kit 的马路，一段一段铺过去；地点底下是十字路口
             var rndL = new System.Random(m.id.GetHashCode() + 7);
-            var roadTint = new Color(0.62f, 0.64f, 0.78f);
+            var roadTint = new Color(0.46f, 0.48f, 0.58f);
             foreach (var e in m.edges)
             {
                 Vector3 a = pts[e[0]], b = pts[e[1]]; var dir = (b - a).normalized; float len = (b - a).magnitude;
                 int n = Mathf.Max(1, Mathf.RoundToInt(len / 0.7f)); float seg = len / n;
                 bool ok = true;
                 for (int k = 0; k < n && ok; k++)
-                    ok = CityModel("road-straight", staticRoot, a + dir * (seg * (k + 0.5f)), Quaternion.FromToRotation(Vector3.right, dir), new Vector3(seg * 1.02f, 1f, 0.55f), roadTint) != null;
+                    ok = CityModel("road-straight", staticRoot, a + dir * (seg * (k + 0.5f)), Quaternion.FromToRotation(Vector3.right, dir), new Vector3(seg * 1.02f, 1f, 0.48f), roadTint) != null;
                 if (!ok) Road(staticRoot, a, b, 0.16f, new Color(0.20f, 0.22f, 0.28f), 0.005f);
                 // 路灯：每条路中间一支，灯下有一圈暖光
-                if (rndL.NextDouble() < 0.75 && len > 1.2f)
+                if (rndL.NextDouble() < 0.5 && len > 1.4f)
                 {
                     var perp = Vector3.Cross(Vector3.up, dir).normalized * (rndL.NextDouble() < 0.5 ? 1f : -1f);
                     var lp = (a + b) / 2 + perp * 0.36f;
                     if (CityModel("light-curved", staticRoot, lp, Quaternion.LookRotation(perp), Vector3.one * 1.4f, new Color(0.7f, 0.72f, 0.85f)) != null)
                     {
                         var head = lp - perp * 0.26f + Vector3.up * 0.9f;
-                        Glow(staticRoot, head, 0.5f, new Color(1f, 0.8f, 0.45f, 0.9f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
-                        Glow(staticRoot, lp - perp * 0.3f + Vector3.up * 0.025f, 1.0f, new Color(1f, 0.75f, 0.4f, 0.35f));
+                        Glow(staticRoot, head, 0.38f, new Color(1f, 0.8f, 0.45f, 0.8f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                        Glow(staticRoot, lp - perp * 0.3f + Vector3.up * 0.025f, 0.8f, new Color(1f, 0.75f, 0.4f, 0.18f));
                     }
                 }
             }
@@ -262,19 +262,36 @@ namespace ThirtyNights
             go.transform.localRotation = Quaternion.LookRotation(d.normalized, Vector3.up);
         }
 
+        /// <summary>把所有地点放进画面正中间、尽量放大（留一点边给地名和棋子）。</summary>
         void FrameCamera()
         {
             if (Cam == null || map == null) return;
             var pts = map.nodes.Select(World).ToArray();
             var c = new Vector3(pts.Average(p => p.x), 0, pts.Average(p => p.z));
-            float ext = Mathf.Max(pts.Max(p => Mathf.Abs(p.x - c.x)) / Mathf.Max(0.4f, Cam.aspect), pts.Max(p => Mathf.Abs(p.z - c.z))) + 1.2f;
-            float dist = ext / Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 1.05f;
-            var dir = Quaternion.Euler(56f, 0, 0) * Vector3.forward;
-            camBase = c - dir * dist + new Vector3(0, 0, ext * 0.18f);
+            var rot = Quaternion.Euler(54f, 0, 0);
+            Cam.transform.localRotation = rot;
+            float dist = 14f; var focus = c;
+            var check = new List<Vector3>();
+            foreach (var p in pts) { check.Add(p + new Vector3(0, 1.1f, 0)); check.Add(p + new Vector3(0, 0, -0.35f)); check.Add(p + new Vector3(-0.5f, 0, 0)); check.Add(p + new Vector3(0.5f, 0, 0)); }
+            for (int it = 0; it < 12; it++)
+            {
+                Cam.transform.localPosition = focus - rot * Vector3.forward * dist;
+                float minX = 9, maxX = -9, minY = 9, maxY = -9;
+                foreach (var q in check)
+                {
+                    var v = Cam.WorldToViewportPoint(root.TransformPoint(q));
+                    minX = Mathf.Min(minX, v.x); maxX = Mathf.Max(maxX, v.x); minY = Mathf.Min(minY, v.y); maxY = Mathf.Max(maxY, v.y);
+                }
+                float viewH = 2f * dist * Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad), viewW = viewH * Cam.aspect;
+                float dx = (minX + maxX) / 2f - 0.5f, dy = (minY + maxY) / 2f - 0.47f;
+                focus += rot * Vector3.right * dx * viewW + rot * Vector3.up * dy * viewH;
+                float fill = Mathf.Max((maxX - minX) / 0.92f, (maxY - minY) / 0.86f);
+                dist *= Mathf.Lerp(1f, fill, 0.8f);
+            }
+            camBase = focus - rot * Vector3.forward * dist;
             Cam.transform.localPosition = camBase;
-            Cam.transform.localRotation = Quaternion.Euler(56f, 0, 0);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = dist * 0.8f; RenderSettings.fogEndDistance = dist * 1.9f;
+            RenderSettings.fogStartDistance = dist * 0.9f; RenderSettings.fogEndDistance = dist * 2.2f;
         }
 
         // ---------------- 动态：棋子、光圈、箭头 ----------------

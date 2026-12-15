@@ -291,7 +291,7 @@ namespace ThirtyNights
             {
                 var bImg = NewImage("Banner", boardView, new Color(bc.r * 0.25f, bc.g * 0.12f, bc.b * 0.12f, 0.92f));
                 var br = bImg.rectTransform; br.anchorMin = new Vector2(0, 1); br.anchorMax = new Vector2(1, 1); br.pivot = new Vector2(0.5f, 1);
-                br.sizeDelta = new Vector2(-48, 84); br.anchoredPosition = new Vector2(0, -16);
+                br.sizeDelta = new Vector2(-48, 84); br.anchoredPosition = new Vector2(0, -54);
                 var bol = bImg.gameObject.AddComponent<Outline>(); bol.effectColor = bc; bol.effectDistance = new Vector2(2, -2);
                 var bt = NewText("BannerText", br, 32, Color.white, TextAnchor.MiddleCenter); bt.text = $"<b>{Nb(banner)}</b>"; Stretch(bt.rectTransform);
                 if (danger) { var pu = bImg.gameObject.AddComponent<Pulse>(); pu.target = bol; pu.color = Accent; pu.speed = 6f; }
@@ -302,8 +302,8 @@ namespace ThirtyNights
             // 图例
             var leg = NewText("Legend", boardView, 24, TextDim, TextAnchor.MiddleCenter);
             leg.text = $"<color=#4FE0C8>●</color> 你　<color={GoldHex}>◎</color> 可以走　<color=#B36BFF>●</color> 安全屋　<color={GoldHex}>◆</color> 事件　<color={AccentHex}>●</color> 追你的猎人　<color=#C8C8D0>●</color> 巡逻　<color={AccentHex}>━</color> 降头线";
-            var lgr = leg.rectTransform; lgr.anchorMin = new Vector2(0, 0); lgr.anchorMax = new Vector2(1, 0); lgr.pivot = new Vector2(0.5f, 0);
-            lgr.sizeDelta = new Vector2(0, 40); lgr.anchoredPosition = new Vector2(0, dockH + 8);
+            var lgr = leg.rectTransform; lgr.anchorMin = new Vector2(0, 1); lgr.anchorMax = new Vector2(1, 1); lgr.pivot = new Vector2(0.5f, 1);
+            lgr.sizeDelta = new Vector2(0, 40); lgr.anchoredPosition = new Vector2(0, -8);
 
             // 操作区
             var dock = NewImage("Dock", boardView, Panel).rectTransform;
