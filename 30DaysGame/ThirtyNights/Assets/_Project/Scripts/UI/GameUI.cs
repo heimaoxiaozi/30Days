@@ -312,7 +312,7 @@ namespace ThirtyNights
                 var n = m.Node(h.at);
                 stack.TryGetValue(h.at, out int k); stack[h.at] = k + 1;
                 var pos = new Vector2(X(n) + 44 + k * 30, Y(n) + 40);
-                var hc = h.alert ? Accent : new Color32(0xE0, 0x7A, 0x5F, 0xFF);
+                Color hc = h.alert ? Accent : (Color)new Color32(0xE0, 0x7A, 0x5F, 0xFF);
                 if (h.stun > 0) hc = new Color(0.5f, 0.5f, 0.55f);
                 var tok = NewImage("Hunter", board, hc); tok.sprite = FX.Circle; tok.raycastTarget = false; Abs(tok.rectTransform, pos, new Vector2(62, 62));
                 var t = NewText("H", board, 32, Color.white, TextAnchor.MiddleCenter);
