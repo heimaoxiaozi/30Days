@@ -64,13 +64,13 @@ namespace ThirtyNights
             shadowTex = Radial(64, d => Mathf.Clamp01(1f - d * 2f) * 0.85f);
             ringTex = Radial(128, d => { float r = Mathf.Abs(d - 0.40f); return Mathf.Clamp01(1f - r * 22f) + Mathf.Clamp01(1f - r * 7f) * 0.35f; });
             // 大楼的墙：深色，有一些亮着的窗
-            windowTex = new Texture2D(32, 64, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat };
+            windowTex = new Texture2D(32, 64, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat };
             var rnd = new System.Random(7);
             for (int y = 0; y < 64; y++) for (int x = 0; x < 32; x++)
             {
                 bool win = x % 4 != 0 && y % 5 > 1;
-                float lit = win && rnd.NextDouble() < 0.16 ? 1f : 0f;
-                Color c = win ? new Color(0.09f, 0.10f, 0.13f) : new Color(0.13f, 0.14f, 0.18f);
+                float lit = win && rnd.NextDouble() < 0.07 ? 1f : 0f;
+                Color c = win ? new Color(0.07f, 0.08f, 0.10f) : new Color(0.11f, 0.12f, 0.15f);
                 if (lit > 0) c = rnd.NextDouble() < 0.3 ? new Color(0.95f, 0.35f, 0.35f) : new Color(1f, 0.82f, 0.55f);
                 windowTex.SetPixel(x, y, c);
             }
@@ -165,7 +165,7 @@ namespace ThirtyNights
                 float h = (0.3f + (float)rnd.NextDouble() * 1.6f) * (0.6f + edgeFade);
                 if (rnd.NextDouble() < 0.05) h *= 2.2f;
                 float shade = 0.75f + (float)rnd.NextDouble() * 0.35f;
-                Prim(PrimitiveType.Cube, staticRoot, p + new Vector3(0, h / 2, 0), new Vector3(w, h, d), new Color(shade, shade, shade * 1.1f), windowTex, new Vector2(Mathf.Max(1, w * 2), Mathf.Max(1, h * 2)));
+                Prim(PrimitiveType.Cube, staticRoot, p + new Vector3(0, h / 2, 0), new Vector3(w, h, d), new Color(shade, shade, shade * 1.1f), windowTex, new Vector2(1, Mathf.Max(1, Mathf.Round(h))));
                 Prim(PrimitiveType.Cube, staticRoot, p + new Vector3(0, h + 0.01f, 0), new Vector3(w * 1.02f, 0.02f, d * 1.02f), new Color(0.16f, 0.17f, 0.22f));
                 placed++;
             }
@@ -261,7 +261,7 @@ namespace ThirtyNights
                     Glow(dynRoot, p + new Vector3(0, 0.14f, 0), 1.2f, new Color(1f, 0.75f, 0.2f, 0.6f));
                 }
                 if (i == s.blocked) Prim(PrimitiveType.Cube, dynRoot, p + new Vector3(0, 0.3f, 0), new Vector3(0.7f, 0.4f, 0.05f), new Color(1f, 0.85f, 0.3f));
-                if (i == s.decoy) Pawn(dynRoot, p + new Vector3(-0.2f, 0, 0), new Color(0.9f, 0.85f, 0.7f), 0.8f);
+                if (i == s.decoy) Pawn(dynRoot, p + new Vector3(-0.4f, 0, 0), new Color(0.9f, 0.85f, 0.7f), 1.5f);
                 if (gm.CanMoveTo(i))
                 {
                     var ring = Glow(dynRoot, p + new Vector3(0, 0.16f, 0), 1.25f, new Color(1f, 0.78f, 0.3f, 0.95f), ringTex);
@@ -286,16 +286,16 @@ namespace ThirtyNights
 
             // 棋子（持久的，走路时平滑移动）
             var alive = new HashSet<string>();
-            SetPawn("me", pts[s.node], new Color(0.3f, 0.95f, 0.85f), 1.15f, alive, true);
+            SetPawn("me", pts[s.node], new Color(0.3f, 0.95f, 0.85f), 2.0f, alive, true);
             for (int i = 0; i < s.hunters.Count; i++)
             {
                 var h = s.hunters[i]; if (!gm.Visible(h)) continue;
                 int k = s.hunters.Take(i).Count(o => gm.Visible(o) && o.at == h.at);
-                var off = new Vector3(0.32f + k * 0.22f, 0, 0.18f);
+                var off = new Vector3(0.42f + k * 0.3f, 0, 0.22f);
                 if (h.at == s.node) off += new Vector3(0.1f, 0, 0);
                 var col = h.stun > 0 ? new Color(0.5f, 0.5f, 0.55f) : h.alert ? new Color(1f, 0.2f, 0.28f) : new Color(0.95f, 0.5f, 0.35f);
                 if (h.type == "pozhazu") col = h.stun > 0 ? col : new Color(0.35f, 0.35f, 0.4f);
-                SetPawn("h" + i + h.type, pts[h.at] + off, col, h.type == "laogui" ? 1.3f : 1f, alive, false, h);
+                SetPawn("h" + i + h.type, pts[h.at] + off, col, h.type == "laogui" ? 2.1f : 1.7f, alive, false, h);
             }
             foreach (var k in pawns.Keys.ToList()) if (!alive.Contains(k)) { Destroy(pawns[k].gameObject); pawns.Remove(k); pawnTarget.Remove(k); }
         }

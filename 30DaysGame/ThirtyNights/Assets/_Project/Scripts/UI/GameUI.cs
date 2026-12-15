@@ -337,7 +337,7 @@ namespace ThirtyNights
             bool anySense = gm.SenseReady("hearing") || gm.SenseReady("sight") || gm.SenseReady("touch");
             row2.Add(new Choice("献祭感官", gm.SacrificeMenu, anySense ? "鬼化+15" : "冷却中") { Enabled = anySense, Style = "sense" });
             if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "去别的州"));
-            row2.Add(new Choice("躲到天亮", gm.HideHere, "露宿"));
+            row2.Add(new Choice("躲到天亮", gm.HideHere, "露宿，可能被找到") { Style = "plain" });
             DockRow(dock, row2, 130);
 
             var passives = s.loadout.Where(x => GameData.Card(x).passive).Select(x => GameData.Card(x).name).ToList();
@@ -356,7 +356,7 @@ namespace ThirtyNights
             var hl = rowGo.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 14; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
             foreach (var c in items)
             {
-                Color edge = !c.Enabled ? BtnBorder : c.Style == "eye" ? Accent : c.Style == "card" ? Gold : c.Style == "sense" ? Purple : BtnBorder;
+                Color edge = !c.Enabled ? BtnBorder : c.Style == "eye" ? Accent : c.Style == "card" ? Gold : c.Style == "sense" ? Purple : TextDim;
                 string tag = c.Sub == null ? "" : $"\n<size=24><color={(c.Enabled ? "#" + ColorUtility.ToHtmlStringRGB(edge) : OffHex)}>{Nb(c.Sub)}</color></size>";
                 var b = NewButton(rowGo.transform, (c.Enabled ? $"<b>{Nb(c.Label)}</b>" : $"<color={OffHex}>{Nb(c.Label)}</color>") + tag, 32, () => { if (c.Enabled) c.Act?.Invoke(); });
                 b.interactable = c.Enabled;
