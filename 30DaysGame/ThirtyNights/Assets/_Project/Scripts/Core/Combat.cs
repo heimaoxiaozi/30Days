@@ -12,6 +12,9 @@ namespace ThirtyNights
         public string id, name, desc;
         public int will;            // 气势：打到 0 对方就退
         public bool innocent;       // 普通人：打赢了也会加罪孽
+        public bool witnessed = true; // 有没有旁人拍到
+        public string onWin;        // 打赢后的标记（地点等）
+        public string[] items;      // 这个场景身边能抓的东西（不填就按街上 / 室内）
         public int talk;            // 说服加成（负数 = 很难说服）
         public string[] intents;    // 会做的动作，随机抽
         public string win, lose;    // 打赢 / 被说服时的文字
@@ -41,6 +44,18 @@ namespace ThirtyNights
 
         public const int MaxFightAbilities = 2;
 
+        /// <summary>
+        /// 权柄的发动时机：平时（只能在自由行动用）、对峙（只能在战斗中用）、随时（两边都能用）。
+        /// 叙事类改变的是剧情，平时用；稀有以上的干扰控制太强，只在对峙里用；止血两边都能用。
+        /// </summary>
+        public static string Timing(AbilityDef a)
+        {
+            if (a.Name == "止血") return "随时";
+            if (a.Type == "叙事") return "平时";
+            if (a.Type == "干扰控制" && (a.Rarity == "稀有" || a.Rarity == "传说")) return "对峙";
+            return "随时";
+        }
+
         static readonly Dictionary<string, string> IntentHint = new Dictionary<string, string>
         {
             { "攻击", "他往前逼了一步，肩膀绷紧了。" },
@@ -55,21 +70,25 @@ namespace ThirtyNights
         {
             if (GameData.Foes.Count == 0) return null;
             int heat = S.GetHeat(S.district);
-            string id = (heat >= 60 || S.night >= 5) && rng.NextDouble() < 0.6 ? "bounty"
+            // 拾骨人是专业的赏金猎人：第 5 夜直播围猎之后，或者这一区已经很热，才会出现
+            string id = (S.night >= 5 || heat >= 70) && rng.NextDouble() < 0.6 ? "bounty"
                       : rng.NextDouble() < 0.5 ? "crowd" : "drunk";
             return GameData.Foe(id) ?? GameData.Foes[0];
         }
 
-        void StartFight(FoeDef foe)
+        void StartFight(FoeDef foe) => Show(StartFightPage(foe));
+
+        Page StartFightPage(FoeDef foe)
         {
             F = new Fight { foe = foe, will = foe.will, maxWill = foe.will, startWounds = S.wounds };
-            var pool = string.IsNullOrEmpty(S.place)
+            var pool = foe.items != null && foe.items.Length > 0 ? foe.items.ToList()
+                : string.IsNullOrEmpty(S.place)
                 ? new List<string> { "塑料椅", "垃圾桶盖", "水桶", "摩托头盔", "一把伞" }
                 : new List<string> { "椅子", "电风扇", "热水壶", "扫把", "门边的鞋柜" };
             F.items = pool.OrderBy(_ => rng.Next()).Take(2).ToList();
             NextIntent();
             S.Log($"对峙：{foe.name}");
-            Show(FightPage());
+            return FightPage();
         }
 
         void NextIntent() { var a = F.foe.intents; F.intent = a[rng.Next(a.Length)]; F.nullified = false; }
@@ -103,7 +122,7 @@ namespace ThirtyNights
             if (F.abilitiesUsed < MaxFightAbilities)
                 foreach (var id in S.abilities)
                 {
-                    var a = GameData.Ability(id); if (a == null) continue;
+                    var a = GameData.Ability(id); if (a == null || Timing(a) == "平时") continue;
                     int left = UsesLeft(a); string aid = id;
                     p.Choices.Add(new Choice($"发动【{a.Name}】", () => FightAbility(aid),
                         $"权柄 · {FightAbilityHint(a)} · 鬼化 +{FightCost(a):0.#}% · 今天还剩 {left} 次 · 本场还能发动 {MaxFightAbilities - F.abilitiesUsed} 次")
@@ -265,11 +284,16 @@ namespace ThirtyNights
             {
                 title = "对峙 · 赢了";
                 body += f.foe.win;
-                if (f.foe.innocent)
+                if (f.foe.innocent && f.foe.witnessed)
                 {
                     S.sin++; S.exposure = Mathf.Min(100, S.exposure + 10); S.AddHeat(S.district, 5);
                     ch.Add("暴露 +10"); ch.Add("热度 +5");
                     body += "\n\n<color=#E57373>他只是普通人。有人拍下了你打人的画面。</color>";
+                }
+                else if (f.foe.innocent)
+                {
+                    S.sin++;
+                    body += "\n\n<color=#E57373>他只是普通人。没有人看见，可是你知道自己做了什么。</color>";
                 }
                 else { S.AddHeat(S.district, -10); ch.Add("热度 -10"); }
             }
@@ -285,6 +309,18 @@ namespace ThirtyNights
                 title = "对峙 · 僵持";
                 body += "你们都累了。他退开几步，你也趁机离开。这件事还没完。";
                 if (!string.IsNullOrEmpty(S.place)) S.place = "";
+            }
+            if (how == "win" && !string.IsNullOrEmpty(f.foe.onWin))
+            {
+                var o = Rules.ApplyMarkers(f.foe.onWin, S);
+                if (!string.IsNullOrEmpty(o.EnterPlace)) S.place = o.EnterPlace;
+                if (o.LeavePlace) S.place = "";
+                if (!string.IsNullOrEmpty(o.MoveTo))
+                {
+                    string to = o.MoveTo;
+                    if (to == "别区") { var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList(); to = near[rng.Next(near.Count)]; }
+                    S.district = to; S.place = ""; ch.Add("到了 " + to);
+                }
             }
             S.Log($"对峙结束：{how}");
             Done(title, body, ch);

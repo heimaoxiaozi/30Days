@@ -32,6 +32,7 @@ namespace ThirtyNights
             public string EnterPlace; // 进入「X」
             public string MoveTo;     // 移动到X（"别区" = 随机另一个近的区）
             public float WaitUntil = -1; // 等到 HH:00
+            public string Fight;      // 对峙「对手 id」
             public bool LeavePlace;   // 离开地点（回到街上）
         }
 
@@ -155,9 +156,12 @@ namespace ThirtyNights
         static readonly Regex GearRx = new Regex(@"获得装备「([^」]+)」");
         static readonly Regex FlagRx = new Regex(@"标记「([^」]+)」");
         static readonly Regex UnflagRx = new Regex(@"取消「([^」]+)」");
+        static readonly Regex FightRx = new Regex(@"对峙「([^」]+)」");
         static readonly Regex ClueRx = new Regex(@"获得【([^】]+)】线索");
 
         /// <summary>选项里的特殊标记：地点、移动、等待、装备、标记。</summary>
+        public static Outcome ApplyMarkers(string text, GameState s) { var o = new Outcome(); Markers(text, s, o); return o; }
+
         static void Markers(string text, GameState s, Outcome o)
         {
             Match m;
@@ -180,6 +184,7 @@ namespace ThirtyNights
             foreach (Match f in ClueRx.Matches(text)) { Flag(s, f.Groups[1].Value); o.Changes.Add("线索：" + f.Groups[1].Value); }
             foreach (Match f in UnflagRx.Matches(text)) s.flags.Remove(f.Groups[1].Value);
             if (text.Contains("离开地点")) o.LeavePlace = true;
+            if ((m = FightRx.Match(text)).Success) o.Fight = m.Groups[1].Value;
             if (text.Contains("留下你所有的令吉") && s.ringgit > 0) { o.Changes.Add($"令吉 -{s.ringgit}"); s.ringgit = 0; }
         }
 
@@ -253,7 +258,7 @@ namespace ThirtyNights
         static readonly Regex AbilityRx = new Regex(@"【([^】:]+)】");
         static readonly string[] NeededItems = { "干净手机", "旧手提电脑", "长铁钉", "外卖制服" };
 
-        static readonly Regex HideRx = new Regex(@"\s*(离开地点|标记「[^」]*」|取消「[^」]*」|获得装备「[^」]*」|进入「(?!逃|藏)[^」]*」|移动到\s*(别区|Bangsar South|KLCC·武吉免登|茨厂街|秋杰路|巴生港|八打灵再也|甲洞森林)|等到\s*\d{1,2}:\d{2})");
+        static readonly Regex HideRx = new Regex(@"\s*(离开地点|对峙「[^」]*」|标记「[^」]*」|取消「[^」]*」|获得装备「[^」]*」|进入「(?!逃|藏)[^」]*」|移动到\s*(别区|Bangsar South|KLCC·武吉免登|茨厂街|秋杰路|巴生港|八打灵再也|甲洞森林)|等到\s*\d{1,2}:\d{2})");
 
         /// <summary>给玩家看的文字：拿掉只给程序读的标记。</summary>
         public static string Clean(string text) => string.IsNullOrEmpty(text) ? text : HideRx.Replace(text, "").Replace(" ·  · ", " · ").Trim();

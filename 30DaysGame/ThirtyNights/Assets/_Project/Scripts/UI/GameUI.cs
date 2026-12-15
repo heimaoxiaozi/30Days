@@ -450,8 +450,9 @@ namespace ThirtyNights
                 var a = GameData.Ability(id); if (a == null) continue;
                 string aid = id;
                 int left = gm.UsesLeft(a);
-                ChoiceButton(new Choice($"使用【{a.Name}】（{a.Rarity} · {a.Type}）", () => gm.UseAbility(aid),
-                    $"{a.Effect}\n弱点：{a.Weakness}\n鬼化 {a.GhostCost} · {a.Uses} · 今天还剩 {left} 次") { Enabled = left > 0 });
+                string tm = GameManager.Timing(a);
+                ChoiceButton(new Choice($"使用【{a.Name}】（{a.Rarity} · {a.Type} · {tm}）", () => gm.UseAbility(aid),
+                    $"{a.Effect}\n弱点：{a.Weakness}\n鬼化 {a.GhostCost} · {a.Uses} · 今天还剩 {left} 次" + (tm == "对峙" ? "\n<color=#B36BFF>只能在对峙中发动</color>" : tm == "平时" ? "\n<color=#9AA5B1>对峙中不能用</color>" : "")) { Enabled = left > 0 && tm != "对峙" });
             }
         }
 
@@ -600,7 +601,7 @@ namespace ThirtyNights
             var bar = NewImage("Bar", img.transform, rc); bar.gameObject.AddComponent<LayoutElement>().minHeight = 6;
 
             var tag = NewText("Tag", img.transform, 28, rc, TextAnchor.MiddleLeft);
-            tag.text = $"<b>{Nb(a.Rarity)}</b>　·　{Nb(a.Type)}";
+            tag.text = $"<b>{Nb(a.Rarity)}</b>　·　{Nb(a.Type)}　·　{Nb(GameManager.Timing(a))}";
 
             var name = NewText("Name", img.transform, 54, TextMain, TextAnchor.MiddleCenter);
             name.text = $"<b>【{Nb(a.Name)}】</b>";

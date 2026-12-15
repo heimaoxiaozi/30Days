@@ -758,6 +758,11 @@ namespace ThirtyNights
             if (r.LeavePlace) S.place = "";
             S.hideStreak = 0;
             S.Log($"{id}：{Cut(action)}");
+            if (!string.IsNullOrEmpty(r.Fight) && GameData.Foe(r.Fight) != null)
+            {
+                var foe = GameData.Foe(r.Fight);
+                pending.Enqueue(() => StartFightPage(foe));
+            }
             if (show) Done(Cut(action, 16), r.Text, r.Changes);
             return r;
         }
@@ -838,6 +843,7 @@ namespace ThirtyNights
         {
             if (Current != null && Current.Blocking) return;
             var a = GameData.Ability(id); if (a == null) return;
+            if (Timing(a) == "对峙") { Toast = $"【{a.Name}】只能在对峙中发动。"; Changed?.Invoke(); return; }
             int left = UsesLeft(a);
             if (left == 0) { Toast = $"【{a.Name}】今天的次数用完了。"; Changed?.Invoke(); return; }
             S.SetUse(UseKey(a), S.GetUse(UseKey(a)) < 0 ? 1 : S.GetUse(UseKey(a)) + 1);
