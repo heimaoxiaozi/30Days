@@ -39,6 +39,7 @@ namespace ThirtyNights
             public List<string> items = new List<string>();
             public List<string> log = new List<string>();
             public int startWounds;
+            public bool desperate, talkTried;
         }
         Fight F;
 
@@ -71,7 +72,7 @@ namespace ThirtyNights
             if (GameData.Foes.Count == 0) return null;
             int heat = S.GetHeat(S.district);
             // 拾骨人是专业的赏金猎人：第 5 夜直播围猎之后，或者这一区已经很热，才会出现
-            string id = (S.night >= 5 || heat >= 70) && rng.NextDouble() < 0.6 ? "bounty"
+            string id = (S.Desperate || heat >= 70) && rng.NextDouble() < 0.6 ? "bounty"
                       : rng.NextDouble() < 0.5 ? "crowd" : "drunk";
             return GameData.Foe(id) ?? GameData.Foes[0];
         }
@@ -81,6 +82,8 @@ namespace ThirtyNights
         Page StartFightPage(FoeDef foe)
         {
             F = new Fight { foe = foe, will = foe.will, maxWill = foe.will, startWounds = S.wounds };
+            // 估值过了 RM 300 万：普通人也会拼命（气势 +2，第一次说服一定没用）
+            if (S.Desperate && foe.innocent) { F.desperate = true; F.will += 2; F.maxWill += 2; }
             var pool = foe.items != null && foe.items.Length > 0 ? foe.items.ToList()
                 : string.IsNullOrEmpty(S.place)
                 ? new List<string> { "塑料椅", "垃圾桶盖", "水桶", "摩托头盔", "一把伞" }
@@ -109,6 +112,7 @@ namespace ThirtyNights
         {
             var sb = new StringBuilder();
             sb.Append(F.round == 1 ? F.foe.desc + "\n\n" : "");
+            if (F.round == 1 && F.desperate) sb.Append($"<color=#FFB84D>继承物估值已经过了 RM 300 万。他的眼神告诉你：他会拼命。（气势 +2，第一次说服没用）</color>\n\n");
             if (F.log.Count > 0) { sb.Append(string.Join("\n", F.log)).Append("\n\n"); F.log.Clear(); }
             sb.Append($"<color=#FF6A6A>{F.foe.name} 气势 {Bar(F.will, F.maxWill)}</color>\n");
             sb.Append($"<color=#C9CED8>你：伤势 {S.wounds}/4　体力 {S.stamina}　理智 {S.sanity}</color>\n\n");
@@ -132,7 +136,7 @@ namespace ThirtyNights
             p.Choices.Add(new Choice("攻击", () => FightAct("攻击"), $"体力 -8 · 打中让他气势 -3 · {Pct(AttackChance())}"));
             p.Choices.Add(new Choice("防守", () => FightAct("防守"), "挡住这一回合的攻击，挡住普通攻击时反挫他的气势 -2"));
             p.Choices.Add(new Choice("逃", () => FightAct("逃"), $"甩掉他，结束对峙 · {Pct(EscapeChance())}"));
-            p.Choices.Add(new Choice("说服", () => FightAct("说服"), $"让他冷静，气势 -3 · {Pct(TalkChance())}"));
+            p.Choices.Add(new Choice("说服", () => FightAct("说服"), $"让他冷静，气势 -3 · {Pct(F.desperate && !F.talkTried ? 0 : TalkChance())}"));
             foreach (var it in F.items.ToList())
             {
                 string item = it;
@@ -206,7 +210,9 @@ namespace ThirtyNights
             }
             else if (act == "说服")
             {
-                if (rng.Next(100) < TalkChance()) { F.will -= 3; F.log.Add("「你看清楚，我也只是一个人。」他的眼神松动了。气势 -3"); }
+                bool first = !F.talkTried; F.talkTried = true;
+                if (F.desperate && first) F.log.Add("「几百万啊兄弟，你叫我冷静？」他根本听不进去。");
+                else if (rng.Next(100) < TalkChance()) { F.will -= 3; F.log.Add("「你看清楚，我也只是一个人。」他的眼神松动了。气势 -3"); }
                 else F.log.Add("他根本没在听。");
             }
             else if (act.StartsWith("物品:"))

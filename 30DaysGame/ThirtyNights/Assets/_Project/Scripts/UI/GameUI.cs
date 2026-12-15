@@ -263,7 +263,7 @@ namespace ThirtyNights
             if (p == null) return;
             bool hasNotice = p.Body != null && (p.Body.Contains("【终夜通告】") || p.Body.Contains("【特别事务署公告】"));
             if (!hasNotice && gm.S != null && gm.S.doneScenes.Contains("prologue"))
-                Notice("【终夜通告】马影彬将于下一个月圆之夜化为厉鬼。在此之前，杀死他的人，将继承他的一切。", pinned: true);
+                Notice($"【终夜通告】马影彬将于下一个月圆之夜化为厉鬼。在此之前，杀死他的人，将继承他的一切。\n继承物估值：{gm.S.PoolText}", pinned: true);
             if (!string.IsNullOrEmpty(p.Title)) Title(p.Title);
 
             // 正文：一般段落照常显示，「【终夜通告】」「【特别事务署公告】」开头的行做成通告框

@@ -69,6 +69,29 @@ namespace ThirtyNights
 
         public string Toast;
 
+        /// <summary>估值越高，广播带来的热度越多：每 RM 500 万 +100%。</summary>
+        public float PoolHeatMultiplier => 1f + (float)(S.pool / 5000000.0);
+
+        /// <summary>活过一夜：系统把估值的 1% 转进你的户口。是脏钱，每次花都会留下转账记录。</summary>
+        void QueueSurvivalPayout()
+        {
+            int pay = Mathf.RoundToInt((float)(S.pool * 0.01));
+            int survived = S.night - 1;
+            S.payouts++;
+            pending.Enqueue(() =>
+            {
+                S.ringgit += pay;
+                S.Log($"存活奖励 RM {pay:N0}");
+                string crowd = S.night <= 3 ? "热搜里的人在笑：「假的啦，P 图的转账记录。」可是有人私讯你：「兄弟，真的有进账吗？截图来看看。」"
+                             : S.night <= 6 ? "留言区炸了：「他活一晚就领几千？」「杀了他，那几百万就是我的。」"
+                             : "已经没有人在笑了。每天早上这条通告出来，就有更多人出门找你。";
+                var p = new Page { Title = $"第 {S.night} 夜 · 存活奖励", Blocking = true,
+                    Body = $"零点。手机震了一下。银行 App 自己打开了。\n【终夜通告】候选人马影彬，存活第 {survived} 夜。存活奖励 RM {pay:N0} 已发放。继承物估值：{S.PoolText}。\n转账人那一栏，是空白的。\n\n{crowd}\n\n<color=#5EE3A1>令吉 +{pay:N0}</color>\n<color=#9AA5B1>这是脏钱：每次花 RM 50 以上都会留下转账记录（暴露 +3）。花 RM 1,000 以上，特别事务署会查到你在哪一区（热度 +10）。</color>" };
+                p.Choices.Add(new Choice("继续", Next));
+                return p;
+            });
+        }
+
         string SleepDebtLine()
         {
             float h = S.awakeHours;
@@ -162,11 +185,14 @@ namespace ThirtyNights
                         S.Log(Toast);
                     }
                 }
+                // 继承物估值：每小时约 +RM 1 万，鬼化越高涨越快
+                S.pool += 10000.0 * step * (1.0 + S.ghost / 50.0);
                 foreach (int b in new[] { 6, 12, 18 })
                     if (before < b && S.hour >= b) QueueBroadcast(b);
                 if (S.hour >= 24f)
                 {
                     S.hour -= 24f; S.night++;
+                    QueueSurvivalPayout();
                     if (S.night >= 4) S.flags.Remove("公司门禁"); // HR 第 3 夜后停卡
                     S.Log($"第 {S.night} 夜开始。");
                 }
@@ -199,6 +225,7 @@ namespace ThirtyNights
                 S.lastBroadcast = d;
                 // 一直待在同一区：每多一次连续广播，多 +5（大家开始确定你就在这里）
                 int add = 10 + S.exposure / 4 + S.broadcastStreak * 5;
+                add = Mathf.RoundToInt(add * PoolHeatMultiplier); // 估值越高，热度涨得越快
                 S.AddHeat(d, add);
                 bool first = !S.flags.Contains("第一次广播");
                 if (first) S.flags.Add("第一次广播");
@@ -506,14 +533,14 @@ namespace ThirtyNights
             Done("看一眼四周", seen, new List<string> { "15 分钟" });
         }
 
-        string PhoneTrend() => S.night switch
+        string PhoneTrend() => $"继承物估值：{S.PoolText}（还在涨）\n" + (S.night switch
         {
             1 => "#终夜通告 prank 冲上第一。留言全是 meme：「月圆变鬼？我月底变穷鬼啦」。\n新闻：全球屏幕遭黑客攻击，警方呼吁不要转发。",
             2 or 3 => "#终夜通告 删不掉。有人恢复出厂设置，通告还在。\n政府发言人：「正在调查。」\n警方：「我们不会因为一条恶作剧通告去找任何人。请民众不要私自行动。」",
-            4 => "#倒影慢半秒 第一名。留言开始变了：「这个……是真的吗？」",
+            4 => S.hour >= 14 ? "#拍他就有钱 第一名。有人只是拍到他，就收到了 RM 500。\n留言区已经没有人在笑：「他在哪？」「我也要拍！」" : "#倒影慢半秒 第一名。留言开始变了：「这个……是真的吗？」",
             5 or 6 => "#今晚抓鬼 #送货员被误认打死。\n有人开始卖「抓鬼装备」。",
             _ => "#特别事务署接管 #通告是真的。\n没有人再发 meme 了。"
-        };
+        });
 
         void Wander()
         {
@@ -827,13 +854,14 @@ namespace ThirtyNights
             {
                 foreach (var d in GameData.Districts) S.AddHeat(d, 5);
                 S.AddHeat(S.district, 5);
+                S.pool += 500000;
                 S.exposure = Mathf.Min(100, S.exposure + 5);
                 S.Log($"全城通告：候选人得到第 {n} 个权柄");
                 string talk = n == 1 ? "热搜在问：「权柄是什么？」「他会变得更难杀吗？」"
                             : n <= 3 ? "论坛有人开了赌盘，赌他下一个权柄是什么。拾骨人的悬赏金额又涨了。"
                             : "已经没有人当它是玩笑了。好几个直播主同时开播：「今晚一定要找到他。」";
                 var p = new Page { Title = "权柄 · 全城广播", Blocking = true,
-                    Body = $"所有屏幕又一次同时亮起。\n【终夜通告】候选人马影彬，已获得第 {n} 个权柄。\n没有写是什么权柄。\n\n{talk}\n\n<color=#FFB84D>所有区热度 +5　你所在的区再 +5　暴露 +5</color>" };
+                    Body = $"所有屏幕又一次同时亮起。\n【终夜通告】候选人马影彬，已获得第 {n} 个权柄。\n没有写是什么权柄。\n\n{talk}\n\n<color=#FFB84D>所有区热度 +5　你所在的区再 +5　暴露 +5\n继承物估值 +RM 500,000，现在是 {S.PoolText}</color>" };
                 p.Choices.Add(new Choice("继续", Next));
                 return p;
             });

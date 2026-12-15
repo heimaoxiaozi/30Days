@@ -18,6 +18,9 @@ namespace ThirtyNights
         public string district = "Bangsar South";
         public string place = "";          // 区里的具体地点；空 = 在街上
         public string lastBroadcast = "";
+        public double pool = 500000;  // 继承物估值（令吉）
+        public double poolAcc;         // 每小时上涨的小数累积
+        public int payouts;            // 领过几次存活奖励（脏钱）
         public int abilityNotices;    // 全城通告过几次「得到权柄」
         public int broadcastStreak;   // 同一区连续被广播几次
         public string sleepPlace = ""; public int sleepStreak; // 同一个地方连续睡几次  // 最近一次广播公布的区
@@ -47,6 +50,8 @@ namespace ThirtyNights
 
         public const int MaxAbilitySlots = 5;
         public int Act => night <= 7 ? 1 : night <= 15 ? 2 : night <= 23 ? 3 : 4;
+        public string PoolText => $"RM {pool:N0}";
+        public bool Desperate => pool >= 3000000; // 过了 RM 300 万：普通人也会拼命
         public string Clock => $"{(int)hour:00}:{Mathf.RoundToInt((hour % 1f) * 60) % 60:00}";
 
         public int GetHeat(string d) => Find(heat, d)?.value ?? 0;

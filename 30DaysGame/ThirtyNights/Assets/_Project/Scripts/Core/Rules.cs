@@ -199,7 +199,7 @@ namespace ThirtyNights
             string head = option.Split('→')[0];
             string result = option.Contains("→") ? option.Substring(option.IndexOf('→')) : "";
             int heat = s.GetHeat(s.district);
-            bool hasGearDisguise = s.gear.Contains("鸭舌帽和口罩") || s.gear.Contains("外卖制服");
+            bool hasGearDisguise = s.gear.Contains("鸭舌帽和口罩") || s.gear.Contains("外卖制服") || s.gear.Contains("假身份证");
             string type; float p;
 
             if (head.Contains("进入「逃」"))
@@ -278,6 +278,7 @@ namespace ThirtyNights
 
         static void Apply(string text, GameState s, Outcome o, string sourceId)
         {
+            bool dirty = false, bigDirty = false;
             foreach (Match m in StatRx.Matches(text))
             {
                 string key = m.Groups[1].Value;
@@ -289,7 +290,11 @@ namespace ThirtyNights
                     case "鬼化": s.ghost = Mathf.Clamp(s.ghost + v, 0, 100); break;
                     case "罪孽": s.sin += v; break;
                     case "伤势": s.wounds = Mathf.Clamp(s.wounds + v, 0, 4); break;
-                    case "令吉": s.ringgit = System.Math.Max(0, s.ringgit + v); break;
+                    case "令吉":
+                    s.ringgit = System.Math.Max(0, s.ringgit + v);
+                    if (v <= -50 && s.payouts > 0) { s.exposure = System.Math.Min(100, s.exposure + 3); dirty = true; }
+                    if (v <= -1000 && s.payouts > 0) { s.AddHeat(s.district, 10); bigDirty = true; }
+                    break;
                     case "热度": s.AddHeat(s.district, v); break;
                     case "暴露":
                         // 事件表用 ±1 这种「级」，剧本用 ±10 这种「点」。试玩版：小数字按一级 = 15 点
@@ -305,6 +310,8 @@ namespace ThirtyNights
                 }
                 o.Changes.Add($"{key} {(v >= 0 ? "+" : "")}{v}{m.Groups[3].Value}");
             }
+            if (dirty) o.Changes.Add("脏钱留下转账记录：暴露 +3");
+            if (bigDirty) o.Changes.Add("大额转账被特别事务署查到：这一区热度 +10");
         }
 
         static void Flag(GameState s, string f) { if (!s.flags.Contains(f)) s.flags.Add(f); }
