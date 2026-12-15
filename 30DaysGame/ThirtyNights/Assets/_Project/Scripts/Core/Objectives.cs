@@ -85,7 +85,7 @@ namespace ThirtyNights
                     var oo = o;
                     pending.Enqueue(() =>
                     {
-                        var p = new Page { Title = $"目标完成 · {oo.title}", Blocking = true, Body = oo.doneText + "\n\n<color=#5EE3A1>" + string.Join("　", ch) + "</color>" };
+                        var p = new Page { Title = $"目标完成 · {oo.title}", Blocking = true, Body = oo.doneText + "\n\n" + ChangesLine(ch) };
                         p.Choices.Add(new Choice("继续", Next)); return p;
                     });
                 }
@@ -98,7 +98,7 @@ namespace ThirtyNights
                     var oo = o;
                     pending.Enqueue(() =>
                     {
-                        var p = new Page { Title = $"没有做到 · {oo.title}", Blocking = true, Body = oo.failText + (ch.Count > 0 ? "\n\n<color=#E57373>" + string.Join("　", ch) + "</color>" : "") };
+                        var p = new Page { Title = $"没有做到 · {oo.title}", Blocking = true, Body = oo.failText + (ch.Count > 0 ? "\n\n" + ChangesLine(ch) : "") };
                         p.Choices.Add(new Choice("继续", Next)); return p;
                     });
                 }

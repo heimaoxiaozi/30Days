@@ -81,6 +81,29 @@ namespace ThirtyNights
 
         public string Toast;
 
+        // 结果里的数值变化：对你不利的红色，有利的绿色，其他（时间、地点）灰色
+        static readonly System.Text.RegularExpressions.Regex ChangeRx = new System.Text.RegularExpressions.Regex(@"^(苏棠亲密度|支持者信任|亲密度|理智|体力|鬼化|暴露|罪孽|伤势|令吉|热度|搜查|信任|所有区热度)\s*([+\-－])");
+        static readonly HashSet<string> BadWhenUp = new HashSet<string> { "鬼化", "暴露", "罪孽", "伤势", "热度", "搜查", "所有区热度" };
+
+        public static string ChangesLine(List<string> changes)
+        {
+            var parts = new List<string>();
+            foreach (var c in changes)
+            {
+                var m = ChangeRx.Match(c);
+                string col = "#9AA5B1";
+                if (m.Success)
+                {
+                    bool up = m.Groups[2].Value == "+";
+                    bool bad = BadWhenUp.Contains(m.Groups[1].Value) ? up : !up;
+                    col = bad ? "#FF5A6A" : "#5EE3A1";
+                }
+                else if (c.Contains("不会上升") || c.Contains("+20%") || c.Contains("+15%") || c.Contains("多一条命") || c.Contains("不会被找到")) col = "#5EE3A1";
+                parts.Add($"<color={col}><b>{c}</b></color>");
+            }
+            return string.Join("　", parts);
+        }
+
         // ---------------- 图片 ----------------
         // 每个地点一张、每个人物一张，不拿同一张图到处用；还没有图的地方就不放图。
 
@@ -149,7 +172,7 @@ namespace ThirtyNights
         {
             S.Save();
             var p = new Page { Title = title, Blocking = true, Body = body };
-            if (changes != null && changes.Count > 0) p.Body += "\n\n<color=#9AA5B1>" + string.Join("　", changes) + "</color>";
+            if (changes != null && changes.Count > 0) p.Body += "\n\n" + ChangesLine(changes);
             p.Choices.Add(new Choice("继续", Next));
             Show(p);
         }
@@ -289,7 +312,7 @@ namespace ThirtyNights
                 S.SetUse("trend", -1); S.SetUse("look", -1);
                 S.Log($"{hourMark}:00 广播：{d}");
                 var p = new Page { Title = $"{hourMark}:00 广播", Blocking = true,
-                    Body = $"所有手机同时震动。\n\n【终夜通告】候选人马影彬目前位于：{d}。\n\n{d} 热度 +{add}（现在 {S.GetHeat(d)}）" +
+                    Body = $"所有手机同时震动。\n\n【终夜通告】候选人马影彬目前位于：{d}。\n\n<color=#FF5A6A><b>{d} 热度 +{add}</b></color><color=#9AA5B1>（现在 {S.GetHeat(d)}）</color>" +
                         (S.broadcastStreak > 0 ? $"\n<color=#FFC857>你已经连续 {S.broadcastStreak + 1} 次被广播在 {d}。越来越多人确定你就在这一区。</color>" : "") };
                 if (first) p.Body += "\n\n<color=#E8C07D>每天 6:00、12:00、18:00 会公开你所在的区。0:00 到 6:00 通告会暗下来，像在休息，没有人知道为什么。\n摄像头和人脸识别认不出你的脸，追你的人只能靠眼睛和手机。</color>";
                 var a115 = GameData.Event("A115");
@@ -823,7 +846,7 @@ namespace ThirtyNights
                             // 补上路程时间，直接接下一场
                             if (S.night == nx.night && S.hour < nx.hour) Advance(nx.hour - S.hour);
                             var ch = r.Changes;
-                            var pg = new Page { Title = sc.title, Blocking = true, Body = body + (ch.Count > 0 ? "\n\n<color=#9AA5B1>" + string.Join("　", ch) + "</color>" : "") };
+                            var pg = new Page { Title = sc.title, Blocking = true, Body = body + (ch.Count > 0 ? "\n\n" + ChangesLine(ch) : "") };
                             pg.Choices.Add(new Choice("继续", () => Show(ScenePage(nx))));
                             S.Save(); Show(pg); return;
                         }
