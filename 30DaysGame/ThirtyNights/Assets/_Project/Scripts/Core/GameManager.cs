@@ -353,15 +353,16 @@ namespace ThirtyNights
         {
             int heat = S.GetHeat(S.district);
             string hc = heat >= 67 ? "#FF3B4E" : heat >= 34 ? "#FFC857" : "#8BC34A";
-            string status = (ObjectiveLine().Length > 0 ? ObjectiveLine() + "\n\n" : "") +
-                            $"<color=#8B93A3>第 {S.night} 夜 · {S.Clock}　距离月圆还有 {30 - S.night} 夜</color>\n" +
-                            SearchBar() + "\n<color=#8B93A3>满了就会有人找上门。换区、躲藏、锁门、用权柄可以压低。</color>\n" +
-                            $"<color=#8B93A3>这一区的热度</color>　<color={hc}><b>{HeatWord(heat)} {heat}</b></color>\n" +
-                            (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。{SleepDebtLine()}</color>\n" : "") +
-                            (S.hour < 6 && S.night < 30 ? "<color=#7F9CC9>静默期：现在不会广播你的位置。</color>\n" : S.night >= 30 ? "<color=#FF5A6A>最后一夜：没有静默期，每 3 小时广播一次。</color>\n" : "") +
+            // 状态框只放「现在要知道的事」：夜数、时间、搜查已经在顶栏，不重复
+            var o = CurrentObjective; bool objDone = o != null && S.flags.Contains("目标完成:" + o.night);
+            string sleep = S.awakeHours >= 6
+                ? $"<color=#E57373>{S.awakeHours:0.#} 小时没睡" + (S.awakeHours > 24 ? " · 每 30 分钟体力、理智 -3，判定 -10%" : S.awakeHours > 16 ? " · 每 30 分钟体力、理智 -2" : S.awakeHours > 8 ? " · 每 30 分钟体力、理智 -1" : "") + "</color>\n" : "";
+            string silent = S.night >= 30 ? "　<color=#FF5A6A>没有静默期</color>" : S.hour < 6 ? "　<color=#7F9CC9>静默期</color>" : "";
+            string status = (o != null && !objDone ? ObjectiveLine() + "\n\n" : "") +
+                            $"<color=#8B93A3>热度</color> <color={hc}><b>{HeatWord(heat)} {heat}</b></color>　<color=#7FC8E8>{S.weather}</color>{silent}\n" +
+                            sleep +
                             (IntelLine().Length > 0 ? IntelLine() + "\n" : "") +
                             (TipLine().Length > 0 ? TipLine() + "\n" : "") +
-                            $"<color=#7FC8E8>天气 · {WeatherLine()}</color>\n" +
                             (BuffLine().Length > 0 ? BuffLine() + "\n" : "");
             var place = string.IsNullOrEmpty(S.place) ? null : GameData.Place(S.place);
             if (!string.IsNullOrEmpty(S.place) && place == null) S.place = "";
