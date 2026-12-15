@@ -365,6 +365,7 @@ namespace ThirtyNights
 
             // 有判定：先播命运条动画
             if (p.Roll != null && p != lastRolled) { lastRolled = p; PlayRoll(p.Roll); }
+            if (p.Cast != null && p != lastCast) { lastCast = p; PlayCast(p.Cast); }
 
             // 广播和被找上门：整个画面闪一下红光、震一下
             if (p != lastFlashed && p.Title != null && (p.Title.EndsWith("广播") || p.Title == "有人找上门"))
@@ -378,7 +379,76 @@ namespace ThirtyNights
             }
         }
 
-        Page lastRolled, lastSfx;
+        Page lastRolled, lastSfx, lastCast;
+
+        /// <summary>发动权柄的全屏演出。颜色：侦察青、隐匿灰、位移血红、干扰控制红、叙事金；传说一律金色、时间较长。</summary>
+        void PlayCast(CastInfo c)
+        {
+            Color col = c.rarity == "传说" ? new Color32(0xFF, 0xC8, 0x57, 0xFF)
+                : c.type switch
+                {
+                    "侦察" => new Color32(0x4F, 0xE0, 0xF0, 0xFF),
+                    "隐匿" => new Color32(0xA9, 0xB4, 0xC2, 0xFF),
+                    "叙事" => new Color32(0xFF, 0xC8, 0x57, 0xFF),
+                    _ => new Color32(0xFF, 0x3B, 0x4E, 0xFF),
+                };
+            var ov = NewImage("Cast", root, new Color(0.02f, 0.02f, 0.03f, 0.88f));
+            Stretch(ov.rectTransform);
+            var group = ov.gameObject.AddComponent<CanvasGroup>();
+            var btn = ov.gameObject.AddComponent<Button>(); btn.transition = Selectable.Transition.None;
+
+            RectTransform Center(Graphic gph, Vector2 size, Vector2 pos)
+            {
+                var r = gph.rectTransform; r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f); r.sizeDelta = size; r.anchoredPosition = pos; gph.raycastTarget = false; return r;
+            }
+            // 光晕
+            var halo = NewImage("Halo", ov.transform, new Color(col.r, col.g, col.b, 0.35f)); halo.sprite = FX.Glow; Center(halo, new Vector2(900, 900), new Vector2(0, 40));
+            // 符文圈
+            var ringGo = new GameObject("Ring", typeof(RectTransform)); ringGo.transform.SetParent(ov.transform, false);
+            var ring = (RectTransform)ringGo.transform; ring.anchorMin = ring.anchorMax = new Vector2(0.5f, 0.5f); ring.sizeDelta = new Vector2(10, 10); ring.anchoredPosition = new Vector2(0, 40);
+            var circ = NewImage("Circle", ring, new Color(col.r, col.g, col.b, 0.5f)); circ.sprite = FX.Circle; Center(circ, new Vector2(620, 620), Vector2.zero);
+            var inner = NewImage("Inner", ring, new Color(0.02f, 0.02f, 0.03f, 1f)); inner.sprite = FX.Circle; Center(inner, new Vector2(600, 600), Vector2.zero);
+            var runes = new RectTransform[16];
+            for (int i = 0; i < 16; i++)
+            {
+                var r = NewImage("Rune", ring, col); float ang = i * Mathf.PI * 2f / 16f;
+                var rt = Center(r, new Vector2(i % 2 == 0 ? 10 : 6, i % 3 == 0 ? 70 : 40), new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 340f);
+                rt.localRotation = Quaternion.Euler(0, 0, ang * Mathf.Rad2Deg + 90f); runes[i] = rt;
+            }
+            // 名字和效果
+            var title = NewText("CastName", ov.transform, 84, Color.white, TextAnchor.MiddleCenter);
+            Center(title, new Vector2(1000, 140), new Vector2(0, 40)); title.text = $"<b>【{Nb(c.name)}】</b>"; FX.AddGlow(title, col, 1f);
+            var sub = NewText("CastSub", ov.transform, 34, new Color(col.r, col.g, col.b, 0f), TextAnchor.UpperCenter);
+            Center(sub, new Vector2(860, 200), new Vector2(0, -110)); sub.text = NbTags(c.effect ?? "");
+
+            var co = ov.gameObject.AddComponent<CastOverlay>();
+            co.group = group; co.ring = ring; co.shake = root; co.title = title; co.sub = sub; co.color = col; co.type = c.rarity == "传说" ? "叙事" : c.type; co.lowSanity = c.lowSanity;
+            co.duration = c.rarity == "传说" ? 1.2f : c.fast ? 0.45f : 0.8f;
+            co.runes = runes;
+            switch (co.type)
+            {
+                case "侦察":
+                    var eye = NewImage("Eye", ov.transform, new Color(col.r, col.g, col.b, 0.55f)); eye.sprite = FX.Glow; Center(eye, new Vector2(420, 420), new Vector2(0, 40)); co.eye = eye;
+                    var sc = NewImage("Scan", ov.transform, new Color(col.r, col.g, col.b, 0.35f)); co.scan = Center(sc, new Vector2(1400, 6), new Vector2(0, 700));
+                    break;
+                case "位移":
+                    co.streaks = new RectTransform[7];
+                    for (int i = 0; i < 7; i++) { var st = NewImage("Streak", ov.transform, new Color(col.r, col.g, col.b, 0.25f + 0.05f * i)); co.streaks[i] = Center(st, new Vector2(420, 4 + i % 3 * 3), new Vector2(-900, -420 + i * 140)); }
+                    break;
+                case "干扰控制":
+                    co.noise = new Image[10];
+                    for (int i = 0; i < 10; i++) { var n = NewImage("Noise", ov.transform, new Color(1, 1, 1, 0.12f + 0.06f * (i % 3))); Center(n, new Vector2(1400, 3 + i % 4 * 4), Vector2.zero); n.enabled = false; co.noise[i] = n; }
+                    break;
+                case "隐匿": break;
+                default:
+                    co.smoke = new RectTransform[6];
+                    for (int i = 0; i < 6; i++) { var sm = NewImage("Smoke", ov.transform, new Color(col.r, col.g, col.b, 0.18f)); sm.sprite = FX.Glow; co.smoke[i] = Center(sm, new Vector2(260, 260), new Vector2(0, -500)); }
+                    break;
+            }
+            btn.onClick.AddListener(co.Skip);
+            ov.transform.SetAsLastSibling();
+            Sfx.Play("glitch", 0.7f); Sfx.Play("drone", 0.35f);
+        }
 
         /// <summary>状态框：目标、搜查、热度、天气放在一个有边框的深色框里，不会跟剧情正文混在一起。</summary>
         void StatusPanel(string text)

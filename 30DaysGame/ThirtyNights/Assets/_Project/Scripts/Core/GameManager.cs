@@ -19,6 +19,7 @@ namespace ThirtyNights
         public string Title; public string Body; public List<Choice> Choices = new List<Choice>();
         public bool Blocking; // 必须先处理（剧情、事件、广播、抽权柄）
         public RollInfo Roll;  // 有判定：先播「命运条」动画再显示结果
+        public CastInfo Cast;  // 发动了权柄：先播发动演出
         public string Status;  // 地点页的状态栏（目标、搜查、热度、天气），画成独立的框
         public string Image;   // 页面顶部的图（Resources/Images 里的文件名）
         public bool Portrait;  // true = 人物立绘，显示得高一点
@@ -26,6 +27,9 @@ namespace ThirtyNights
 
     /// <summary>一次判定的结果，给画面播动画用。</summary>
     public class RollInfo { public int chance; public bool ok; public string what; public bool fast; }
+
+    /// <summary>发动权柄的演出用。</summary>
+    public class CastInfo { public string name, type, rarity, effect; public bool fast, lowSanity; }
 
     public enum Tab { Story, Map, Phone, Ability, Bag }
 
@@ -64,9 +68,11 @@ namespace ThirtyNights
         // ---------------- 页面 ----------------
 
         RollInfo nextRoll; // 下一个显示的页面要先播判定动画
+        CastInfo nextCast; // 下一个显示的页面要先播权柄发动演出
         void Show(Page p)
         {
             if (nextRoll != null && p != null) { p.Roll = nextRoll; nextRoll = null; }
+            if (nextCast != null && p != null) { p.Cast = nextCast; nextCast = null; }
             Current = p; CurrentTab = Tab.Story; Changed?.Invoke();
         }
 
@@ -726,12 +732,31 @@ namespace ThirtyNights
         Page ChasePage()
         {
             Page p;
-            if (string.IsNullOrEmpty(S.place))
+            string set = Setting;
+            if (set == "W")
+            {
+                bool port = S.district == "巴生港";
+                p = new Page { Title = "有人找上门", Blocking = true,
+                    Body = port ? $"货柜之间有手电筒的光在晃。有人用对讲机说：「他在这一排，慢慢收。」\n脚步声从两头同时靠过来。"
+                                : $"林子里亮起好几道手电筒的光，正一点一点往{(string.IsNullOrEmpty(S.place) ? "这边" : S.place)}收拢。\n有人在喊：「这边有脚印！」" };
+                p.Choices.Add(OptionChoice("chase", port ? "从货柜缝钻到另一排（30 分钟 · 进入「逃」 · 离开地点）→ 成功：你从另一头钻出去，听见他们在原地转圈。热度 -15 失败：你卡在缝里，被人抓住了脚。挣脱的时候小腿被铁皮划开。伤势 +1"
+                                                         : "往林子深处跑（30 分钟 · 进入「逃」 · 离开地点）→ 成功：手电筒的光越来越远。热度 -15 失败：你被树根绊倒，膝盖磕在石头上，还是爬起来跑掉了。伤势 +1"));
+                p.Choices.Add(OptionChoice("chase", port ? "躲进一个空货柜，把门拉上（30 分钟 · 进入「藏」）→ 成功：脚步声在货柜外停了一下，走了。热度 -10 失败：有人一个一个货柜地拉开门。你冲出去的时候被打了一下。伤势 +1 暴露 +10 离开地点"
+                                                         : "趴在草丛里不动（30 分钟 · 进入「藏」）→ 成功：光从你头顶扫过去，没有停。热度 -10 失败：一只狗冲着你狂吠，你只能跳起来跑。伤势 +1 暴露 +10 离开地点"));
+            }
+            else if (string.IsNullOrEmpty(S.place))
             {
                 p = new Page { Title = "有人找上门", Blocking = true,
                     Body = $"{S.district} 的热度太高了。巷口有人举着手机，在对照通告上的照片。\n他们朝你这边走过来。" };
                 p.Choices.Add(OptionChoice("chase", "从后巷跑（30 分钟 · 进入「逃」）→ 成功：你甩掉了他们。热度 -15 失败：你被追上，挨了几下才挣脱。伤势 +1"));
                 p.Choices.Add(OptionChoice("chase", "躲进旁边的店里（30 分钟 · 进入「藏」）→ 成功：他们从门口走了过去。热度 -10 失败：店主大喊「他在这里！」伤势 +1 暴露 +10"));
+            }
+            else if (set == "V")
+            {
+                p = new Page { Title = "有人找上门", Blocking = true,
+                    Body = $"{S.place}门口进来了几个人，一边看手机一边看每一张脸。\n其中一个，已经往你这边走过来。" };
+                p.Choices.Add(OptionChoice("chase", "从后门或厨房溜出去（30 分钟 · 进入「逃」 · 离开地点）→ 成功：你从后门出去，混进了街上的人群。热度 -15 失败：后门被人堵住，你硬冲出去，撞翻了一堆东西。伤势 +1"));
+                p.Choices.Add(OptionChoice("chase", "躲进厕所或储物间（30 分钟 · 进入「藏」）→ 成功：他们找了一圈，走了。热度 -10 失败：有人用力拉开门。你推开他冲了出去。伤势 +1 暴露 +10 离开地点"));
             }
             else
             {
@@ -1067,6 +1092,7 @@ namespace ThirtyNights
             Advance(0.25f);
             var ch = new List<string> { $"鬼化 +{cost}%" };
             string extra = ApplyAbility(a, ch, out bool openMove);
+            nextCast = new CastInfo { name = a.Name, type = a.Type, rarity = a.Rarity, effect = a.Effect, lowSanity = S.sanity < 30 };
             S.Log($"使用 {a.Name}");
             if (openMove) { S.Save(); Show(AbilityMovePage(a)); return; }
             string body = $"你用了【{a.Name}】。\n\n{a.Effect}" + (string.IsNullOrEmpty(extra) ? "" : "\n\n" + extra);

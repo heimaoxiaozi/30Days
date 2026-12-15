@@ -227,6 +227,66 @@ namespace ThirtyNights
         }
     }
 
+    /// <summary>
+    /// 权柄发动演出：画面暗下来，一圈符文转开，权柄名故障闪出；按类型加一层效果。点一下跳过。
+    /// 类型：侦察（青色眼睛光圈+扫描线）、隐匿（画面淡出又淡入）、位移（横向残影）、干扰控制（抖动+杂讯）、叙事（金色烟往上飘）。
+    /// </summary>
+    public class CastOverlay : MonoBehaviour
+    {
+        public CanvasGroup group; public RectTransform ring, shake, scan; public Image eye; public Text title, sub;
+        public RectTransform[] runes, streaks, smoke; public Image[] noise; public Color color = Color.red;
+        public string type; public float duration = 0.8f; public bool lowSanity;
+        float t; Vector2 home; bool skipped;
+        void Start() { if (shake) home = shake.anchoredPosition; group.alpha = 0; }
+        public void Skip() { skipped = true; }
+        void Update()
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / duration);
+            float fadeIn = Mathf.Clamp01(t / 0.12f), fadeOut = Mathf.Clamp01((duration - t) / 0.18f);
+            group.alpha = skipped ? Mathf.MoveTowards(group.alpha, 0, Time.unscaledDeltaTime * 8f) : Mathf.Min(fadeIn, fadeOut);
+            if (skipped && group.alpha <= 0.01f || t >= duration) { if (shake) shake.anchoredPosition = home; Destroy(gameObject); return; }
+
+            // 符文圈：展开 + 旋转
+            float open = 1f - Mathf.Pow(1f - Mathf.Clamp01(t / (duration * 0.4f)), 3f);
+            ring.localScale = Vector3.one * Mathf.Lerp(0.3f, 1f, open);
+            ring.localRotation = Quaternion.Euler(0, 0, -t * 140f);
+            // 名字故障闪烁（理智低时更频繁）
+            float glitchRate = lowSanity ? 0.35f : 0.15f;
+            bool g = Random.value < glitchRate;
+            title.rectTransform.anchoredPosition = new Vector2(g ? Random.Range(-14f, 14f) : 0, 40 + (g ? Random.Range(-4f, 4f) : 0));
+            title.color = new Color(1, 1, 1, g ? 0.5f : 1f);
+            sub.color = new Color(sub.color.r, sub.color.g, sub.color.b, Mathf.Clamp01((t - 0.2f) * 5f));
+
+            switch (type)
+            {
+                case "侦察":
+                    if (eye) { float pul = 0.8f + 0.25f * Mathf.Sin(t * 18f); eye.rectTransform.localScale = new Vector3(1.6f * pul, 0.7f * pul, 1); }
+                    if (scan) scan.anchoredPosition = new Vector2(0, Mathf.Lerp(700f, -700f, k));
+                    break;
+                case "隐匿":
+                    group.alpha *= 0.55f + 0.45f * Mathf.Abs(Mathf.Cos(t * 7f));
+                    break;
+                case "位移":
+                    if (streaks != null) for (int i = 0; i < streaks.Length; i++)
+                        streaks[i].anchoredPosition = new Vector2(Mathf.Lerp(-900f, 900f, Mathf.Repeat(k * 2.2f + i * 0.17f, 1f)), streaks[i].anchoredPosition.y);
+                    break;
+                case "干扰控制":
+                    if (shake) shake.anchoredPosition = home + Random.insideUnitCircle * (lowSanity ? 16f : 9f) * (1f - k);
+                    if (noise != null) foreach (var n in noise) { n.enabled = Random.value < (lowSanity ? 0.7f : 0.45f); n.rectTransform.anchoredPosition = new Vector2(0, Random.Range(-800f, 800f)); }
+                    break;
+                default: // 叙事
+                    if (smoke != null) for (int i = 0; i < smoke.Length; i++)
+                    {
+                        float ph = Mathf.Repeat(k * 1.3f + i * 0.21f, 1f);
+                        smoke[i].anchoredPosition = new Vector2(Mathf.Sin(ph * 6f + i) * 60f + (i - smoke.Length / 2) * 70f, Mathf.Lerp(-500f, 400f, ph));
+                        smoke[i].localScale = Vector3.one * Mathf.Lerp(0.6f, 1.6f, ph);
+                    }
+                    break;
+            }
+        }
+    }
+
     /// <summary>热搜讨论数：一直往上跳。</summary>
     public class CountUp : MonoBehaviour
     {

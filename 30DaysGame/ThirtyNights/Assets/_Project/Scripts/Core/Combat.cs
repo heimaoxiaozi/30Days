@@ -15,6 +15,7 @@ namespace ThirtyNights
         public bool witnessed = true; // 有没有旁人拍到
         public string onWin;        // 打赢后的标记（地点等）
         public string[] items;      // 这个场景身边能抓的东西（不填就按街上 / 室内）
+        public string sets;         // 会在哪些场景出现：H 住处、V 店里、S 街上、W 荒郊；空 = 只在剧情里出现
         public int talk;            // 说服加成（负数 = 很难说服）
         public string[] intents;    // 会做的动作，随机抽
         public string win, lose;    // 打赢 / 被说服时的文字
@@ -67,14 +68,24 @@ namespace ThirtyNights
             { "犹豫", "他的手在抖，眼睛没有看你。" },
         };
 
+        readonly List<string> recentFoes = new List<string>();
+
+        /// <summary>按场景挑对手：住处、店里、街上、荒郊各有不同的人；刚打过的先不重复。</summary>
         public FoeDef PickFoe()
         {
             if (GameData.Foes.Count == 0) return null;
             int heat = S.GetHeat(S.district);
-            // 拾骨人是专业的赏金猎人：第 5 夜直播围猎之后，或者这一区已经很热，才会出现
-            string id = (S.Desperate || heat >= 70) && rng.NextDouble() < 0.6 ? "bounty"
-                      : rng.NextDouble() < 0.5 ? "crowd" : "drunk";
-            return GameData.Foe(id) ?? GameData.Foes[0];
+            string set = Setting;
+            if ((S.Desperate || heat >= 70) && rng.NextDouble() < 0.4) return GameData.Foe("bounty");
+            var pool = GameData.Foes.Where(f => !string.IsNullOrEmpty(f.sets) && f.sets.Contains(set) && f.id != "bounty").ToList();
+            if (S.place == "商场" || S.place == "特别事务署大楼") pool = pool.Where(f => f.id != "aunty").ToList();
+            if (set == "W") pool = pool.Where(f => (f.id == "docker") == (S.district == "巴生港")).ToList();
+            if (pool.Count == 0) pool = GameData.Foes.Where(f => f.id == "crowd").ToList();
+            var fresh = pool.Where(f => !recentFoes.Contains(f.id)).ToList();
+            if (fresh.Count == 0) { recentFoes.Clear(); fresh = pool; }
+            var pick = fresh[rng.Next(fresh.Count)];
+            recentFoes.Add(pick.id); if (recentFoes.Count > 3) recentFoes.RemoveAt(0);
+            return pick;
         }
 
         void StartFight(FoeDef foe) => Show(StartFightPage(foe));
@@ -85,6 +96,7 @@ namespace ThirtyNights
             // 估值过了 RM 300 万：普通人也会拼命（气势 +2，第一次说服一定没用）
             if (S.Desperate && foe.innocent) { F.desperate = true; F.will += 2; F.maxWill += 2; }
             var pool = foe.items != null && foe.items.Length > 0 ? foe.items.ToList()
+                : Setting == "W" ? (S.district == "巴生港" ? new List<string> { "一根铁钩", "一截生锈的钢管", "一桶机油", "一卷缆绳" } : new List<string> { "一根粗树枝", "一块石头", "一把泥沙", "一截烂木头" })
                 : string.IsNullOrEmpty(S.place)
                 ? new List<string> { "塑料椅", "垃圾桶盖", "水桶", "摩托头盔", "一把伞" }
                 : new List<string> { "椅子", "电风扇", "热水壶", "扫把", "门边的鞋柜" };
@@ -174,6 +186,7 @@ namespace ThirtyNights
             float cost = FightCost(a);
             S.ghost = Mathf.Min(100, S.ghost + cost);
             F.abilitiesUsed++;
+            nextCast = new CastInfo { name = a.Name, type = a.Type, rarity = a.Rarity, effect = FightAbilityHint(a), fast = true, lowSanity = S.sanity < 30 };
             string line;
             if (a.Name == "止血") { S.wounds = Mathf.Max(0, S.wounds - 1); line = "伤口自己合上了。伤势 -1"; }
             else switch (a.Type)
