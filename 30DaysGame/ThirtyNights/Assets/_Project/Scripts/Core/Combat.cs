@@ -372,12 +372,12 @@ namespace ThirtyNights
             }
 
             // 对峙压力
-            int stress = 2 + (S.wounds > woundsBefore ? 3 : 0);
+            int stress = S.wounds > woundsBefore ? 4 : 1;
             S.sanity = Mathf.Max(0, S.sanity - stress);
             F.log.Add($"<color=#9AA5B1>对峙压力：理智 -{stress}</color>");
 
             if (S.wounds >= 4) { F = null; Advance(0.25f); LoseLamp("你倒在地上，再也站不起来。"); return; }
-            if (S.sanity <= 0) { F = null; S.sanity = 30; Advance(0.25f); LoseLamp("理智归零。你在对峙中崩溃，什么都不记得了。"); return; }
+            if (S.sanity <= 0) { F = null; Advance(0.25f); SanityBreak("理智归零。你在对峙中崩溃，什么都不记得了。"); return; }
 
             if (F.dogNext && F.intent != "放狗") F.dogNext = false;
             if (F.foe.id == "laogui" && !F.phase2 && F.will <= F.maxWill / 2)

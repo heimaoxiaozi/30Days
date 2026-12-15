@@ -179,7 +179,7 @@ namespace ThirtyNights
         string SleepDebtLine()
         {
             float h = S.awakeHours;
-            string now = h > 24 ? "每 30 分钟体力、理智各 -3，所有判定 -10%。" : h > 16 ? "每 30 分钟体力、理智各 -2。" : h > 8 ? "每 30 分钟体力、理智各 -1。" : "";
+            string now = h > 24 ? "每 30 分钟体力、理智各 -3，所有判定 -10%。" : h > 16 ? "每 30 分钟体力、理智各 -2。" : h > 12 ? "每 30 分钟体力、理智各 -1。" : "";
             int next = (Mathf.FloorToInt(h / 8f) + 1) * 8;
             return now + $"再过 {next - h:0.#} 小时，理智 -{5 * (next / 8)}" + (next <= 24 ? "，之后扣得更快。" : "。") + "要睡满 6 小时才会清零。";
         }
@@ -199,7 +199,7 @@ namespace ThirtyNights
         {
             if (S.ended) return;
             if (S.wounds >= 4) { LoseLamp("伤得太重，你倒在地上。"); return; }
-            if (S.sanity <= 0) { S.sanity = 30; LoseLamp("理智归零。你在街上大笑，然后什么都不记得了。"); return; }
+            if (S.sanity <= 0) { SanityBreak("理智归零。你在街上大笑，然后什么都不记得了。"); return; }
             CheckObjectives();
             if (S.night >= 8 && pending.Count == 0 && !S.flags.Contains("第七夜过去")) { Show(AfterNight7Page()); return; }
             if (S.ghost >= 100f && pending.Count == 0) { Show(EndingPage("厉鬼降世")); return; }
@@ -258,9 +258,9 @@ namespace ThirtyNights
                 {
                     float awakeBefore = S.awakeHours;
                     S.awakeHours += step;
-                    // 不睡觉：超过 8 小时每 30 分钟体力、理智各 -1；超过 16 小时各 -2；超过 24 小时各 -3（而且所有判定 -10%）
+                    // 不睡觉：超过 12 小时每 30 分钟体力、理智各 -1；超过 16 小时各 -2；超过 24 小时各 -3（而且所有判定 -10%）
                     bool noFatigue = S.AbsHour < S.noFatigueUntil;
-                    float tier = noFatigue ? 0f : S.awakeHours > 24 ? 3f : S.awakeHours > 16 ? 2f : S.awakeHours > 8 ? 1f : 0f;
+                    float tier = noFatigue ? 0f : S.awakeHours > 24 ? 3f : S.awakeHours > 16 ? 2f : S.awakeHours > 12 ? 1f : 0f;
                     if (tier > 0)
                     {
                         S.stamina = Mathf.Max(0, S.stamina - Drain(ref S.staminaAcc, step * 2f * tier));
@@ -356,11 +356,12 @@ namespace ThirtyNights
             // 状态框只放「现在要知道的事」：夜数、时间、搜查已经在顶栏，不重复
             var o = CurrentObjective; bool objDone = o != null && S.flags.Contains("目标完成:" + o.night);
             string sleep = S.awakeHours >= 6
-                ? $"<color=#E57373>{S.awakeHours:0.#} 小时没睡" + (S.awakeHours > 24 ? " · 每 30 分钟体力、理智 -3，判定 -10%" : S.awakeHours > 16 ? " · 每 30 分钟体力、理智 -2" : S.awakeHours > 8 ? " · 每 30 分钟体力、理智 -1" : "") + "</color>\n" : "";
+                ? $"<color=#E57373>{S.awakeHours:0.#} 小时没睡" + (S.awakeHours > 24 ? " · 每 30 分钟体力、理智 -3，判定 -10%" : S.awakeHours > 16 ? " · 每 30 分钟体力、理智 -2" : S.awakeHours > 12 ? " · 每 30 分钟体力、理智 -1" : "") + "</color>\n" : "";
             string silent = S.night >= 30 ? "　<color=#FF5A6A>没有静默期</color>" : S.hour < 6 ? "　<color=#7F9CC9>静默期</color>" : "";
             string status = (o != null && !objDone ? ObjectiveLine() + "\n\n" : "") +
                             $"<color=#8B93A3>热度</color> <color={hc}><b>{HeatWord(heat)} {heat}</b></color>　<color=#7FC8E8>{S.weather}</color>{silent}\n" +
                             sleep +
+                            (S.sanity <= 20 ? "<color=#FF3B4E><b>理智快崩溃了。</b>睡觉、在安全的室内休息、找信得过的人说话，都可以回复。</color>\n" : "") +
                             (IntelLine().Length > 0 ? IntelLine() + "\n" : "") +
                             (TipLine().Length > 0 ? TipLine() + "\n" : "") +
                             (BuffLine().Length > 0 ? BuffLine() + "\n" : "");
@@ -610,6 +611,8 @@ namespace ThirtyNights
             while (passed + 0.001f < hours)
             {
                 Advance(0.25f); passed += 0.25f;
+                // 安全的室内（可以安心睡的地方）休息：每小时理智 +2
+                if (!street && Mathf.Abs(passed % 1f) < 0.01f) { var spl = GameData.Place(S.place); if (spl != null && spl.sleepRisk >= 0 && spl.sleepRisk <= 0.1f && S.sanity < 100) { S.sanity = Mathf.Min(100, S.sanity + 2); } }
                 if (smart)
                 {
                     if (!intel0 && IntelNow() != null) { why = "今晚的情报出现了：" + IntelTeaser(IntelNow().Id); break; }
@@ -961,6 +964,27 @@ namespace ThirtyNights
         }
 
         bool MoonUp => S.night > 30 || (S.night == 30 && S.hour >= 19f);
+
+        /// <summary>理智归零：每夜第一次是「失控」（断片、醒在别处，付出代价），同一夜第二次才熄魂灯。</summary>
+        void SanityBreak(string why)
+        {
+            string key = "失控:" + S.night;
+            if (S.flags.Contains(key)) { S.sanity = 30; LoseLamp(why); return; }
+            S.flags.Add(key);
+            float hrs = 2f + rng.Next(3);
+            Advance(hrs);
+            var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList();
+            string to = near[rng.Next(near.Count)];
+            S.district = to; S.place = "";
+            S.sanity = 30; S.ghost = Mathf.Min(100, S.ghost + 8); S.exposure = Mathf.Min(100, S.exposure + 15);
+            var ch = new List<string> { $"过了 {GameData.TravelText(hrs)}", "到了 " + to, "理智回到 30", "鬼化 +8%", "暴露 +15" };
+            bool hurt = rng.NextDouble() < 0.3;
+            if (hurt) { S.sin++; ch.Add("罪孽 +1"); }
+            S.Log("失控：醒来在 " + to);
+            Done("失控", why + $"\n\n你醒过来的时候，躺在 {to} 一条后巷的地上。天色变了。手机里有十几通未接来电。" +
+                (hurt ? "\n你的指甲缝里有血。不是你的。" : "\n你不知道这几个小时自己去了哪里。网上有几段模糊的视频，里面的人很像你，在路中间站着不动。") +
+                "\n\n<color=#FF5A6A>这一夜如果再失控一次，就会熄掉一盏魂灯。</color>", ch);
+        }
 
         /// <summary>第 30 夜没有静默期，每 3 小时广播一次。</summary>
         int[] BroadcastHours() => S != null && S.night >= 30 ? new[] { 3, 6, 9, 12, 15, 18 } : new[] { 6, 12, 18 };
