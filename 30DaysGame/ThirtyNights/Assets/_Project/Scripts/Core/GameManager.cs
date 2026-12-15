@@ -104,6 +104,8 @@ namespace ThirtyNights
                     bool bad = BadWhenUp.Contains(m.Groups[1].Value) ? up : !up;
                     col = bad ? "#FF5A6A" : "#5EE3A1";
                 }
+                else if (c.StartsWith("线索：")) { parts.Add($"<color=#C39BFF><b>{c}</b></color>"); continue; }
+                else if (c.StartsWith("获得 ")) { parts.Add($"<color=#FFC857><b>{c}</b></color>"); continue; }
                 else if (c.Contains("不会上升") || c.Contains("+20%") || c.Contains("+15%") || c.Contains("多一条命") || c.Contains("不会被找到")) col = "#5EE3A1";
                 parts.Add($"<color={col}><b>{c}</b></color>");
             }
@@ -177,6 +179,7 @@ namespace ThirtyNights
         void Done(string title, string body, List<string> changes = null)
         {
             S.Save();
+            body = System.Text.RegularExpressions.Regex.Replace(body ?? "", @"获得【([^】]+)】线索", "<color=#C39BFF><b>获得线索【$1】</b></color>");
             var p = new Page { Title = title, Blocking = true, Body = body };
             if (changes != null && changes.Count > 0) p.Body += "\n\n" + ChangesLine(changes);
             p.Choices.Add(new Choice("继续", Next));
@@ -523,7 +526,6 @@ namespace ThirtyNights
             var (bh, bm) = NextBroadcast();
             p.Choices.Add(new Choice("等到下一件事发生", () => WaitLoop(12f, "等到下一件事", null, true),
                 "广播、剧情、今晚情报、搜查到 80%、体力或理智太低，都会停下来"));
-            p.Choices.Add(new Choice("等 1 小时", () => WaitFor(1f, "等了 1 小时"), street ? "暴露 +1" : ""));
             if (bm > 30) p.Choices.Add(new Choice($"等到 {bh:00}:00 广播前", () => WaitFor((bm - 15) / 60f, $"等到 {bh:00}:00 广播前"),
                 $"约 {(bm - 15) / 60f:0.#} 小时" + (street ? " · 每小时暴露 +1" : "")));
             if (S.hour < 6) p.Choices.Add(new Choice("等到天亮（06:00）", () => WaitFor(6f - S.hour, "等到天亮"),

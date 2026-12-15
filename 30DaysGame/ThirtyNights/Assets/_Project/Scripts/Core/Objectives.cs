@@ -256,12 +256,13 @@ namespace ThirtyNights
         EventDef IntelNow()
         {
             var e = IntelTonight();
-            return e != null && string.IsNullOrEmpty(S.place) && Rules.EventAvailable(e, S) ? e : null;
+            return e != null && S.flags.Contains("知道情报:" + e.Id) && string.IsNullOrEmpty(S.place) && Rules.EventAvailable(e, S) ? e : null;
         }
         public string IntelLine()
         {
             var e = IntelTonight();
             if (e == null || S.seenEvents.Contains(e.Id)) return "";
+            if (!S.flags.Contains("知道情报:" + e.Id)) return "<color=#8B93A3>手机：热搜有一条新的置顶帖。</color>";
             string where = e.Region == "任意" ? "任何一区的街上" : e.Region + " 的街上";
             return $"<color=#B39DDB>今晚情报 · {e.Time} · {where}：{IntelTeaser(e.Id)}</color>";
         }

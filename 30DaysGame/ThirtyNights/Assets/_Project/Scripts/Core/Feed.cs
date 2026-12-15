@@ -175,7 +175,7 @@ namespace ThirtyNights
                 {
                     S.clueNight = S.night; S.flags.Add(c.flag);
                     var o = Rules.ApplyMarkers(c.change, S); ch.AddRange(o.Changes); ch.AddRange(Rules.ApplyText(c.change, S, c.flag).Changes);
-                    return "\n\n<b>有一条帖子你看了很久</b>\n" + c.post;
+                    return "\n\n<color=#FF5A6A><b>◆ 重要 · 线索</b></color>\n" + c.post;
                 }
             }
             double r = rng.NextDouble();
@@ -187,7 +187,7 @@ namespace ThirtyNights
                 string foe = S.admitted && rng.NextDouble() < 0.4 ? "agent" : t.foe;
                 string text = foe == "agent" ? $"@路人：「{d}路口停了两辆没有标志的黑色 Vellfire，下来的人都戴着耳机。」" : string.Format(t.text, d);
                 S.tipDistrict = d; S.tipKind = "danger"; S.tipFoe = foe; S.tipUntil = S.AbsHour + 2.5f;
-                return "\n\n<b>爆料</b>\n" + text + $"\n<color=#FF5A6A>接下来 2.5 小时，{d} 比较危险。</color>";
+                return "\n\n<color=#FF5A6A><b>◆ 重要 · 爆料</b></color>\n" + text + $"\n<color=#FF5A6A>接下来 2.5 小时，{d} 比较危险。</color>";
             }
             if (r < 0.7)
             {
@@ -195,7 +195,7 @@ namespace ThirtyNights
                 string d = others[rng.Next(others.Count)];
                 S.tipDistrict = d; S.tipKind = "safe"; S.tipFoe = ""; S.tipUntil = S.AbsHour + 2.5f;
                 S.AddHeat(d, -10);
-                return "\n\n<b>爆料</b>\n" + $"@{d}居民：「{d}今晚封路修水管，街上一个人都没有，连 Grab 都叫不到。」" + $"\n<color=#5EE3A1>接下来 2.5 小时，{d} 比较安全。{d} 热度 -10</color>";
+                return "\n\n<color=#5EE3A1><b>◆ 重要 · 爆料</b></color>\n" + $"@{d}居民：「{d}今晚封路修水管，街上一个人都没有，连 Grab 都叫不到。」" + $"\n<color=#5EE3A1>接下来 2.5 小时，{d} 比较安全。{d} 热度 -10</color>";
             }
             return "";
         }
@@ -203,7 +203,17 @@ namespace ThirtyNights
         Page TrendResultPage()
         {
             var ch = new List<string> { "15 分钟" };
-            string body = PhoneTrend() + TrendExtra(ch);
+            string pinned = "";
+            var intel = IntelTonight();
+            if (intel != null && !S.seenEvents.Contains(intel.Id))
+            {
+                string where = intel.Region == "任意" ? "任何一区的街上" : intel.Region + " 的街上";
+                bool fresh = !S.flags.Contains("知道情报:" + intel.Id);
+                S.flags.Add("知道情报:" + intel.Id);
+                pinned = $"<color=#FF5A6A><b>◆ 置顶 · 重要</b></color>\n<color=#FFD27A>{IntelTeaser(intel.Id)}</color>\n<color=#C9CED8>时间：{intel.Time}　地点：{where}</color>" +
+                         (fresh ? "\n<color=#C39BFF>已记下这条情报。到了那里，会出现「今晚情报」选项。</color>" : "") + "\n\n";
+            }
+            string body = pinned + PhoneTrend() + TrendExtra(ch);
             S.Save();
             var p = new Page { Title = "热搜", Blocking = true, Body = body + "\n\n" + ChangesLine(ch) };
             int wait = CooldownLeft("rumor", 180);
