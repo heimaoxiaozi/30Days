@@ -391,7 +391,7 @@ namespace ThirtyNights
             var br = bar.rectTransform; br.anchorMin = new Vector2(0, 0); br.anchorMax = new Vector2(0, 1); br.pivot = new Vector2(0, 0.5f);
             br.sizeDelta = new Vector2(6, 0); br.anchoredPosition = Vector2.zero;
             bar.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            var t = NewText("StatusText", box.transform, 32, TextBody, TextAnchor.UpperLeft);
+            var t = NewText("StatusText", box.transform, 36, TextBody, TextAnchor.UpperLeft);
             t.lineSpacing = 1.25f; t.text = NbTags(text);
         }
 
@@ -625,6 +625,7 @@ namespace ThirtyNights
             Body($"<b>数据问题（{Rules.DataIssues.Count}）</b>\n" +
                  (Rules.DataIssues.Count == 0 ? "目前没有。" : string.Join("\n", Rules.DataIssues.Take(40))));
             if (GameData.LoadErrors.Count > 0) Body("<color=#E57373>读表错误：\n" + string.Join("\n", GameData.LoadErrors) + "</color>");
+            ChoiceButton(new Choice($"字体大小：{ScaleNames[ScaleIndex]}", () => { ScaleIndex = (ScaleIndex + 1) % 3; Render(); }, "点一下切换：标准 → 大 → 特大"));
             ChoiceButton(new Choice($"声音：{(Sfx.On ? "开" : "关")}", () => { Sfx.On = !Sfx.On; Render(); }, "点一下切换"));
             ChoiceButton(new Choice("删除存档，重新开始", gm.Restart));
         }
@@ -702,7 +703,7 @@ namespace ThirtyNights
         Button ChoiceButton(Choice c)
         {
             string main = c.Enabled ? $"<b>{Nb(c.Label)}</b>" : $"<color={OffHex}>{Nb(c.Label)}</color>";
-            var label = main + (string.IsNullOrEmpty(c.Sub) ? "" : $"\n<size=31><color={DimHex}>{NbTags(c.Sub)}</color></size>");
+            var label = main + (string.IsNullOrEmpty(c.Sub) ? "" : $"\n<size={Sz(34)}><color={DimHex}>{NbTags(c.Sub)}</color></size>");
             var b = NewButton(content, label, 42, () => { if (c.Enabled) c.Act?.Invoke(); });
             b.interactable = c.Enabled;
             var img = b.GetComponent<Image>();
@@ -791,12 +792,20 @@ namespace ThirtyNights
             return sb.ToString();
         }
 
+        static readonly float[] Scales = { 1f, 1.15f, 1.3f };
+        static readonly string[] ScaleNames = { "标准", "大", "特大" };
+        static int ScaleIndex { get => Mathf.Clamp(PlayerPrefs.GetInt("font_scale", 0), 0, 2); set { PlayerPrefs.SetInt("font_scale", value); PlayerPrefs.Save(); } }
+        static float FontScale => Scales[ScaleIndex];
+        static int Sz(int n) => Mathf.RoundToInt(n * FontScale);
+
         Text NewText(string name, Transform parent, int size, Color color, TextAnchor anchor)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
             var t = go.GetComponent<Text>();
-            t.font = font; t.fontSize = size; t.color = color; t.alignment = anchor;
+            // 正文区的字跟着「字体大小」设定放大（状态栏和底部按钮维持原样，免得挤爆）
+            bool inContent = content != null && (parent == content || parent.IsChildOf(content));
+            t.font = font; t.fontSize = inContent ? Mathf.RoundToInt(size * FontScale) : size; t.color = color; t.alignment = anchor;
             t.supportRichText = true; t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;
             return t;

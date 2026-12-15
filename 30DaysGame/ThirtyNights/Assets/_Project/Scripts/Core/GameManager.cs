@@ -309,7 +309,7 @@ namespace ThirtyNights
             string hc = heat >= 67 ? "#FF3B4E" : heat >= 34 ? "#FFC857" : "#8BC34A";
             string status = (ObjectiveLine().Length > 0 ? ObjectiveLine() + "\n\n" : "") +
                             $"<color=#8B93A3>第 {S.night} 夜 · {S.Clock}　距离月圆还有 {30 - S.night} 夜</color>\n" +
-                            SearchBar() + "\n<size=26><color=#8B93A3>满了就会有人找上门。换区、躲藏、锁门、用权柄可以压低。</color></size>\n" +
+                            SearchBar() + "\n<color=#8B93A3>满了就会有人找上门。换区、躲藏、锁门、用权柄可以压低。</color>\n" +
                             $"<color=#8B93A3>这一区的热度</color>　<color={hc}><b>{HeatWord(heat)} {heat}</b></color>\n" +
                             (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。{SleepDebtLine()}</color>\n" : "") +
                             (S.hour < 6 ? "<color=#7F9CC9>静默期：现在不会广播你的位置。</color>\n" : "") +
