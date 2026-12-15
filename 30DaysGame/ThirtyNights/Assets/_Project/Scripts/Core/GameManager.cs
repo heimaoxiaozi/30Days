@@ -18,7 +18,11 @@ namespace ThirtyNights
     {
         public string Title; public string Body; public List<Choice> Choices = new List<Choice>();
         public bool Blocking; // 必须先处理（剧情、事件、广播、抽权柄）
+        public RollInfo Roll;  // 有判定：先播「命运条」动画再显示结果
     }
+
+    /// <summary>一次判定的结果，给画面播动画用。</summary>
+    public class RollInfo { public int chance; public bool ok; public string what; public bool fast; }
 
     public enum Tab { Story, Map, Phone, Ability, Bag }
 
@@ -56,7 +60,12 @@ namespace ThirtyNights
 
         // ---------------- 页面 ----------------
 
-        void Show(Page p) { Current = p; CurrentTab = Tab.Story; Changed?.Invoke(); }
+        RollInfo nextRoll; // 下一个显示的页面要先播判定动画
+        void Show(Page p)
+        {
+            if (nextRoll != null && p != null) { p.Roll = nextRoll; nextRoll = null; }
+            Current = p; CurrentTab = Tab.Story; Changed?.Invoke();
+        }
 
         public void SelectTab(Tab t)
         {
@@ -783,6 +792,11 @@ namespace ThirtyNights
         Rules.Outcome Resolve(string option, string id, string action, bool show = true)
         {
             var r = Rules.Resolve(option, S, id);
+            if (show && r.Chance >= 0 && r.Success.HasValue)
+            {
+                string type = Rules.Chance(option, S).type;
+                nextRoll = new RollInfo { chance = r.Chance, ok = r.Success.Value, what = type == "风险" ? "不出事" : type == "运气" ? "判定" : type };
+            }
             Advance(r.Hours, r.Sleep);
             if (r.Sleep && r.Hours >= 6f) S.awakeHours = 0;
             if (!string.IsNullOrEmpty(r.MoveTo))

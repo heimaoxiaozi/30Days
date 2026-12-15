@@ -199,20 +199,24 @@ namespace ThirtyNights
             if (act == "攻击")
             {
                 S.stamina = Mathf.Max(0, S.stamina - 8);
-                if (rng.Next(100) < AttackChance()) { F.will -= 3; F.log.Add("你一拳打中他。他的气势 -3"); }
+                int pa = AttackChance(); bool okA = rng.Next(100) < pa;
+                nextRoll = new RollInfo { chance = pa, ok = okA, what = "攻击", fast = true };
+                if (okA) { F.will -= 3; F.log.Add("你一拳打中他。他的气势 -3"); }
                 else F.log.Add("你扑了个空，差点摔倒。");
             }
             else if (act == "防守") { guard = true; F.log.Add("你护住头，往后退了半步。"); }
             else if (act == "逃")
             {
-                if (rng.Next(100) < EscapeChance()) { EndFight("escape"); return; }
+                int pe = EscapeChance(); bool okE = rng.Next(100) < pe;
+                nextRoll = new RollInfo { chance = pe, ok = okE, what = "逃", fast = true };
+                if (okE) { EndFight("escape"); return; }
                 F.log.Add("你转身想跑，被他堵住了去路。");
             }
             else if (act == "说服")
             {
                 bool first = !F.talkTried; F.talkTried = true;
                 if (F.desperate && first) F.log.Add("「几百万啊兄弟，你叫我冷静？」他根本听不进去。");
-                else if (rng.Next(100) < TalkChance()) { F.will -= 3; F.log.Add("「你看清楚，我也只是一个人。」他的眼神松动了。气势 -3"); }
+                else if (RollTalk()) { F.will -= 3; F.log.Add("「你看清楚，我也只是一个人。」他的眼神松动了。气势 -3"); }
                 else F.log.Add("他根本没在听。");
             }
             else if (act.StartsWith("物品:"))
@@ -277,6 +281,13 @@ namespace ThirtyNights
             if (F.round > 10) { EndFight("draw"); return; }
             NextIntent();
             Show(FightPage());
+        }
+
+        bool RollTalk()
+        {
+            int pt = TalkChance(); bool ok = rng.Next(100) < pt;
+            nextRoll = new RollInfo { chance = pt, ok = ok, what = "说服", fast = true };
+            return ok;
         }
 
         void EndFight(string how)

@@ -288,6 +288,9 @@ namespace ThirtyNights
             if (p.Choices.Any(c => c.Card != null)) CardHeader("三 支 香 · 选 一 个 权 柄");
             foreach (var c in p.Choices) { if (c.Card != null) AbilityCard(c); else ChoiceButton(c); }
 
+            // 有判定：先播命运条动画
+            if (p.Roll != null && p != lastRolled) { lastRolled = p; PlayRoll(p.Roll); }
+
             // 广播和被找上门：整个画面闪一下红光、震一下
             if (p != lastFlashed && p.Title != null && (p.Title.EndsWith("广播") || p.Title == "有人找上门"))
             {
@@ -298,6 +301,50 @@ namespace ThirtyNights
                 Handheld.Vibrate();
 #endif
             }
+        }
+
+        Page lastRolled;
+
+        void PlayRoll(RollInfo r)
+        {
+            var ov = NewImage("Roll", root, new Color(0.03f, 0.035f, 0.05f, 0.94f));
+            Stretch(ov.rectTransform);
+            var group = ov.gameObject.AddComponent<CanvasGroup>();
+            var btn = ov.gameObject.AddComponent<Button>(); btn.transition = Selectable.Transition.None;
+
+            var flash = NewImage("RollFlash", ov.transform, new Color(0, 0, 0, 0)); Stretch(flash.rectTransform); flash.raycastTarget = false;
+
+            var label = NewText("RollLabel", ov.transform, 38, TextBody, TextAnchor.MiddleCenter);
+            var lr = label.rectTransform; lr.anchorMin = lr.anchorMax = new Vector2(0.5f, 0.5f); lr.sizeDelta = new Vector2(900, 70); lr.anchoredPosition = new Vector2(0, 170);
+            label.text = $"{Nb(r.what)}　·　成功率 {r.chance}%";
+
+            const float W = 800f, H = 46f;
+            var bar = NewImage("RollBar", ov.transform, new Color32(0x7A, 0x1E, 0x28, 0xFF));
+            var br = bar.rectTransform; br.anchorMin = br.anchorMax = new Vector2(0.5f, 0.5f); br.sizeDelta = new Vector2(W, H); br.anchoredPosition = new Vector2(0, 60);
+            var green = NewImage("Green", bar.transform, new Color32(0x2E, 0x9E, 0x62, 0xFF));
+            var gr = green.rectTransform; gr.anchorMin = new Vector2(0, 0); gr.anchorMax = new Vector2(r.chance / 100f, 1); gr.offsetMin = gr.offsetMax = Vector2.zero;
+            var bol = bar.gameObject.AddComponent<Outline>(); bol.effectColor = new Color(1, 1, 1, 0.25f); bol.effectDistance = new Vector2(2, -2);
+
+            var needle = NewImage("Needle", bar.transform, Color.white);
+            var nr = needle.rectTransform; nr.anchorMin = nr.anchorMax = new Vector2(0, 0.5f); nr.pivot = new Vector2(0.5f, 0.5f); nr.sizeDelta = new Vector2(8, H + 40);
+            var nol = needle.gameObject.AddComponent<Outline>(); nol.effectColor = new Color(1, 1, 1, 0.5f); nol.effectDistance = new Vector2(3, -3);
+
+            var res = NewText("RollResult", ov.transform, 76, Color.white, TextAnchor.MiddleCenter);
+            var rr = res.rectTransform; rr.anchorMin = rr.anchorMax = new Vector2(0.5f, 0.5f); rr.sizeDelta = new Vector2(900, 120); rr.anchoredPosition = new Vector2(0, -60);
+            FX.AddGlow(res, new Color(1, 1, 1, 0.35f));
+
+            var hint = NewText("RollHint", ov.transform, 26, TextDim, TextAnchor.MiddleCenter);
+            var hr = hint.rectTransform; hr.anchorMin = hr.anchorMax = new Vector2(0.5f, 0.5f); hr.sizeDelta = new Vector2(900, 50); hr.anchoredPosition = new Vector2(0, -170);
+            hint.text = "点一下跳过";
+
+            var ro = ov.gameObject.AddComponent<RollOverlay>();
+            ro.bar = br; ro.needle = nr; ro.shake = root; ro.flash = flash; ro.result = res; ro.group = group;
+            ro.ok = r.ok; ro.duration = r.fast ? 0.8f : 1.5f;
+            // 指针停的位置：成功落在绿段里，失败落在红段里
+            float c = Mathf.Clamp(r.chance, 1, 99) / 100f;
+            ro.target = r.ok ? Random.Range(0.03f, Mathf.Max(0.04f, c - 0.02f)) : Random.Range(Mathf.Min(c + 0.02f, 0.96f), 0.97f);
+            btn.onClick.AddListener(ro.Skip);
+            ov.transform.SetAsLastSibling();
         }
 
         // ---------------- 标题画面 ----------------

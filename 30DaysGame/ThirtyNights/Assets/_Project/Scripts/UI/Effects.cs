@@ -163,6 +163,56 @@ namespace ThirtyNights
         void Update() { if (group != null) group.alpha = Mathf.Lerp(min, 1f, (Mathf.Sin(Time.unscaledTime * speed) + 1f) * 0.5f); }
     }
 
+    /// <summary>
+    /// 判定动画「命运条」：绿段 = 成功率。白色指针来回扫、越来越慢，停在结果上；
+    /// 绿就闪绿光写「成功」，红就红闪、抖一下写「失败」。点一下可以跳过。
+    /// </summary>
+    public class RollOverlay : MonoBehaviour
+    {
+        public RectTransform bar, needle, shake; public Image flash; public Text result; public CanvasGroup group;
+        public float duration = 1.5f; public float target; public bool ok;
+        float t; bool shown, skipping; Vector2 home; float flashT = -1f;
+        const float Hold = 0.45f, Fade = 0.25f;
+
+        void Start() { if (shake) home = shake.anchoredPosition; result.text = ""; }
+        public void Skip() { if (!shown) { t = duration; } else skipping = true; }
+
+        void Update()
+        {
+            t += Time.unscaledDeltaTime;
+            float w = bar.rect.width;
+            if (t < duration)
+            {
+                float k = t / duration;
+                float amp = (1f - k) * (1f - k) * 0.55f;
+                float x = Mathf.Clamp01(target + amp * Mathf.Sin(t * 20f));
+                needle.anchoredPosition = new Vector2(x * w, 0);
+                return;
+            }
+            needle.anchoredPosition = new Vector2(target * w, 0);
+            if (!shown)
+            {
+                shown = true; flashT = 0f;
+                result.text = ok ? "成 功" : "失 败";
+                result.color = ok ? new Color(0.37f, 0.89f, 0.63f) : new Color(1f, 0.25f, 0.3f);
+#if UNITY_ANDROID && !UNITY_EDITOR
+                if (!ok) Handheld.Vibrate();
+#endif
+            }
+            if (flashT >= 0f)
+            {
+                flashT += Time.unscaledDeltaTime;
+                float f = Mathf.Clamp01(1f - flashT / 0.4f);
+                if (flash) flash.color = ok ? new Color(0.2f, 0.9f, 0.5f, 0.25f * f) : new Color(1f, 0.15f, 0.2f, 0.4f * f);
+                if (!ok && shake) shake.anchoredPosition = f > 0 ? home + Random.insideUnitCircle * 12f * f : home;
+            }
+            float after = t - duration;
+            if (skipping && after < Hold) t = duration + Hold;
+            if (after > Hold) group.alpha = Mathf.Clamp01(1f - (after - Hold) / Fade);
+            if (after > Hold + Fade) { if (shake) shake.anchoredPosition = home; Destroy(gameObject); }
+        }
+    }
+
     /// <summary>热搜讨论数：一直往上跳。</summary>
     public class CountUp : MonoBehaviour
     {
