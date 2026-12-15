@@ -159,6 +159,18 @@ namespace ThirtyNights
         };
         public static bool IsOutstation(string d) => Outstations.Any(o => o.name == d);
         public static string StateOf(string d) { foreach (var o in Outstations) if (o.name == d) return o.state; return "吉隆坡"; }
+        // 外州之间直接走，不用绕回吉隆坡（大约的公路车程）
+        static readonly (string a, string b, float h)[] Routes =
+        {
+            ("云顶高原", "马六甲", 3.5f), ("云顶高原", "怡保", 3f), ("云顶高原", "新山", 5f), ("云顶高原", "槟城", 5f),
+            ("马六甲", "怡保", 4.5f), ("马六甲", "新山", 3f), ("马六甲", "槟城", 6f),
+            ("怡保", "新山", 6.5f), ("怡保", "槟城", 2f), ("新山", "槟城", 8f),
+        };
+        static float Between(string a, string b)
+        {
+            foreach (var r in Routes) if ((r.a == a && r.b == b) || (r.a == b && r.b == a)) return r.h;
+            return OutHours(a) + OutHours(b);
+        }
         static float OutHours(string d) { foreach (var o in Outstations) if (o.name == d) return o.hours; return 0; }
         static readonly string[][] Adjacent =
         {
@@ -169,7 +181,7 @@ namespace ThirtyNights
         public static float TravelHours(string a, string b)
         {
             if (a == b) return 0;
-            if (IsOutstation(a) && IsOutstation(b)) return OutHours(a) + OutHours(b);
+            if (IsOutstation(a) && IsOutstation(b)) return Between(a, b);
             if (IsOutstation(a) || IsOutstation(b)) return OutHours(a) + OutHours(b);
             if (IsFar(a) || IsFar(b)) return 1.5f;
             return Adjacent.Any(p => (p[0] == a && p[1] == b) || (p[0] == b && p[1] == a)) ? 0.5f : 1f;
