@@ -137,5 +137,18 @@ namespace ThirtyNights
         public static PlaceDef Place(string id) => Places.FirstOrDefault(p => p.id == id);
         public static FoeDef Foe(string id) => Foes.FirstOrDefault(f => f.id == id);
         public static bool IsFar(string d) => d == "巴生港" || d == "甲洞森林";
+        static readonly string[][] Adjacent =
+        {
+            new[] { "茨厂街", "KLCC·武吉免登" }, new[] { "茨厂街", "秋杰路" }, new[] { "茨厂街", "Bangsar South" },
+            new[] { "KLCC·武吉免登", "秋杰路" }, new[] { "Bangsar South", "八打灵再也" },
+        };
+        /// <summary>搭 Grab 的时间：隔壁区 30 分钟，其他区 1 小时，巴生港和甲洞森林 1.5 小时。</summary>
+        public static float TravelHours(string a, string b)
+        {
+            if (a == b) return 0;
+            if (IsFar(a) || IsFar(b)) return 1.5f;
+            return Adjacent.Any(p => (p[0] == a && p[1] == b) || (p[0] == b && p[1] == a)) ? 0.5f : 1f;
+        }
+        public static string TravelText(float h) => h < 1 ? $"{h * 60:0} 分钟" : $"{h:0.#} 小时";
     }
 }

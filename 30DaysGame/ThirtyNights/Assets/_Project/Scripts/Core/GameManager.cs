@@ -292,6 +292,7 @@ namespace ThirtyNights
                 p.Choices.Add(new Choice($"去「{pl.id}」", () => EnterPlace(target), "花 15 分钟"));
             }
             p.Choices.Add(new Choice("搭 Grab 去别的区", () => SelectTab(Tab.Map), "打开地图"));
+            p.Choices.Add(new Choice("等一阵……", () => Show(WaitMenu()), "一次跳过一段时间，路上有事会停下来"));
             p.Choices.Add(new Choice("在街边找个地方睡", () => Show(SleepMenu(0.35f, "街边")), "很危险，容易被人发现"));
             return p;
         }
@@ -323,6 +324,7 @@ namespace ThirtyNights
             if (pl.sleepRisk >= 0)
             {
                 bool needRoom = pl.id == "廉价旅社" && !S.flags.Contains("旅社房间");
+                p.Choices.Add(new Choice("等一阵……", () => Show(WaitMenu()), "一次跳过一段时间，路上有事会停下来"));
                 p.Choices.Add(new Choice("在这里睡", () => Show(SleepMenu(pl.sleepRisk, pl.id)),
                     needRoom ? "要先开一间房" : (pl.sleepRisk <= 0.05f ? "比较安全" : "有一点风险")) { Enabled = !needRoom });
             }
@@ -353,6 +355,59 @@ namespace ThirtyNights
             Advance(0.25f); S.place = pl.id; S.hideStreak = 0;
             S.Log($"进入 {pl.id}");
             Hub();
+        }
+
+        // ---------------- 等待（快速过时间） ----------------
+
+        Page WaitMenu()
+        {
+            bool street = string.IsNullOrEmpty(S.place);
+            var p = new Page { Title = "等一阵", Blocking = true,
+                Body = (street ? "你找了个不显眼的角落站着。在街上待越久，越容易被人认出来。" : "你坐下来，盯着门口。") +
+                       "\n\n中途有人找上门、有广播或剧情，就会停下来。" };
+            var (bh, bm) = NextBroadcast();
+            p.Choices.Add(new Choice("等 1 小时", () => WaitFor(1f, "等了 1 小时"), street ? "暴露 +1" : ""));
+            if (bm > 30) p.Choices.Add(new Choice($"等到 {bh:00}:00 广播前", () => WaitFor((bm - 15) / 60f, $"等到 {bh:00}:00 广播前"),
+                $"约 {(bm - 15) / 60f:0.#} 小时" + (street ? " · 每小时暴露 +1" : "")));
+            if (S.hour < 6) p.Choices.Add(new Choice("等到天亮（06:00）", () => WaitFor(6f - S.hour, "等到天亮"),
+                $"约 {6f - S.hour:0.#} 小时 · 天亮就会广播位置"));
+            if (S.hour >= 6 && S.hour < 22) p.Choices.Add(new Choice("等到天黑（22:00）", () => WaitFor(22f - S.hour, "等到天黑"),
+                $"约 {22f - S.hour:0.#} 小时" + (street ? " · 每小时暴露 +1" : "")));
+            if (S.sanity > 50 && S.awakeHours > 8) p.Choices.Add(new Choice("撑到理智降到 50 为止", () => WaitUntilSanity(50), "不睡觉的疲劳会一直扣理智"));
+            p.Choices.Add(new Choice("算了", Hub));
+            return p;
+        }
+
+        bool SomethingHappens()
+        {
+            if (pending.Count > 0 || NeedDraw()) return true;
+            if (GameData.Scenes.Any(sc => !S.doneScenes.Contains(sc.id) && (S.night > sc.night || (S.night == sc.night && S.hour >= sc.hour)))) return true;
+            return false;
+        }
+
+        void WaitFor(float hours, string what) => WaitLoop(hours, what, null);
+        void WaitUntilSanity(int target) => WaitLoop(48f, $"撑到理智降到 {target}", () => S.sanity <= target);
+
+        void WaitLoop(float hours, string what, Func<bool> stop)
+        {
+            bool street = string.IsNullOrEmpty(S.place);
+            float passed = 0; int expo = 0; bool interrupted = false;
+            int sanity0 = S.sanity, stamina0 = S.stamina;
+            while (passed + 0.001f < hours)
+            {
+                Advance(0.25f); passed += 0.25f;
+                if (street && Mathf.Abs(passed % 1f) < 0.01f) { S.exposure = Mathf.Min(100, S.exposure + 1); expo++; }
+                if (stop != null && stop()) break;
+                if (SomethingHappens()) { interrupted = true; break; }
+                // 每小时检查一次打扰（和平常一样，热度越高越容易）
+                if (Mathf.Abs(passed % 1f) < 0.01f && rng.NextDouble() < 0.05 + S.GetHeat(S.district) / 400.0) { pending.Enqueue(InterruptPage); interrupted = true; break; }
+            }
+            var ch = new List<string> { $"过了 {GameData.TravelText(passed)}" };
+            if (expo > 0) ch.Add($"暴露 +{expo}");
+            if (S.sanity != sanity0) ch.Add($"理智 {S.sanity - sanity0:+0;-0}");
+            if (S.stamina != stamina0) ch.Add($"体力 {S.stamina - stamina0:+0;-0}");
+            S.Log(what);
+            Done(what, interrupted ? $"你本来打算{what}，但才过了 {GameData.TravelText(passed)}，就出事了。" : $"你{what}。什么都没发生。", ch);
         }
 
         Page SleepMenu(float risk, string where)
@@ -513,12 +568,12 @@ namespace ThirtyNights
         public void MoveTo(string d)
         {
             if (Current != null && Current.Blocking) return;
-            float h = (GameData.IsFar(d) || GameData.IsFar(S.district)) ? 1.5f : 0.75f;
+            float h = GameData.TravelHours(S.district, d);
             Advance(h);
             string from = S.district;
             S.district = d; S.place = ""; S.hideStreak = 0;
             S.Log($"从 {from} 到 {d}");
-            Done("移动", $"你搭 Grab 从 {from} 到了 {d}，一路低着头。", new List<string> { h < 1 ? $"{h * 60:0} 分钟" : $"{h:0.#} 小时" });
+            Done("移动", $"你搭 Grab 从 {from} 到了 {d}，一路低着头。", new List<string> { GameData.TravelText(h) });
         }
 
         // ---------------- 追兵 ----------------

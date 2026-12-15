@@ -406,15 +406,15 @@ namespace ThirtyNights
         {
             var s = gm.S;
             Title("地图 · 吉隆坡");
-            Body("区和区之间搭 Grab 要 45 分钟，去巴生港或甲洞森林要 1.5 小时。热度高的区，广播后容易被找上门。");
+            Body("搭 Grab：隔壁区 30 分钟，其他区 1 小时，巴生港和甲洞森林 1.5 小时。热度高的区，广播后容易被找上门。");
             foreach (var d in GameData.Districts)
             {
                 string dd = d; int h = s.GetHeat(d);
                 bool here = d == s.district;
-                bool far = GameData.IsFar(d) || GameData.IsFar(s.district);
+                float th = GameData.TravelHours(s.district, d);
                 string dot = here ? $"<color={AccentHex}>●</color>" : $"<color={OffHex}>○</color>";
                 var c = new Choice($"{dot}  {d}", () => gm.MoveTo(dd),
-                    $"热度 {GameManager.HeatWord(h)} · {h}　" + (here ? "你在这里" : far ? "搭 Grab 1.5 小时" : "搭 Grab 45 分钟")) { Enabled = !here };
+                    $"热度 {GameManager.HeatWord(h)} · {h}　" + (here ? "你在这里" : $"搭 Grab {GameData.TravelText(th)}")) { Enabled = !here };
                 ChoiceButton(c);
             }
         }
