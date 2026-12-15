@@ -596,6 +596,7 @@ namespace ThirtyNights
         {
             var g = new GameObject("Trap").transform; g.SetParent(parent, false); g.localPosition = p; g.gameObject.layer = Layer;
             dir.y = 0; if (dir.sqrMagnitude > 0.0001f) g.localRotation = Quaternion.LookRotation(dir.normalized);
+            g.localScale = Vector3.one * 1.7f;
             pulses.Add((Glow(g, new Vector3(0, 0.04f, 0), 0.95f, new Color(1f, 0.08f, 0.15f, 0.75f)), 0f));
             var jar = new Color(0.13f, 0.09f, 0.08f);
             Prim(PrimitiveType.Sphere, g, new Vector3(0, 0.14f, 0), new Vector3(0.28f, 0.26f, 0.28f), jar);

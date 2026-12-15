@@ -67,6 +67,7 @@ namespace ThirtyNights
             gm = new GameManager();
             gm.Changed += Render;
             gm.Boot();
+            if ((Application.absoluteURL ?? "").Contains("breathtest")) gm.DebugBreath();
         }
 
         void Update()
@@ -319,7 +320,7 @@ namespace ThirtyNights
 
             // 图例
             var leg = NewText("Legend", boardView, 24, TextDim, TextAnchor.MiddleCenter);
-            leg.text = $"<color=#4FE0C8>●</color> 你　<color={GoldHex}>◎</color> 可以走　<color=#B36BFF>●</color> 安全屋　<color=#FF9A3C>▮</color> 今晚的事　<color={GoldHex}>？</color> 事件　<color={AccentHex}>●</color> 猎人　<color={AccentHex}>◆</color> 降头陷阱";
+            leg.text = $"<color=#4FE0C8>●</color> 你　<color={GoldHex}>◎</color> 可以走　<color=#B36BFF>●</color> 安全屋　<color=#FF9A3C>●</color> 今晚的事　<color={GoldHex}>？</color> 事件　<color={AccentHex}>●</color> 猎人　<color={AccentHex}>◆</color> 降头陷阱";
             var lgr = leg.rectTransform; lgr.anchorMin = new Vector2(0, 1); lgr.anchorMax = new Vector2(1, 1); lgr.pivot = new Vector2(0.5f, 1);
             lgr.sizeDelta = new Vector2(0, 40); lgr.anchoredPosition = new Vector2(0, -8);
 

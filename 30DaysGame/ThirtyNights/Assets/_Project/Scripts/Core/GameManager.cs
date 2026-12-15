@@ -35,6 +35,13 @@ namespace ThirtyNights
         System.Random rng = new System.Random();
         Hunter catcher;
         public string CatcherType => catcher?.type ?? "bounty";
+        /// <summary>测试用：网址带 ?breathtest 时直接打开屏息小游戏。</summary>
+        public void DebugBreath()
+        {
+            if (S == null) NewGame();
+            S.phase = "board";
+            StartCatch(new Hunter { type = "pozhazu", name = "破煞组", at = S.node });
+        }
 
         public MapDef Map => GameData.Map(S.map);
         public void SetSeed(int seed) => rng = new System.Random(seed);
@@ -218,9 +225,9 @@ namespace ThirtyNights
             var hv = ActiveHavens().FirstOrDefault(h => h.node == node); return hv?.who;
         }
         public string HavenName(int node) => ActiveHavens().FirstOrDefault(h => h.node == node)?.name;
-        public int JobNode => S == null || S.jobDone ? -1 : S.jobMap == S.map ? S.jobNode : (S.jobMap != S.map && S.map == "kl" ? Map.station : -1);
+        public int JobNode => S == null || S.jobDone || string.IsNullOrEmpty(S.jobText) ? -1 : S.jobMap == S.map ? S.jobNode : (S.jobMap != S.map && S.map == "kl" ? Map.station : -1);
         public string JobBanner => S == null || string.IsNullOrEmpty(S.jobText) ? null :
-            (S.jobDone ? "<color=#3FD08A>✓ 今晚的事办完了</color>　" : "<color=#FFC857>今晚：</color>") + S.jobText + (S.jobDone || string.IsNullOrEmpty(S.jobReward) ? "" : $"｜<color=#FFC857>{S.jobReward}</color>");
+            (S.jobDone ? "<color=#3FD08A>今晚的事办完了</color>　" : "<color=#FFC857>今晚：</color>") + S.jobText + (S.jobDone || string.IsNullOrEmpty(S.jobReward) ? "" : $"｜<color=#FFC857>{(EffText(S.jobReward) is string et && et.Length > 0 ? et : S.jobReward)}</color>");
 
         static readonly (string text, string reward)[] GenericJobs =
         {
