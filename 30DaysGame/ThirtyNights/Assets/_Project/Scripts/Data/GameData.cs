@@ -1,198 +1,177 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace ThirtyNights
 {
-    public class AbilityDef
+    /// <summary>地图上的一个点。x、y 是 0 到 1 的比例（左上角是 0,0）。</summary>
+    public class NodeDef
     {
-        public string Id, Name, Rarity, Type, Region, Effect, Weakness, GhostCost, Uses, Up1, Up2;
-        public int RarityRank => GameData.RarityRank(Rarity);
+        public int id; public string name; public float x, y;
+        public string kind = ""; // station 车站 / cave 可以藏身 / crowd 人多 / border 国境 / spring 温泉 / cafe 网吧
+        public NodeDef(int id, string name, float x, float y, string kind = "") { this.id = id; this.name = name; this.x = x; this.y = y; this.kind = kind; }
     }
 
-    public class FusionDef
+    /// <summary>一张地图：吉隆坡，或者一个州。</summary>
+    public class MapDef
     {
-        public string Id, A, B, Result, Rarity, Mechanic, Weakness, Time, GhostCost;
+        public string id, name, rule;
+        public NodeDef[] nodes;
+        public int[][] edges;
+        public int[] safeCandidates; // 可以当安全屋的点
+        public int station;           // 车站（远行从这里出发、到这里）
+        public NodeDef Node(int i) => nodes[i];
+        public IEnumerable<int> Adj(int i)
+        {
+            foreach (var e in edges) { if (e[0] == i) yield return e[1]; else if (e[1] == i) yield return e[0]; }
+        }
+        public bool Linked(int a, int b) => edges.Any(e => (e[0] == a && e[1] == b) || (e[0] == b && e[1] == a));
     }
 
+    /// <summary>权柄卡：每夜最多带 3 张，每张每夜用一次。被动卡带着就生效。</summary>
+    public class CardDef
+    {
+        public string id, name, desc; public bool passive; public bool target; public int ghost;
+        public CardDef(string id, string name, string desc, bool passive = false, bool target = false, int ghost = 0)
+        { this.id = id; this.name = name; this.desc = desc; this.passive = passive; this.target = target; this.ghost = ghost; }
+    }
+
+    /// <summary>血契的一条条文。用契约碎片改写，改了规则就真的变。</summary>
+    public class ClauseDef
+    {
+        public string id, text, rewrite, effect; public int cost, fromNight;
+        public ClauseDef(string id, string text, string rewrite, string effect, int cost, int fromNight = 1)
+        { this.id = id; this.text = text; this.rewrite = rewrite; this.effect = effect; this.cost = cost; this.fromNight = fromNight; }
+    }
+
+    /// <summary>地图上「？」的随机事件（沿用旧的事件表）。</summary>
     public class EventDef
     {
-        public string Id, Pool, Type, Time, Region, Condition, Slots, Scene, Detail, Chain;
-        public int NightMin = 1, NightMax = 30;
-        public List<string> Options = new List<string>();
+        public string Id, Pool, Type, Scene, Detail; public int NightMin = 1, NightMax = 30; public string[] Options;
     }
 
-    [Serializable] public class SceneDef
+    [Serializable] public class NightChoice { public string text; public string result; public string effect; }
+    /// <summary>每一夜开始时手机上的剧情：通告、私信、选择。</summary>
+    [Serializable] public class NightDef
     {
-        public string id; public int night; public float hour;
-        public string title; public string text; public string[] options; public string after;
-        public string district;   // 场景开始时所在的区（空 = 不变）
-        public string place;      // 场景开始时所在的地点（空 = 街上；不写 = 不变）
-        public string next;       // 结束后直接接的下一场（中间的路程时间会补上）
-        public string requires;   // 需要的标记，没有就跳过这一场
-        public string eventId;    // 这一场其实是一个固定发生的事件
-        public string textAway;   // 玩家不在广播区时的另一版（第 5 夜）
-        public string[] optionsAway;
-        public string variantPlace;    // 玩家在这个地点时用另一版（"*" = 任何室内地点）
-        public string variantText;
-        public string[] variantOptions;
-        public SceneVariant[] variants;
-        public float window;          // >0：错过这么多小时就不再发生（例如睡过头） // 按地点分的多个版本："苏棠家"、"*"（任何室内）
+        public int night; public string title; public string image; public string from; public string text;
+        public string effect; public bool checkpoint; public NightChoice[] choices;
     }
-    [Serializable] public class SceneVariant { public string place; public string text; public string[] options; }
-    [Serializable] class SceneFile { public SceneDef[] scenes; }
+    [Serializable] class NightList { public NightDef[] nights; }
 
-    [Serializable] public class PlaceAction { public string text; public float cooldown; public string time; public string cond; }
-    [Serializable] public class PlaceDef
-    {
-        public string id; public string district; public string desc;
-        public PlaceAction[] actions; public float sleepRisk = -1; public string requires; public string open;
-    }
-    [Serializable] class PlaceFile { public PlaceDef[] places; }
-
-    /// <summary>从 Resources/Data 读入全部表。</summary>
     public static class GameData
     {
-        public static readonly string[] Districts =
-            { "茨厂街", "KLCC·武吉免登", "秋杰路", "巴生港", "八打灵再也", "甲洞森林", "Bangsar South" };
-
-        public static List<AbilityDef> Abilities = new List<AbilityDef>();
-        public static List<FusionDef> Fusions = new List<FusionDef>();
         public static List<EventDef> Events = new List<EventDef>();
-        public static List<SceneDef> Scenes = new List<SceneDef>();
-        public static List<PlaceDef> Places = new List<PlaceDef>();
-        public static List<FoeDef> Foes = new List<FoeDef>();
-        public static readonly List<string> LoadErrors = new List<string>();
+        public static List<NightDef> Nights = new List<NightDef>();
         static bool loaded;
 
-        public static int RarityRank(string r) => r switch
+        public static readonly CardDef[] Cards =
         {
-            "普通" => 0, "罕见" => 1, "稀有" => 2, "传说" => 3, _ => 0
+            new CardDef("decoy", "纸人替身", "放下一个纸人。两回合内，发现你的猎人会去追纸人。", target: false, ghost: 0),
+            new CardDef("glimpse", "阴视", "免费看一眼鬼眼，今晚的降头线一直看得见。", ghost: 0),
+            new CardDef("mask", "鸭舌帽和口罩", "被动：猎人要走到你同一格才会发现你。", passive: true),
+            new CardDef("seal", "镇煞符", "贴一张符：身边一格内的猎人定住两回合。", ghost: 1),
+            new CardDef("block", "封路符", "选一个相邻的地点，今晚猎人进不去。", target: true, ghost: 0),
+            new CardDef("bell", "引魂铃", "选两格内的一个地点摇铃。所有猎人忘了你，跑去那里查看两回合。", target: true, ghost: 2),
+            new CardDef("bike", "摩托钥匙", "被动：每夜多走 1 步。", passive: true),
+            new CardDef("copper", "铜铃", "被动：附近有降头线就会响，不开鬼眼也看得见。", passive: true),
         };
+        public static CardDef Card(string id) => Cards.FirstOrDefault(c => c.id == id);
+        public static CardDef CardByName(string name) => Cards.FirstOrDefault(c => c.name == name);
+
+        public static readonly ClauseDef[] Clauses =
+        {
+            new ClauseDef("steps", "持契人每夜只能走 6 步。", "持契人每夜可以走 8 步。", "每夜多 2 步", 1),
+            new ClauseDef("broadcast", "每日三次广播持契人所在之处。", "每日只广播一次持契人所在之处。", "每夜少一个猎人", 2),
+            new ClauseDef("inherit", "凡夺其命者，继承其力。", "凡夺其命者，同受其咒。", "每夜少一个猎人，直播者不再出现", 2),
+            new ClauseDef("border", "持契人不得离开国境。", "持契人可以渡海。", "在柔佛的国境边可以离开（结局）", 2, 15),
+            new ClauseDef("moon", "月圆之夜，持契人化为厉鬼。", "月圆之夜，厉鬼归还立契之人。", "改写结局", 3, 24),
+        };
+
+        static int[] E(int a, int b) => new[] { a, b };
+
+        public static readonly MapDef[] Maps =
+        {
+            new MapDef { id = "kl", name = "吉隆坡", rule = "",
+                nodes = new[] {
+                    new NodeDef(0, "茨厂街", 0.18f, 0.86f), new NodeDef(1, "中央艺术坊", 0.10f, 0.63f), new NodeDef(2, "秋杰", 0.24f, 0.12f),
+                    new NodeDef(3, "武吉免登", 0.55f, 0.48f, "crowd"), new NodeDef(4, "半山芭", 0.44f, 0.80f), new NodeDef(5, "KLCC", 0.82f, 0.24f, "crowd"),
+                    new NodeDef(6, "孟沙", 0.66f, 0.93f), new NodeDef(7, "富都车站", 0.36f, 0.60f, "station"), new NodeDef(8, "甘榜巴鲁", 0.55f, 0.10f),
+                    new NodeDef(9, "敦拉萨", 0.88f, 0.52f), new NodeDef(10, "苏丹街", 0.30f, 0.37f), new NodeDef(11, "安邦路", 0.08f, 0.34f),
+                    new NodeDef(12, "十五碑", 0.70f, 0.72f), new NodeDef(13, "蕉赖", 0.92f, 0.86f) },
+                edges = new[] { E(0,1),E(0,4),E(0,7),E(1,10),E(1,11),E(11,2),E(2,10),E(2,8),E(10,7),E(10,3),E(7,4),E(7,3),E(3,8),E(8,5),E(3,5),E(3,9),E(5,9),E(9,12),E(9,13),E(12,6),E(12,4),E(4,6),E(6,13),E(3,12) },
+                safeCandidates = new[] { 2, 6, 11, 13, 8, 0, 9 }, station = 7 },
+            new MapDef { id = "pahang", name = "彭亨州 · 云顶和文冬", rule = "山上有雾：不开鬼眼时，只看得见身边一格的猎人。",
+                nodes = new[] {
+                    new NodeDef(0, "云顶缆车站", 0.20f, 0.15f), new NodeDef(1, "山上的旧酒店", 0.55f, 0.10f, "cave"), new NodeDef(2, "赌场后门", 0.85f, 0.25f, "crowd"),
+                    new NodeDef(3, "山路弯道", 0.45f, 0.45f), new NodeDef(4, "文冬老街", 0.25f, 0.75f), new NodeDef(5, "温泉", 0.75f, 0.70f, "spring"), new NodeDef(6, "文冬车站", 0.50f, 0.92f, "station") },
+                edges = new[] { E(0,1),E(1,2),E(0,3),E(1,3),E(2,3),E(3,4),E(3,5),E(4,6),E(5,6),E(4,5) },
+                safeCandidates = new[] { 1, 4, 5 }, station = 6 },
+            new MapDef { id = "melaka", name = "马六甲州 · 古城和葡萄牙村", rule = "降头的源头：降头线特别多，开鬼眼的代价比较低。",
+                nodes = new[] {
+                    new NodeDef(0, "鸡场街", 0.20f, 0.20f, "crowd"), new NodeDef(1, "三宝山", 0.70f, 0.12f), new NodeDef(2, "马六甲河畔", 0.45f, 0.40f),
+                    new NodeDef(3, "红屋广场", 0.15f, 0.55f, "crowd"), new NodeDef(4, "葡萄牙村", 0.72f, 0.62f), new NodeDef(5, "老渔村码头", 0.85f, 0.88f, "cave"), new NodeDef(6, "马六甲车站", 0.35f, 0.88f, "station") },
+                edges = new[] { E(0,1),E(0,2),E(1,2),E(0,3),E(2,3),E(2,4),E(1,4),E(4,5),E(3,6),E(6,4),E(6,5) },
+                safeCandidates = new[] { 3, 5, 1 }, station = 6 },
+            new MapDef { id = "perak", name = "霹雳州 · 怡保和金宝", rule = "石灰岩洞：站在洞里，猎人走过也发现不了你。",
+                nodes = new[] {
+                    new NodeDef(0, "旧街场", 0.25f, 0.15f, "crowd"), new NodeDef(1, "怡保旧火车站", 0.70f, 0.15f), new NodeDef(2, "石灰岩洞", 0.50f, 0.40f, "cave"),
+                    new NodeDef(3, "锡矿湖", 0.15f, 0.55f), new NodeDef(4, "采石场", 0.80f, 0.55f), new NodeDef(5, "金宝老街", 0.45f, 0.75f), new NodeDef(6, "怡保车站", 0.80f, 0.90f, "station") },
+                edges = new[] { E(0,1),E(0,2),E(1,2),E(0,3),E(2,3),E(2,4),E(1,4),E(3,5),E(2,5),E(4,6),E(5,6) },
+                safeCandidates = new[] { 0, 3, 5 }, station = 6 },
+            new MapDef { id = "johor", name = "柔佛州 · 新山和边佳兰", rule = "国境：长堤边就是国境线。契约没改写之前，踩上去会被契约拉回来。",
+                nodes = new[] {
+                    new NodeDef(0, "新山市区", 0.30f, 0.20f), new NodeDef(1, "新山夜市", 0.70f, 0.15f, "crowd"), new NodeDef(2, "长堤边", 0.50f, 0.05f, "border"),
+                    new NodeDef(3, "走私码头", 0.80f, 0.50f), new NodeDef(4, "红树林", 0.55f, 0.60f, "cave"), new NodeDef(5, "边佳兰海边", 0.85f, 0.85f), new NodeDef(6, "新山车站", 0.20f, 0.70f, "station") },
+                edges = new[] { E(0,1),E(0,2),E(1,2),E(1,3),E(0,4),E(3,4),E(3,5),E(4,5),E(0,6),E(4,6) },
+                safeCandidates = new[] { 4, 5, 0 }, station = 6 },
+            new MapDef { id = "penang", name = "槟城州 · 乔治市和升旗山", rule = "游客多：在人多的地方，猎人要走到你同一格才认得出你。",
+                nodes = new[] {
+                    new NodeDef(0, "乔治市老巷子", 0.25f, 0.20f), new NodeDef(1, "打铜街", 0.60f, 0.12f), new NodeDef(2, "网吧", 0.85f, 0.35f, "cafe"),
+                    new NodeDef(3, "姓周桥", 0.20f, 0.55f, "crowd"), new NodeDef(4, "升旗山脚", 0.55f, 0.50f, "crowd"), new NodeDef(5, "升旗山顶", 0.80f, 0.80f, "crowd"), new NodeDef(6, "槟城码头", 0.35f, 0.88f, "station") },
+                edges = new[] { E(0,1),E(1,2),E(0,3),E(0,4),E(1,4),E(2,4),E(4,5),E(3,6),E(4,6),E(5,6) },
+                safeCandidates = new[] { 0, 1, 5 }, station = 6 },
+        };
+        public static MapDef Map(string id) => Maps.FirstOrDefault(m => m.id == id) ?? Maps[0];
+
+        // 州与州之间大约要坐几小时车（只是剧情文字）
+        public static string TripText(string from, string to)
+        {
+            if (from == to) return "";
+            string[] order = { "kl", "pahang", "melaka", "perak", "johor", "penang" };
+            int[,] h = { { 0, 2, 3, 3, 4, 5 }, { 2, 0, 4, 3, 5, 5 }, { 3, 4, 0, 5, 3, 6 }, { 3, 3, 5, 0, 7, 2 }, { 4, 5, 3, 7, 0, 8 }, { 5, 5, 6, 2, 8, 0 } };
+            int a = Array.IndexOf(order, from), b = Array.IndexOf(order, to);
+            return a < 0 || b < 0 ? "" : $"大约 {h[a, b]} 小时车程";
+        }
 
         public static void Load()
         {
-            if (loaded) return;
-            loaded = true;
+            if (loaded) return; loaded = true;
+            var nt = Resources.Load<TextAsset>("Data/nights");
+            if (nt != null) Nights = JsonUtility.FromJson<NightList>(nt.text).nights.ToList();
+            var et = Resources.Load<TextAsset>("Data/events_kl_batch1");
+            if (et != null) LoadEvents(et.text);
+        }
 
-            foreach (var d in Read("abilities_kl"))
-                Abilities.Add(new AbilityDef
-                {
-                    Id = d.Get("id"), Name = d.Get("名称"), Rarity = d.Get("稀有度"), Type = d.Get("类型"),
-                    Region = d.Get("地区"), Effect = d.Get("效果"), Weakness = d.Get("弱点"),
-                    GhostCost = d.Get("鬼化代价"), Uses = d.Get("次数"), Up1 = d.Get("强化一阶"), Up2 = d.Get("强化二阶")
-                });
+        public static void LoadNights(string json) { Nights = JsonUtility.FromJson<NightList>(json).nights.ToList(); loaded = true; }
 
-            foreach (var d in Read("fusion_kl"))
-                Fusions.Add(new FusionDef
-                {
-                    Id = d.Get("id"), A = d.Get("权柄A"), B = d.Get("权柄B"), Result = d.Get("融合权柄"),
-                    Rarity = d.Get("稀有度"), Mechanic = d.Get("机制"), Weakness = d.Get("弱点"),
-                    Time = d.Get("融合耗时"), GhostCost = d.Get("融合鬼化")
-                });
-
-            foreach (var d in Read("events_kl_batch1"))
+        public static void LoadEvents(string text)
+        {
+            Events.Clear();
+            foreach (var r in Csv.Parse(text))
             {
-                var e = new EventDef
-                {
-                    Id = d.Get("id"), Pool = d.Get("分类"), Type = d.Get("类型"), Time = d.Get("时间"),
-                    Region = d.Get("区域"), Condition = d.Get("状态条件"), Slots = d.Get("空位"),
-                    Scene = d.Get("场景"), Detail = d.Get("独特细节"), Chain = d.Get("连锁")
-                };
-                foreach (var k in new[] { "选项A", "选项B", "选项C", "选项D" })
-                    if (!string.IsNullOrWhiteSpace(d.Get(k))) e.Options.Add(d.Get(k));
-                var m = Regex.Match(d.Get("夜数"), @"(\d+)\s*[–\-~]\s*(\d+)");
-                if (m.Success) { e.NightMin = int.Parse(m.Groups[1].Value); e.NightMax = int.Parse(m.Groups[2].Value); }
-                if (e.Options.Count == 0) LoadErrors.Add($"事件 {e.Id} 没有选项");
-                Events.Add(e);
+                var pool = r.Get("分类");
+                if (pool == "情报" || pool == "主线") continue;
+                var e = new EventDef { Id = r.Get("id"), Pool = pool, Type = r.Get("类型"), Scene = r.Get("场景"), Detail = r.Get("独特细节") };
+                var n = (r.Get("夜数") ?? "").Replace("-", "–").Split('–');
+                if (n.Length == 2 && int.TryParse(n[0], out var a) && int.TryParse(n[1], out var b)) { e.NightMin = a; e.NightMax = b; }
+                e.Options = new[] { r.Get("选项A"), r.Get("选项B"), r.Get("选项C"), r.Get("选项D") }
+                    .Where(o => !string.IsNullOrWhiteSpace(o) && !o.TrimStart().StartsWith("【") && !o.Contains("需【") && !o.Contains("需要")).ToArray();
+                if (e.Options.Length >= 2) Events.Add(e);
             }
-
-            var sceneText = Resources.Load<TextAsset>("Data/act1_scenes");
-            if (sceneText != null) Scenes = JsonUtility.FromJson<SceneFile>(sceneText.text).scenes.ToList();
-            else LoadErrors.Add("缺少 Data/act1_scenes.json");
-
-            var placeText = Resources.Load<TextAsset>("Data/places_kl");
-            if (placeText != null) Places = JsonUtility.FromJson<PlaceFile>(placeText.text).places.ToList();
-            else LoadErrors.Add("缺少 Data/places_kl.json");
-            var foeText = Resources.Load<TextAsset>("Data/foes_kl");
-            if (foeText != null) Foes = JsonUtility.FromJson<FoeFile>(foeText.text).foes.ToList();
-            else LoadErrors.Add("缺少 Data/foes_kl.json");
-
-            // 融合权柄：也是一个权柄，效果是同时发动两个来源权柄
-            foreach (var f in Fusions)
-            {
-                var a = Abilities.FirstOrDefault(x => x.Name == f.A); var b = Abilities.FirstOrDefault(x => x.Name == f.B);
-                if (a == null || b == null) { LoadErrors.Add($"融合 {f.Id}：找不到【{f.A}】或【{f.B}】"); continue; }
-                int Cost(string c) { var m = System.Text.RegularExpressions.Regex.Match(c ?? "", @"(\d+)"); return m.Success ? int.Parse(m.Groups[1].Value) : 2; }
-                Abilities.Add(new AbilityDef { Id = f.Id, Name = f.Result, Rarity = f.Rarity, Type = a.Type, Region = a.Region,
-                    Effect = $"{f.Mechanic}（同时发动【{f.A}】和【{f.B}】的效果）", Weakness = f.Weakness,
-                    GhostCost = $"+{Mathf.Max(Cost(a.GhostCost), Cost(b.GhostCost)) + 1}%", Uses = a.Uses, Up1 = "", Up2 = "" });
-            }
-            Debug.Log($"[三十夜] 地点 {Places.Count} 个");
-            Debug.Log($"[三十夜] 读入 权柄 {Abilities.Count}、融合 {Fusions.Count}、事件 {Events.Count}、剧情场景 {Scenes.Count}");
-            foreach (var err in LoadErrors) Debug.LogWarning("[三十夜] " + err);
         }
 
-        static List<Dictionary<string, string>> Read(string name)
-        {
-            var ta = Resources.Load<TextAsset>("Data/" + name);
-            if (ta == null) { LoadErrors.Add($"缺少 Data/{name}.csv"); return new List<Dictionary<string, string>>(); }
-            return Csv.Parse(ta.text);
-        }
-
-        public static AbilityDef Ability(string id) => Abilities.FirstOrDefault(a => a.Id == id);
-        public static EventDef Event(string id) => Events.FirstOrDefault(e => e.Id == id);
-        public static PlaceDef Place(string id) => Places.FirstOrDefault(p => p.id == id);
-        public static FoeDef Foe(string id) => Foes.FirstOrDefault(f => f.id == id);
-        public static bool IsFar(string d) => d == "巴生港" || d == "甲洞森林";
-
-        // ---------------- 远行（跨州） ----------------
-        public static readonly (string name, string state, float hours, string note)[] Outstations =
-        {
-            ("云顶高原", "彭亨州", 2f, "山上常年起雾，广播在山上不太准"),
-            ("文冬", "彭亨州", 1.5f, "山脚的小镇，老街和温泉，生姜很出名"),
-            ("马六甲古城", "马六甲州", 3f, "鸡场街、三宝山。阿嫲年轻时去过的地方"),
-            ("葡萄牙村", "马六甲州", 3f, "海边的渔村，烧烤摊，晚上很安静"),
-            ("怡保", "霹雳州", 3f, "旧街场、旧火车站。人少，吃得便宜"),
-            ("金宝", "霹雳州", 2.5f, "一个接一个的旧锡矿湖和石灰岩山"),
-            ("新山市区", "柔佛州", 4f, "看得到新加坡，过不去"),
-            ("边佳兰海边", "柔佛州", 4.5f, "偏僻的海边和红树林，有人做偷渡"),
-            ("乔治市", "槟城州", 5f, "老巷子、网吧多，删照片比较有效"),
-            ("升旗山", "槟城州", 5f, "山顶看得到整个槟岛，游客很多"),
-        };
-        public static bool IsOutstation(string d) => Outstations.Any(o => o.name == d);
-        public static string StateOf(string d) { foreach (var o in Outstations) if (o.name == d) return o.state; return "吉隆坡"; }
-        // 外州之间直接走，不用绕回吉隆坡（大约的公路车程）
-        static readonly (string a, string b, float h)[] Routes =
-        {
-            ("彭亨州", "马六甲州", 3.5f), ("彭亨州", "霹雳州", 3f), ("彭亨州", "柔佛州", 5f), ("彭亨州", "槟城州", 5f),
-            ("马六甲州", "霹雳州", 4.5f), ("马六甲州", "柔佛州", 3f), ("马六甲州", "槟城州", 6f),
-            ("霹雳州", "柔佛州", 6.5f), ("霹雳州", "槟城州", 2f), ("柔佛州", "槟城州", 8f),
-        };
-        static float Between(string a, string b)
-        {
-            string sa = StateOf(a), sb = StateOf(b);
-            if (sa == sb) return 1f; // 同一个州里，搭 Grab 大约一小时
-            foreach (var r in Routes) if ((r.a == sa && r.b == sb) || (r.a == sb && r.b == sa)) return r.h;
-            return OutHours(a) + OutHours(b);
-        }
-        static float OutHours(string d) { foreach (var o in Outstations) if (o.name == d) return o.hours; return 0; }
-        static readonly string[][] Adjacent =
-        {
-            new[] { "茨厂街", "KLCC·武吉免登" }, new[] { "茨厂街", "秋杰路" }, new[] { "茨厂街", "Bangsar South" },
-            new[] { "KLCC·武吉免登", "秋杰路" }, new[] { "Bangsar South", "八打灵再也" },
-        };
-        /// <summary>搭 Grab 的时间：隔壁区 30 分钟，其他区 1 小时，巴生港和甲洞森林 1.5 小时。</summary>
-        public static float TravelHours(string a, string b)
-        {
-            if (a == b) return 0;
-            if (IsOutstation(a) && IsOutstation(b)) return Between(a, b);
-            if (IsOutstation(a) || IsOutstation(b)) return OutHours(a) + OutHours(b);
-            if (IsFar(a) || IsFar(b)) return 1.5f;
-            return Adjacent.Any(p => (p[0] == a && p[1] == b) || (p[0] == b && p[1] == a)) ? 0.5f : 1f;
-        }
-        public static string TravelText(float h) => h < 1 ? $"{h * 60:0} 分钟" : $"{h:0.#} 小时";
+        public static NightDef Night(int n) => Nights.FirstOrDefault(x => x.night == n);
     }
 }

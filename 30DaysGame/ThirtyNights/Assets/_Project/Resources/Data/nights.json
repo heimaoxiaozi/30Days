@@ -1,0 +1,452 @@
+{
+ "nights": [
+  {
+   "night": 1,
+   "title": "中元",
+   "image": "loc_chinatown",
+   "from": "",
+   "text": "农历七月十五。茨厂街的路边全是烧衣的铁桶，火光一跳一跳。\n\n你回到老店屋，二楼的陈伯拿着菜刀站在楼梯口。他欠大耳窿的钱，手在抖。\n\n「对不起……他们说杀了你，什么债都没有了。」",
+   "effect": "",
+   "checkpoint": true,
+   "choices": [
+    {
+     "text": "把门关上，从后巷走",
+     "result": "你没有回头。他在楼梯上哭出声来。今晚，你得自己找地方过夜。",
+     "effect": ""
+    },
+    {
+     "text": "跟他说：「陈伯，你砍不下手的。」",
+     "result": "他把刀放下了。「快走……他们很快就到。」",
+     "effect": "exposure+5"
+    }
+   ]
+  },
+  {
+   "night": 2,
+   "title": "群组",
+   "image": "loc_kopitiam",
+   "from": "住户群组",
+   "text": "「这个是不是住茨厂街那间？」\n「报警啦。」\n「报什么警，悬赏比警察快。」\n\n你退出了所有群组。手机还在一直震。",
+   "effect": "",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 3,
+   "title": "阿慧的消息",
+   "image": "loc_office",
+   "from": "阿慧",
+   "text": "「你的手提电脑还在桌上，IT 明天就收走。今晚十点 B2 停车场，我帮你拿下来。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "相信她",
+     "result": "「你……小心一点。」她把电脑交给你的时候，手是冰的。停车场里有人在等。",
+     "effect": "exposure+10;life+1"
+    },
+    {
+     "text": "不去",
+     "result": "你没有回她。半小时后，公司停车场的直播上了热搜：一群人拿着铁棍在等你。",
+     "effect": ""
+    }
+   ]
+  },
+  {
+   "night": 4,
+   "title": "预付款",
+   "image": "loc_ss2_night_market",
+   "from": "",
+   "text": "一个少年拍了你一张照片，手机马上「叮」了一声——银行 App 进账 RM 500。\n\n悬赏开始按照片付钱了。每一个路人都是眼睛。",
+   "effect": "card:bike",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 5,
+   "title": "直播围猎",
+   "image": "foe_crowd",
+   "from": "热搜第一",
+   "text": "#今晚抓鬼 猎鬼阿杰 LIVE，观看人数 8 万。\n\n他在街上一间一间地翻垃圾桶。弹幕在投票：先砍手还是先砍脚。\n\n今晚看到「直播者」，躲远一点。他一发现你，全城都会知道。",
+   "effect": "",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 6,
+   "title": "降头小店",
+   "image": "loc_bomoh_shop",
+   "from": "降头小店老板",
+   "text": "「你阿嫲押的不是钱。三代的约，到期就要收。」\n\n他看了你很久，从抽屉里拿出一叠黄色的符。「拿去。不收钱。我欠她的。」",
+   "effect": "card:seal",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 7,
+   "title": "接管",
+   "image": "loc_sid_building",
+   "from": "特别事务署公告",
+   "text": "即日起，候选人马影彬一案由本署全权接管。民众请勿私自行动。\n\n这是政府第一次承认你的存在。\n\n苏棠打来电话：「我弟在医院。我能帮你什么？」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "「不要靠近我。」",
+     "result": "她沉默了很久。「好。可是你需要的时候，打给我。」",
+     "effect": "苏棠+1"
+    },
+    {
+     "text": "「帮我找一个能睡的地方。」",
+     "result": "她发来一个地址：她表姐的空房子。「钥匙在门口的花盆下面。」",
+     "effect": "苏棠+1;life+1"
+    }
+   ]
+  },
+  {
+   "night": 8,
+   "title": "封条",
+   "image": "loc_my_room",
+   "from": "",
+   "text": "你的房间被贴了封条。门上用红漆写着两个字：「厉鬼」。\n\n手机收到一条陌生号码的短信：\n「你不是第一个。——七」",
+   "effect": "",
+   "checkpoint": true,
+   "choices": []
+  },
+  {
+   "night": 9,
+   "title": "新条文",
+   "image": "scene_second_notice",
+   "from": "终夜通告",
+   "text": "0:00，所有屏幕又亮了一次：\n【条文】候选人不得离开国境。\n\n你第一次意识到：通告不是新闻，是规则。而规则，是写在某张纸上的。",
+   "effect": "card:block",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 10,
+   "title": "神台下的地砖",
+   "image": "loc_grandma_shop",
+   "from": "",
+   "text": "你回到阿嫲关了八年的香烛店，撬开神台下的地砖。\n\n一个封着红布的瓷瓶，和半张用血写的契纸。",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "打开瓶子",
+     "result": "一阵冷风从瓶口出来。从今晚起，有个小男孩一直跟在你后面三步远。只有你看得见他。",
+     "effect": "frag+1;ghost+5;flag:鬼童"
+    },
+    {
+     "text": "只拿契纸，把瓶子封回去",
+     "result": "你把契纸夹进外套内袋。纸是温的。",
+     "effect": "frag+1"
+    }
+   ]
+  },
+  {
+   "night": 11,
+   "title": "中央医院",
+   "image": "loc_hospital",
+   "from": "苏棠",
+   "text": "「医生说我弟要换肾。RM 48,000。我……我不是要你给钱。我只是不知道还能跟谁说。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "陪她坐到天亮",
+     "result": "你们坐在走廊的塑料椅上，谁都没说话。她靠在你肩上睡着了。",
+     "effect": "苏棠+2"
+    },
+    {
+     "text": "「我会想办法。」",
+     "result": "她看着你，眼睛红了。「你自己都快死了。」",
+     "effect": "苏棠+1"
+    }
+   ]
+  },
+  {
+   "night": 12,
+   "title": "陈伯",
+   "image": "loc_container_yard",
+   "from": "老鬼",
+   "text": "一张照片：陈伯被绑在巴生港的货柜里。\n「他的债我买了。拿你邻居的地址来换。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "不理他",
+     "result": "第二天，陈伯的名字出现在新闻的最下面一行。你关掉手机。",
+     "effect": "ghost+3"
+    },
+    {
+     "text": "回他：「你会后悔的。」",
+     "result": "「我等你。」老鬼回了一个笑脸。今晚猎人特别多。",
+     "effect": "exposure+10"
+    }
+   ]
+  },
+  {
+   "night": 13,
+   "title": "三宝山的名字",
+   "image": "loc_bomoh_shop",
+   "from": "降头小店老板",
+   "text": "他认出了契纸上的印：「马六甲，三宝山，黄师傅。一九七二年。」\n\n他把一个旧铜铃塞到你手里：「降头线靠近，它会响。」",
+   "effect": "card:copper",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 14,
+   "title": "旧案",
+   "image": "loc_kopitiam",
+   "from": "茶室 Uncle",
+   "text": "「二〇一四年，也有一个。叫林知远。官方说失踪。」\n「那宗案的负责人，是一个年轻警官，姓陈。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 15,
+   "title": "鬼门关前夜",
+   "image": "char_chenyan",
+   "from": "陈砚",
+   "text": "她一个人站在路灯下，没有带枪。\n\n「上面要我亲手杀你，由我继承。第 29 夜跟我回署里自首，我保住苏棠一家。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "「我考虑。」",
+     "result": "她点了点头，转身走了。走到一半，又回头看了你一眼。",
+     "effect": "陈砚+1"
+    },
+    {
+     "text": "「你当年也是这样跟林知远说的吗？」",
+     "result": "她的脸一下子白了。「……他没有活到自首那天。」",
+     "effect": "陈砚+2;flag:知道旧案"
+    }
+   ]
+  },
+  {
+   "night": 16,
+   "title": "湿巴刹",
+   "image": "char_laogui",
+   "from": "老鬼",
+   "text": "「月圆那晚让我动手。你家人一辈子的钱，我付。」\n\n同一天，特别事务署成立「破煞组」：黑色战术服，胸前挂着一串铜钱。他们看不见你，你也看不见他们——除非你睁开鬼眼。",
+   "effect": "",
+   "checkpoint": true,
+   "choices": []
+  },
+  {
+   "night": 17,
+   "title": "第二条通告",
+   "image": "char_aqi",
+   "from": "终夜通告",
+   "text": "【终夜通告】候选人吴启发（阿七）将于下一个月圆之夜化为厉鬼。\n\n短信：「我在码头。我们聊聊。——七」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "回他：「明晚。」",
+     "result": "「好。别带人来。」",
+     "effect": "阿七+1"
+    },
+    {
+     "text": "不回",
+     "result": "他又发了一条：「你会回的。」",
+     "effect": ""
+    }
+   ]
+  },
+  {
+   "night": 18,
+   "title": "三宝山",
+   "image": "scene_melaka_grave",
+   "from": "娘惹徒弟",
+   "text": "黄师傅已经死了。他的徒弟翻开一本账簿，念出阿嫲的那一页：\n「以第三代满二十七岁之中元为期，第三代之命，抵前两代之福。」\n\n她撕下那一页给你。「拿去。纸会认得写它的人。」",
+   "effect": "frag+1",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 19,
+   "title": "处决令",
+   "image": "char_chenyan",
+   "from": "陈砚",
+   "text": "她把手机推到你面前：处决令。「阿七一出现，上面就慌了。月圆前，一定要有人继承。」\n「我不想是我。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 20,
+   "title": "规约屋",
+   "image": "scene_ledger_house",
+   "from": "",
+   "text": "凌晨三点，有白蜡烛的门后面。\n\n墙上写满条文。那个小男孩第一次开口：「阿嫲说，你会来。」\n\n第七条：「血亲自愿代偿，债转其身。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "把条文读完",
+     "result": "你读到天亮。最后一条被烧掉了一半：「候选人于月圆之夜，亲笔……」",
+     "effect": "frag+1;ghost+5;card:bell"
+    },
+    {
+     "text": "牵起他的手离开",
+     "result": "他的手很冷。走出门的时候，他说：「下次再来。」",
+     "effect": "frag+1;card:bell"
+    }
+   ]
+  },
+  {
+   "night": 21,
+   "title": "五十万",
+   "image": "char_sutang",
+   "from": "苏棠",
+   "text": "「老鬼找过我。他出五十万，要你的位置。」\n「我没有答应。我只是……想让你知道。」",
+   "effect": "苏棠+1",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 22,
+   "title": "替换",
+   "image": "loc_abandoned_lab",
+   "from": "",
+   "text": "PJ 的废弃实验楼。守夜会画的阵，中间贴着林知远的照片。\n\n旁边是你的照片。下面写着两个字：「替换」。",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "质问林知微",
+     "result": "「我只是想把我哥换回来。」她哭了。「对不起。」",
+     "effect": "林知微+1;frag+1"
+    },
+    {
+     "text": "毁掉阵图",
+     "result": "粉笔灰扬起来。你听见很远的地方，有人尖叫了一声。",
+     "effect": "frag+1;ghost+5"
+    }
+   ]
+  },
+  {
+   "night": 23,
+   "title": "背叛",
+   "image": "scene_betrayal",
+   "from": "",
+   "text": "21:00。你最信任的人，把你的位置发了出去。\n\n手机上同时跳出十几个陌生号码的定位共享。今晚，所有猎人一开始就知道你在哪。",
+   "effect": "exposure+25",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 24,
+   "title": "最后一周",
+   "image": "foe_foreign",
+   "from": "热搜第一",
+   "text": "#外国赏金猎人入境 #悬赏翻倍\n\n最后七夜。整个半岛都在找你。",
+   "effect": "",
+   "checkpoint": true,
+   "choices": []
+  },
+  {
+   "night": 25,
+   "title": "码头",
+   "image": "loc_fishing_pier",
+   "from": "老鬼",
+   "text": "「你知道为什么大家都等到最后一刻吗？谁杀你，谁就接手剩下的倒数。最后一分钟动手，只要被追一分钟。」\n\n「可是规约屋写着：继承的人，接手的是同一笔账。」你说。他愣住了。",
+   "effect": "exposure-10",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 26,
+   "title": "父亲",
+   "image": "loc_kepong_forest",
+   "from": "",
+   "text": "甲洞森林的旧锡矿工寮。一个白头发的男人坐在门口，他的影子也慢了半秒。\n\n「债是我的。我逃了，所以落到你身上。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "听他说完",
+     "result": "他讲了一整夜。天亮的时候，他说：「月圆那晚，来这里找我。」",
+     "effect": "flag:见过父亲;frag+1"
+    },
+    {
+     "text": "「你为什么丢下我？」",
+     "result": "他没有回答。你走的时候，他在后面喊你的小名。",
+     "effect": "flag:见过父亲"
+    }
+   ]
+  },
+  {
+   "night": 27,
+   "title": "阿七",
+   "image": "char_aqi",
+   "from": "阿七",
+   "text": "「两个候选人合成一个，就不用死。」\n他笑了一下：「当然，也可能两个一起变鬼。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "「我不赌。」",
+     "result": "「那就各自保重。」他把一张契约碎片丢给你。「我拿着也没用。」",
+     "effect": "frag+1;阿七+1"
+    },
+    {
+     "text": "「你先证明给我看。」",
+     "result": "「月圆那晚，你就知道。」",
+     "effect": "阿七+1"
+    }
+   ]
+  },
+  {
+   "night": 28,
+   "title": "封城",
+   "image": "scene_lockdown",
+   "from": "特别事务署",
+   "text": "巴生谷全面封锁。MRT 和 LRT 全线停运，主要路口设路障，无人机整夜巡逻。\n\n最后两夜，你想和谁一起过？",
+   "effect": "",
+   "checkpoint": false,
+   "choices": [
+    {
+     "text": "苏棠",
+     "result": "她把表姐家的钥匙又给了你一次。",
+     "effect": "苏棠+2"
+    },
+    {
+     "text": "陈砚",
+     "result": "「如果最后要有人动手，」她说，「我希望是我，不是别人。」",
+     "effect": "陈砚+2"
+    },
+    {
+     "text": "一个人",
+     "result": "你把手机关了。城市很安静。",
+     "effect": "ghost+5"
+    }
+   ]
+  },
+  {
+   "night": 29,
+   "title": "前夜",
+   "image": "scene_lantern",
+   "from": "",
+   "text": "中秋前夜。整条街都挂上了灯笼。\n\n小男孩坐在你旁边：「明天，阿嫲的约就满了。」",
+   "effect": "",
+   "checkpoint": false,
+   "choices": []
+  },
+  {
+   "night": 30,
+   "title": "月圆",
+   "image": "scene_full_moon",
+   "from": "终夜通告",
+   "text": "最后一夜，没有静默期。\n\n撑到天亮之前，你得活着走到一个安全的地方。",
+   "effect": "",
+   "checkpoint": false,
+   "choices": []
+  }
+ ]
+}
