@@ -74,7 +74,7 @@ namespace ThirtyNights
             float h = S.awakeHours;
             string now = h > 24 ? "每 30 分钟体力、理智各 -3，所有判定 -10%。" : h > 16 ? "每 30 分钟体力、理智各 -2。" : h > 8 ? "每 30 分钟体力、理智各 -1。" : "";
             int next = (Mathf.FloorToInt(h / 8f) + 1) * 8;
-            return now + $"再过 {next - h:0.#} 小时，理智 -{5 * (next / 8)}" + (next <= 24 ? "，之后扣得更快。" : "。");
+            return now + $"再过 {next - h:0.#} 小时，理智 -{5 * (next / 8)}" + (next <= 24 ? "，之后扣得更快。" : "。") + "要睡满 6 小时才会清零。";
         }
 
         void Done(string title, string body, List<string> changes = null)
@@ -363,7 +363,7 @@ namespace ThirtyNights
             {
                 int hh = h;
                 p.Choices.Add(new Choice($"睡 {h} 小时", () => Sleep(hh, risk),
-                    $"体力 +{h * 8} · 理智 +{h * 3}" + (h >= 6 ? " · 伤势 -1" : "")));
+                    $"体力 +{h * 8} · 理智 +{h * 3}" + (h >= 6 ? " · 伤势 -1 · 疲劳清零" : " · 小睡：疲劳不会清零")));
             }
             p.Choices.Add(new Choice("算了，不睡", Hub));
             return p;
@@ -482,7 +482,9 @@ namespace ThirtyNights
         {
             int heat = S.GetHeat(S.district);
             Advance(hours, sleeping: true);
-            S.awakeHours = 0; S.hideStreak = 0;
+            S.hideStreak = 0;
+            // 要睡满 6 小时，疲劳才会清零；睡不够只是小睡，醒着的时数接着算
+            if (hours >= 6) S.awakeHours = 0;
             // 热度高的时候睡不安稳：恢复减半
             bool restless = heat >= 40;
             int st = restless ? hours * 4 : hours * 8, sa = restless ? hours * 1 : hours * 3;
@@ -490,6 +492,7 @@ namespace ThirtyNights
             S.sanity = Mathf.Min(100, S.sanity + sa);
             var ch = new List<string> { $"体力 +{st}", $"理智 +{sa}" };
             if (restless) ch.Add("睡不安稳");
+            if (hours < 6) ch.Add($"睡不够 6 小时，疲劳没有消除（已经醒着 {S.awakeHours:0.#} 小时）");
             if (hours >= 6 && S.wounds > 0) { S.wounds--; ch.Add("伤势 -1"); }
             if (S.place == "廉价旅社") S.flags.Remove("旅社房间");
             // 同一个地方连续睡：邻居和楼下的人开始记住你进出的时间
@@ -684,7 +687,7 @@ namespace ThirtyNights
         {
             var r = Rules.Resolve(option, S, id);
             Advance(r.Hours, r.Sleep);
-            if (r.Sleep) S.awakeHours = 0;
+            if (r.Sleep && r.Hours >= 6f) S.awakeHours = 0;
             if (!string.IsNullOrEmpty(r.MoveTo))
             {
                 string to = r.MoveTo;
