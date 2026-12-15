@@ -538,28 +538,28 @@ namespace ThirtyNights
         void BreathGame(BreathInfo info)
         {
             var box = NewImage("Breath", content, new Color32(0x0C, 0x09, 0x0D, 0xFF)); box.sprite = FX.Round; box.type = Image.Type.Sliced; box.pixelsPerUnitMultiplier = 1.4f;
-            var le = box.gameObject.AddComponent<LayoutElement>(); le.minHeight = 900; le.preferredHeight = 900;
+            var le = box.gameObject.AddComponent<LayoutElement>(); le.minHeight = 1150; le.preferredHeight = 1150;
             var br = box.rectTransform;
             // 上面：3D 小巷
             var stageGo = new GameObject("Stage", typeof(RectTransform), typeof(RawImage));
             stageGo.transform.SetParent(br, false);
             var stage = stageGo.GetComponent<RawImage>(); stage.raycastTarget = false;
-            var sR = stage.rectTransform; sR.anchorMin = new Vector2(0.02f, 0.40f); sR.anchorMax = new Vector2(0.98f, 0.985f); sR.offsetMin = sR.offsetMax = Vector2.zero;
+            var sR = stage.rectTransform; sR.anchorMin = new Vector2(0.02f, 0.35f); sR.anchorMax = new Vector2(0.98f, 0.985f); sR.offsetMin = sR.offsetMax = Vector2.zero;
             stage.texture = board3d.StageStart(gm.CatcherType);
             var counter = NewText("Count", sR, 44, TextMain, TextAnchor.MiddleCenter);
             var cr = counter.rectTransform; cr.anchorMin = new Vector2(0, 0.84f); cr.anchorMax = new Vector2(1, 0.99f); cr.offsetMin = cr.offsetMax = Vector2.zero;
             var csh = counter.gameObject.AddComponent<Outline>(); csh.effectColor = new Color(0, 0, 0, 0.9f); csh.effectDistance = new Vector2(2, -2);
             // 中间：心跳槽（圆角、内凹）
             var bar = NewImage("Bar", br, new Color32(0x1A, 0x1D, 0x26, 0xFF)); bar.sprite = FX.Round; bar.type = Image.Type.Sliced; bar.pixelsPerUnitMultiplier = 2.4f;
-            var barR = bar.rectTransform; barR.anchorMin = new Vector2(0.07f, 0.29f); barR.anchorMax = new Vector2(0.93f, 0.36f); barR.offsetMin = barR.offsetMax = Vector2.zero;
+            var barR = bar.rectTransform; barR.anchorMin = new Vector2(0.07f, 0.25f); barR.anchorMax = new Vector2(0.93f, 0.30f); barR.offsetMin = barR.offsetMax = Vector2.zero;
             var bol = bar.gameObject.AddComponent<Outline>(); bol.effectColor = new Color(0.73f, 0.5f, 0.26f, 0.8f); bol.effectDistance = new Vector2(2, -2);
             var zone = NewImage("Zone", barR, new Color32(0x3F, 0xD0, 0x8A, 0xE6)); zone.sprite = FX.Round; zone.type = Image.Type.Sliced; zone.pixelsPerUnitMultiplier = 2.4f;
             var marker = NewImage("Marker", barR, Color.white);
             var hint = NewText("Hint", br, 26, TextDim, TextAnchor.MiddleCenter); hint.text = Nb("白线落进绿色的时候按下去。失误越多，他走得越近。");
-            var hr2 = hint.rectTransform; hr2.anchorMin = new Vector2(0, 0.365f); hr2.anchorMax = new Vector2(1, 0.40f); hr2.offsetMin = hr2.offsetMax = Vector2.zero;
+            var hr2 = hint.rectTransform; hr2.anchorMin = new Vector2(0, 0.305f); hr2.anchorMax = new Vector2(1, 0.345f); hr2.offsetMin = hr2.offsetMax = Vector2.zero;
             // 下面：黑漆按钮
             var btnImg = NewImage("Press", br, new Color32(0x2A, 0x0E, 0x12, 0xFF)); btnImg.sprite = FX.Round; btnImg.type = Image.Type.Sliced; btnImg.pixelsPerUnitMultiplier = 1.2f;
-            var bR = btnImg.rectTransform; bR.anchorMin = new Vector2(0.16f, 0.04f); bR.anchorMax = new Vector2(0.84f, 0.25f); bR.offsetMin = bR.offsetMax = Vector2.zero;
+            var bR = btnImg.rectTransform; bR.anchorMin = new Vector2(0.16f, 0.04f); bR.anchorMax = new Vector2(0.84f, 0.21f); bR.offsetMin = bR.offsetMax = Vector2.zero;
             var bbo = btnImg.gameObject.AddComponent<Outline>(); bbo.effectColor = Accent; bbo.effectDistance = new Vector2(3, -3);
             var bt = NewText("PressText", bR, 56, Color.white, TextAnchor.MiddleCenter); bt.text = "<b>屏 住</b>"; Stretch(bt.rectTransform);
             var btn = btnImg.gameObject.AddComponent<Button>(); btn.targetGraphic = btnImg;

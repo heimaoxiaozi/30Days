@@ -660,24 +660,30 @@ namespace ThirtyNights
                 var cg = new GameObject("StageCam"); stageCam = cg.AddComponent<Camera>();
                 stageCam.clearFlags = CameraClearFlags.SolidColor; stageCam.backgroundColor = new Color(0.02f, 0.015f, 0.03f);
                 stageCam.cullingMask = 1 << Layer; stageCam.fieldOfView = 40f; stageCam.nearClipPlane = 0.2f; stageCam.farClipPlane = 30f;
-                StageRT = new RenderTexture(1000, 560, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
-                stageCam.targetTexture = StageRT; stageCam.aspect = 1000f / 560f;
+                StageRT = new RenderTexture(1000, 740, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
+                stageCam.targetTexture = StageRT; stageCam.aspect = 1000f / 740f;
             }
             stageCam.transform.SetParent(stageRoot, false);
-            stageCam.transform.localPosition = new Vector3(1.1f, 1.25f, -2.6f);
-            stageCam.transform.LookAt(stageRoot.TransformPoint(new Vector3(-0.1f, 0.55f, 2.2f)));
+            stageCam.transform.localPosition = new Vector3(0.9f, 2.1f, -3.0f);
+            stageCam.transform.LookAt(stageRoot.TransformPoint(new Vector3(-0.1f, 0.4f, 3.2f)));
             stageCam.enabled = true;
             var sr = stageRoot;
             // 地面、两边的墙、远处的街灯
             Prim(PrimitiveType.Cube, sr, new Vector3(0, -0.05f, 4), new Vector3(5f, 0.1f, 14f), new Color(0.55f, 0.55f, 0.7f), groundTex, new Vector2(3, 8));
+            // 两边：一排老楼（Kenney City Kit），没有模型时退回深色的墙
+            string[] row = { "building-a", "building-c", "building-b", "building-h", "building-d", "building-a", "building-c", "building-b", "building-d", "building-h" };
             for (int k = -1; k <= 1; k += 2)
-                Prim(PrimitiveType.Cube, sr, new Vector3(k * 1.9f, 1.6f, 4), new Vector3(0.4f, 3.2f, 14f), new Color(0.8f, 0.8f, 0.95f), windowTex, new Vector2(6, 3));
+                for (int z = 0; z < row.Length; z++)
+                {
+                    var bgo = CityModel("Commercial/" + row[(z + (k > 0 ? 3 : 0)) % row.Length], sr, new Vector3(k * 2.0f, 0, -1.5f + z * 1.05f), Quaternion.Euler(0, k > 0 ? -90f : 90f, 0), new Vector3(1.1f, 1.5f, 1.1f), new Color(0.36f, 0.37f, 0.48f));
+                    if (bgo == null) Prim(PrimitiveType.Cube, sr, new Vector3(k * 2.0f, 1.2f, -1.5f + z * 1.05f), new Vector3(0.9f, 2.4f, 1.0f), new Color(0.12f, 0.12f, 0.16f));
+                }
             CityModel("dumpster", sr, new Vector3(0.25f, 0, 0.15f), Quaternion.Euler(0, 90, 0), Vector3.one * 1.1f, new Color(0.45f, 0.5f, 0.45f));
             CityModel("light-curved", sr, new Vector3(-1.5f, 0, 6.5f), Quaternion.Euler(0, 90, 0), Vector3.one * 1.6f, new Color(0.5f, 0.5f, 0.55f));
             Glow(sr, new Vector3(-1.0f, 2.2f, 6.5f), 2.2f, new Color(1f, 0.25f, 0.3f, 0.35f), glowTex, false);
             Glow(sr, new Vector3(-0.9f, 0.02f, 6.5f), 2.6f, new Color(1f, 0.3f, 0.3f, 0.35f));
             // 你：蹲在垃圾桶后面
-            var me = Pawn(sr, new Vector3(0.75f, 0, -0.35f), new Color(0.3f, 0.95f, 0.85f), 1.6f, true);
+            var me = Pawn(sr, new Vector3(0.95f, 0, 0.55f), new Color(0.3f, 0.95f, 0.85f), 1.1f, true);
             me.localScale = new Vector3(1f, 0.78f, 1f);
             var rig = me.GetComponent<PawnRig>(); if (rig != null && rig.body != null) rig.body.localRotation = Quaternion.Euler(0, 20f, 0);
             Destroy(rig);
