@@ -184,23 +184,47 @@ namespace ThirtyNights
                 else if (r < 0.5) CityModel("electricity-pole", staticRoot, pts[i] + new Vector3(-0.55f, 0, -0.4f), Quaternion.Euler(0, 30, 0), Vector3.one * 1.5f, new Color(0.7f, 0.65f, 0.6f));
             }
 
-            // 大楼：避开地点和路，随机高低
+            // 大楼：Kenney City Kit (Commercial) 的建筑；市中心（KLCC 一带）放高楼，其他地方放矮楼；正面朝最近的路
             var rnd = new System.Random(m.id.GetHashCode());
-            int placed = 0;
-            for (int tries = 0; tries < 900 && placed < (m.id == "kl" ? 110 : 70); tries++)
+            string[] low = { "building-a", "building-b", "building-c", "building-d", "building-e", "building-h", "building-k" };
+            string[] mid = { "building-f", "building-g", "building-i", "building-j", "building-l", "building-n" };
+            string[] tall = { "building-m", "building-skyscraper-a", "building-skyscraper-b", "building-skyscraper-c", "building-skyscraper-d", "building-skyscraper-e" };
+            Vector3 hub = m.id == "kl" ? World(m.Node(5)) : (m.id == "penang" ? World(m.Node(1)) : new Vector3(0, 0, Scale * 0.6f));
+            int placed = 0; var spots = new List<(Vector3 p, float r)>();
+            for (int tries = 0; tries < 1400 && placed < (m.id == "kl" ? 95 : 60); tries++)
             {
-                var p = new Vector3((float)(rnd.NextDouble() - 0.5) * Scale * 1.5f, 0, (float)(rnd.NextDouble() - 0.5) * Scale * 1.5f);
-                float w = 0.35f + (float)rnd.NextDouble() * 0.5f, d = 0.35f + (float)rnd.NextDouble() * 0.5f;
-                float clear = Mathf.Max(w, d) * 0.7f + 0.55f;
-                if (pts.Any(q => (q - p).magnitude < clear + 0.25f)) continue;
-                if (m.edges.Any(e => DistSeg(p, pts[e[0]], pts[e[1]]) < clear)) continue;
-                float edgeFade = Mathf.Clamp01(1.4f - new Vector2(p.x, p.z).magnitude / (Scale * 0.55f));
-                float h = (0.3f + (float)rnd.NextDouble() * 1.6f) * (0.6f + edgeFade);
-                if (rnd.NextDouble() < 0.05) h *= 2.2f;
-                float shade = 0.75f + (float)rnd.NextDouble() * 0.35f;
-                Prim(PrimitiveType.Cube, staticRoot, p + new Vector3(0, h / 2, 0), new Vector3(w, h, d), new Color(shade, shade, shade * 1.1f), windowTex, new Vector2(1, Mathf.Max(1, Mathf.Round(h))));
-                Prim(PrimitiveType.Cube, staticRoot, p + new Vector3(0, h + 0.01f, 0), new Vector3(w * 1.02f, 0.02f, d * 1.02f), new Color(0.16f, 0.17f, 0.22f));
-                placed++;
+                var p = new Vector3((float)(rnd.NextDouble() - 0.5) * Scale * 1.55f, 0, (float)(rnd.NextDouble() - 0.5) * Scale * 1.6f);
+                float near = (p - hub).magnitude;
+                string[] set = near < 2.6f ? (rnd.NextDouble() < 0.7 ? tall : mid) : near < 5f ? (rnd.NextDouble() < 0.55 ? mid : low) : low;
+                string name = set[rnd.Next(set.Length)];
+                float sc = 0.55f + (float)rnd.NextDouble() * 0.15f;
+                float rad = (name.StartsWith("building-skyscraper") || name == "building-m" ? 0.68f : name == "building-j" || name == "building-k" || name == "building-n" || name == "building-e" ? 1.0f : 0.55f) * sc;
+                if (pts.Any(q => (q - p).magnitude < rad + 0.55f)) continue;
+                if (m.edges.Any(e => DistSeg(p, pts[e[0]], pts[e[1]]) < rad + 0.32f)) continue;
+                if (spots.Any(o => (o.p - p).magnitude < o.r + rad + 0.05f)) continue;
+                // 正面朝最近的路
+                Vector3 best = p + Vector3.back; float bd = 999;
+                foreach (var e in m.edges)
+                {
+                    var a = pts[e[0]]; var ab = pts[e[1]] - a; float k = Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude);
+                    var q = a + ab * k; float d = (q - p).magnitude; if (d < bd) { bd = d; best = q; }
+                }
+                var face = best - p; face.y = 0; if (face.sqrMagnitude < 0.0001f) face = Vector3.back;
+                float yaw = Mathf.Round(Quaternion.LookRotation(face.normalized).eulerAngles.y / 90f) * 90f;
+                float shade = 0.36f + (float)rnd.NextDouble() * 0.1f;
+                var bgo = CityModel("Commercial/" + name, staticRoot, p, Quaternion.Euler(0, yaw, 0), Vector3.one * sc, new Color(shade, shade * 1.03f, shade * 1.25f));
+                if (bgo == null)
+                {
+                    float h = 0.3f + (float)rnd.NextDouble() * 1.6f; float w = rad * 1.4f;
+                    Prim(PrimitiveType.Cube, staticRoot, p + new Vector3(0, h / 2, 0), new Vector3(w, h, w), new Color(0.8f, 0.8f, 0.9f), windowTex, new Vector2(1, Mathf.Max(1, Mathf.Round(h))));
+                }
+                else if (rnd.NextDouble() < 0.35)
+                {
+                    // 有些窗户还亮着灯
+                    var fwd = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+                    Glow(staticRoot, p + fwd * (rad * 0.85f) + Vector3.up * (0.25f + (float)rnd.NextDouble() * 0.5f), 0.35f, rnd.NextDouble() < 0.3 ? new Color(1f, 0.3f, 0.35f, 0.55f) : new Color(1f, 0.8f, 0.45f, 0.5f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                }
+                spots.Add((p, rad)); placed++;
             }
             if (m.id == "kl") // 双峰塔
             {
@@ -225,14 +249,15 @@ namespace ThirtyNights
             FrameCamera();
         }
 
-        static Texture2D cityTex;
+        static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
         /// <summary>放一个 Kenney 城市模型（换成不受光材质、加颜色）。没有这个模型时回传 null。</summary>
         GameObject CityModel(string name, Transform parent, Vector3 pos, Quaternion rot, Vector3 scale, Color tint)
         {
-            string key = "City/" + name;
-            if (!modelCache.TryGetValue(key, out var pf)) { pf = Resources.Load<GameObject>("Models/City/" + name); modelCache[key] = pf; }
+            string path = name.Contains("/") ? name : "City/" + name;
+            string folder = path.Substring(0, path.IndexOf('/'));
+            if (!modelCache.TryGetValue(path, out var pf)) { pf = Resources.Load<GameObject>("Models/" + path); modelCache[path] = pf; }
             if (pf == null) return null;
-            if (cityTex == null) cityTex = Resources.Load<Texture2D>("Models/City/Textures/colormap");
+            if (!texCache.TryGetValue(folder, out var cityTex)) { cityTex = Resources.Load<Texture2D>("Models/" + folder + "/Textures/colormap"); texCache[folder] = cityTex; }
             var go = Instantiate(pf, parent); SetLayer(go);
             go.transform.localPosition = pos; go.transform.localRotation = rot;
             go.transform.localScale = Vector3.Scale(go.transform.localScale, scale);
@@ -326,8 +351,16 @@ namespace ThirtyNights
                 if (s.safes.Contains(i)) House(dynRoot, p);
                 if (s.qnodes.Contains(i))
                 {
-                    var q = Prim(PrimitiveType.Cube, dynRoot, p + new Vector3(0, 0.55f, 0), new Vector3(0.22f, 0.22f, 0.22f), new Color(1f, 0.8f, 0.3f)).transform;
-                    q.localRotation = Quaternion.Euler(45, 0, 45); spinners.Add(q);
+                    // 浮在空中、慢慢转的金色问号（用小方块拼）
+                    var q = new GameObject("Question").transform; q.SetParent(dynRoot, false); q.localPosition = p + new Vector3(0, 0.95f, 0); q.gameObject.layer = Layer;
+                    string[] rows = { ".###.", "#...#", "....#", "...#.", "..#..", ".....", "..#.." };
+                    const float v = 0.075f;
+                    for (int r = 0; r < rows.Length; r++)
+                        for (int cI = 0; cI < 5; cI++)
+                            if (rows[r][cI] == '#')
+                                Prim(PrimitiveType.Cube, q, new Vector3((cI - 2) * v, (3 - r) * v, 0), new Vector3(v * 0.96f, v * 0.96f, v * 1.6f), new Color(1f, 0.8f, 0.3f));
+                    spinners.Add(q);
+                    Glow(dynRoot, p + new Vector3(0, 0.95f, 0), 0.9f, new Color(1f, 0.75f, 0.25f, 0.45f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
                     Glow(dynRoot, p + new Vector3(0, 0.14f, 0), 1.2f, new Color(1f, 0.75f, 0.2f, 0.6f));
                 }
                 if (i == s.blocked) Prim(PrimitiveType.Cube, dynRoot, p + new Vector3(0, 0.3f, 0), new Vector3(0.7f, 0.4f, 0.05f), new Color(1f, 0.85f, 0.3f));
@@ -571,7 +604,7 @@ namespace ThirtyNights
                     var rig = kv.Value.GetComponent<PawnRig>();
                     if (rig != null) rig.Tick(target - new Vector3(cur.x, 0, cur.z));
                 }
-            foreach (var tr in spinners) if (tr != null) tr.localRotation = Quaternion.Euler(45, t * 90f, 45);
+            foreach (var tr in spinners) if (tr != null) { tr.localRotation = Quaternion.Euler(0, t * 70f, 0); var lp = tr.localPosition; tr.localPosition = new Vector3(lp.x, 0.95f + Mathf.Sin(t * 2f + lp.x) * 0.06f, lp.z); }
             foreach (var (tr, ph) in pulses)
             {
                 if (tr == null) continue;
