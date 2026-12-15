@@ -739,6 +739,7 @@ namespace ThirtyNights
             if (S.abilities.Count < GameState.MaxAbilitySlots)
             {
                 S.abilities.Add(ab.Id);
+                QueueAbilityNotice();
                 Done("觉醒", $"你得到了【{ab.Name}】。\n\n{ab.Effect}\n弱点：{ab.Weakness}");
                 return;
             }
@@ -749,11 +750,33 @@ namespace ThirtyNights
                 p.Choices.Add(new Choice($"放弃【{old?.Name ?? id}】", () =>
                 {
                     S.abilities[S.abilities.IndexOf(oid)] = ab.Id;
+                    QueueAbilityNotice();
                     Done("觉醒", $"【{old?.Name}】的香灭了。你得到了【{ab.Name}】。");
                 }));
             }
             p.Choices.Add(new Choice($"不要【{ab.Name}】", () => Done("放弃", "你把那支香掐灭了。")));
             Show(p);
+        }
+
+        /// <summary>得到权柄时，全城的屏幕都会收到通告，但不会说是什么权柄。全城热度上升。</summary>
+        void QueueAbilityNotice()
+        {
+            S.abilityNotices++;
+            int n = S.abilityNotices;
+            pending.Enqueue(() =>
+            {
+                foreach (var d in GameData.Districts) S.AddHeat(d, 5);
+                S.AddHeat(S.district, 5);
+                S.exposure = Mathf.Min(100, S.exposure + 5);
+                S.Log($"全城通告：候选人得到第 {n} 个权柄");
+                string talk = n == 1 ? "热搜在问：「权柄是什么？」「他会变得更难杀吗？」"
+                            : n <= 3 ? "论坛有人开了赌盘，赌他下一个权柄是什么。拾骨人的悬赏金额又涨了。"
+                            : "已经没有人当它是玩笑了。好几个直播主同时开播：「今晚一定要找到他。」";
+                var p = new Page { Title = "权柄 · 全城广播", Blocking = true,
+                    Body = $"所有屏幕又一次同时亮起。\n【终夜通告】候选人马影彬，已获得第 {n} 个权柄。\n没有写是什么权柄。\n\n{talk}\n\n<color=#FFB84D>所有区热度 +5　你所在的区再 +5　暴露 +5</color>" };
+                p.Choices.Add(new Choice("继续", Next));
+                return p;
+            });
         }
 
         public void UseAbility(string id)
