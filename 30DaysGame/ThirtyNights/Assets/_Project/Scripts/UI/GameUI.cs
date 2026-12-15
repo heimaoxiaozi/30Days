@@ -351,6 +351,8 @@ namespace ThirtyNights
             }
             if (block.ToString().Trim().Length > 0) Body(block.ToString().Trim('\n'));
 
+            if (!string.IsNullOrEmpty(p.Status)) StatusPanel(p.Status);
+
             // 选项开始的位置（回到同一个地点时直接跳到这里）
             var anchorGo = new GameObject("ChoicesAnchor", typeof(RectTransform), typeof(LayoutElement));
             anchorGo.transform.SetParent(content, false); anchorGo.GetComponent<LayoutElement>().minHeight = 1;
@@ -377,6 +379,21 @@ namespace ThirtyNights
         }
 
         Page lastRolled, lastSfx;
+
+        /// <summary>状态框：目标、搜查、热度、天气放在一个有边框的深色框里，不会跟剧情正文混在一起。</summary>
+        void StatusPanel(string text)
+        {
+            var box = NewImage("Status", content, new Color32(0x12, 0x15, 0x1B, 0xFF));
+            var vl = box.gameObject.AddComponent<VerticalLayoutGroup>();
+            vl.padding = new RectOffset(34, 30, 22, 24); vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
+            var ol = box.gameObject.AddComponent<Outline>(); ol.effectColor = new Color32(0x2A, 0x31, 0x40, 0xFF); ol.effectDistance = new Vector2(2, -2);
+            var bar = NewImage("Edge", box.transform, Accent);
+            var br = bar.rectTransform; br.anchorMin = new Vector2(0, 0); br.anchorMax = new Vector2(0, 1); br.pivot = new Vector2(0, 0.5f);
+            br.sizeDelta = new Vector2(6, 0); br.anchoredPosition = Vector2.zero;
+            bar.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var t = NewText("StatusText", box.transform, 32, TextBody, TextAnchor.UpperLeft);
+            t.lineSpacing = 1.25f; t.text = NbTags(text);
+        }
 
         /// <summary>每个新页面配一个声音；雨和心跳按情况开关。</summary>
         void PageSfx(Page p)

@@ -140,7 +140,7 @@ namespace ThirtyNights
             int v = Mathf.RoundToInt(S.search);
             int filled = Mathf.Clamp(v / 10, 0, 10);
             string col = v >= 75 ? "#FF3B4E" : v >= 45 ? "#FFC857" : "#8BC34A";
-            return $"<color={col}>搜查 {new string('▮', filled)}{new string('▯', 10 - filled)} {v}%</color>";
+            return $"<color={col}>搜查 {new string('■', filled)}{new string('□', 10 - filled)} {v}%</color>";
         }
     }
 }
