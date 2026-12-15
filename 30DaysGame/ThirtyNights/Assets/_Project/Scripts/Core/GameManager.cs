@@ -229,7 +229,46 @@ namespace ThirtyNights
                             (S.hour < 6 ? "<color=#9AA5B1>静默期：现在不会广播你的位置。</color>\n" : "");
             var place = string.IsNullOrEmpty(S.place) ? null : GameData.Place(S.place);
             if (!string.IsNullOrEmpty(S.place) && place == null) S.place = "";
-            return place != null ? PlacePage(place, status) : StreetPage(status);
+            var page = place != null ? PlacePage(place, status) : StreetPage(status);
+            if (Hallucinating) AddHallucination(page, place != null);
+            return page;
+        }
+
+        // ---------------- 幻觉 ----------------
+        // 超过 24 小时没睡、理智低于 20：选项里会混进一个看起来很安全的假选项。
+
+        public bool Hallucinating => S != null && S.awakeHours > 24 && S.sanity < 20;
+
+        static readonly (string label, string sub, string truth)[] FakeIndoor =
+        {
+            ("苏棠在门外叫你，说外面已经安全了", "花 15 分钟 · 理智 +10", "你打开门。走廊空无一人，只有楼梯上一串湿脚印，一直通到你脚下。\n刚才那个声音，是从门缝底下传进来的。"),
+            ("手机通知：「终夜通告已撤销」", "花 15 分钟 · 暴露 -20", "你点开通知。屏幕一黑，映出你的脸，还有站在你身后的另一张脸。\n通知栏里什么都没有。终夜通告还钉在最上面。"),
+            ("窗外有一条没人走的后巷，可以安全离开", "花 15 分钟 · 不出事 90%", "你翻出窗口才发现，那条后巷根本不存在。你挂在三楼的冷气机上，楼下已经有人举起了手机。"),
+        };
+        static readonly (string label, string sub, string truth)[] FakeStreet =
+        {
+            ("跟着阿嫲走，她在前面的路口向你招手", "花 15 分钟 · 理智 +10", "你跟着她转进一条巷子。她回过头，没有脸。\n等你回过神，自己站在一条陌生的街上，四周的人都在看你。"),
+            ("前面有一间亮着灯的庙，可以躲到天亮", "花 15 分钟 · 不出事 95%", "你推开门。里面没有神像，只有一面墙的屏幕，每一块都在播你的照片。\n你逃出来的时候，已经过了很久。"),
+            ("一辆空的 Grab 停在路边，门开着", "花 15 分钟 · 热度 -20", "你坐进车里。司机慢慢转过头，是你自己的脸。\n你尖叫着推门跑出去。路边好几个人拍下了这一幕。"),
+        };
+
+        void AddHallucination(Page p, bool indoor)
+        {
+            var pool = indoor ? FakeIndoor : FakeStreet;
+            var f = pool[rng.Next(pool.Length)];
+            var fake = new Choice(f.label, () =>
+            {
+                Advance(1f);
+                S.sanity = Mathf.Max(0, S.sanity - 5);
+                S.exposure = Mathf.Min(100, S.exposure + 10);
+                S.AddHeat(S.district, 5);
+                S.Log("幻觉：" + f.label);
+                Done("幻觉", f.truth + "\n\n<color=#9AA5B1>你太久没睡了。你看到的东西，不一定是真的。</color>",
+                     new List<string> { "花了 1 小时", "理智 -5", "暴露 +10", "热度 +5" });
+            }, f.sub);
+            int at = rng.Next(0, Mathf.Max(1, p.Choices.Count));
+            p.Choices.Insert(at, fake);
+            p.Body += "\n<color=#7A6A8A>四周的颜色有点不对。墙上的影子好像慢了半拍。</color>";
         }
 
         Page StreetPage(string status)
