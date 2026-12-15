@@ -320,25 +320,26 @@ namespace ThirtyNights
             var log = string.Join("\n", s.log.Skip(Mathf.Max(0, s.log.Count - 2)));
             lt.text = s.hearing ? Garble(log, 0.3f) : NbTags(log);
 
-            // 第一排：鬼眼 + 今晚带的权柄
+            // 第一排：鬼眼 + 今晚带的权柄（中间写功效，右上角写代价）
             var tools = new List<Choice>();
-            tools.Add(new Choice(s.eye ? "鬼眼 ◉" : "鬼眼", gm.ToggleEye, s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}") { Enabled = !s.eye, Style = "eye" });
+            tools.Add(new Choice("鬼眼", gm.ToggleEye, s.eye ? "开着，走一步就闭上" : "看见藏起来的猎人和降头线") { Enabled = !s.eye, Style = "eye", Cost = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}" });
             foreach (var id in s.loadout)
             {
                 var c = GameData.Card(id); if (c.passive) continue;
                 bool used = s.usedCards.Contains(id); string cid = id;
-                tools.Add(new Choice(c.name, () => gm.UseCard(cid), used ? "已用" : s.pendingCard == id ? "选目标中" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "今晚一次") { Enabled = !used, Style = s.pendingCard == id ? "eye" : "card" });
+                tools.Add(new Choice(c.name, () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : CardShort(id))
+                    { Enabled = !used, Style = "card", Cost = used ? "已用" : s.pendingCard == id ? "选目标中" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次" });
             }
             if (s.touch) tools = tools.OrderBy(_ => Random.value).ToList();
-            DockRow(dock, tools, 134);
+            DockRow(dock, tools, 150);
 
             // 第二排：献祭、远行、躲到天亮
             var row2 = new List<Choice>();
             bool anySense = gm.SenseReady("hearing") || gm.SenseReady("sight") || gm.SenseReady("touch");
-            row2.Add(new Choice("献祭感官", gm.SacrificeMenu, anySense ? "鬼化+15" : "冷却中") { Enabled = anySense, Style = "sense" });
-            if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "去别的州"));
-            row2.Add(new Choice("躲到天亮", gm.HideHere, "露宿，可能被找到") { Style = "plain" });
-            DockRow(dock, row2, 120);
+            row2.Add(new Choice("献祭感官", gm.SacrificeMenu, "献出听觉/视觉/触觉，换鬼的力量") { Enabled = anySense, Style = "sense", Cost = anySense ? "鬼化+15" : "冷却中" });
+            if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "坐夜班巴士去别的州") { Cost = "结束今晚" });
+            row2.Add(new Choice("躲到天亮", gm.HideHere, "原地过夜，可能被找到") { Style = "plain", Cost = "露宿" });
+            DockRow(dock, row2, 140);
 
             var passives = s.loadout.Where(x => GameData.Card(x).passive).Select(x => GameData.Card(x).name).ToList();
             if (passives.Count > 0)
@@ -357,6 +358,16 @@ namespace ThirtyNights
             var hl = rowGo.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 16; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
             foreach (var c in items) DockButton(rowGo.transform, c);
         }
+
+        static string CardShort(string id) => id switch
+        {
+            "decoy" => "放纸人，骗走追你的人",
+            "glimpse" => "免费看一眼，看见降头线",
+            "seal" => "定住身边的猎人两回合",
+            "block" => "封住一个路口",
+            "bell" => "摇铃，把猎人引开",
+            _ => GameData.Card(id)?.desc ?? "",
+        };
 
         static string IconFor(Choice c) => c.Label.StartsWith("鬼眼") ? "眼" : c.Label.Contains("纸人") ? "纸" : c.Label.Contains("阴视") ? "阴" : c.Label.Contains("镇煞") ? "镇"
             : c.Label.Contains("封路") ? "封" : c.Label.Contains("引魂") ? "铃" : c.Label.Contains("献祭") ? "祭" : c.Label.Contains("远行") ? "车" : c.Label.Contains("躲") ? "躲" : c.Label.Substring(0, 1);
@@ -417,7 +428,7 @@ namespace ThirtyNights
 
             // 中间一组：图标章 + 名字 / 代价
             var group = new GameObject("Content", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
-            group.SetParent(face, false); Stretch(group); group.offsetMin = new Vector2(10, 8); group.offsetMax = new Vector2(-10, -4);
+            group.SetParent(face, false); Stretch(group); group.offsetMin = new Vector2(14, 20); group.offsetMax = new Vector2(-14, -30);
             var hg = group.GetComponent<HorizontalLayoutGroup>(); hg.childAlignment = TextAnchor.MiddleCenter; hg.spacing = 14; hg.childControlWidth = true; hg.childControlHeight = true; hg.childForceExpandWidth = false; hg.childForceExpandHeight = false;
 
             var badge = NewImage("Seal", group, on ? new Color32(0x28, 0x18, 0x0E, 0xFF) : new Color32(0x18, 0x16, 0x16, 0xFF)); badge.sprite = FX.Circle; badge.raycastTarget = false;
@@ -434,14 +445,26 @@ namespace ThirtyNights
             if (!string.IsNullOrEmpty(c.Sub))
             {
                 Color tc = !on ? new Color32(0x69, 0x60, 0x58, 0xFF) : Color.Lerp(acc, Color.white, 0.3f);
-                var tg = NewText("Tag", col, 22, tc, TextAnchor.MiddleLeft); tg.text = Nb(c.Sub); tg.horizontalOverflow = HorizontalWrapMode.Overflow; wTag = tg.preferredWidth;
+                var tg = NewText("Tag", col, 21, tc, TextAnchor.MiddleLeft); tg.text = c.Sub; tg.horizontalOverflow = HorizontalWrapMode.Wrap; tg.lineSpacing = 1.05f;
+                wTag = Mathf.Min(tg.preferredWidth, Mathf.Max(wName, 170f));
             }
-            var cle = col.gameObject.AddComponent<LayoutElement>(); cle.preferredWidth = Mathf.Max(wName, wTag);
+            var cle = col.gameObject.AddComponent<LayoutElement>(); cle.preferredWidth = Mathf.Min(Mathf.Max(wName, wTag), 520f);
+
+            // 右上角：代价
+            if (!string.IsNullOrEmpty(c.Cost))
+            {
+                var chip = NewImage("Cost", face, on ? new Color(acc.r * 0.35f, acc.g * 0.2f, acc.b * 0.2f, 0.95f) : new Color(0.12f, 0.11f, 0.12f, 0.95f));
+                chip.sprite = FX.Round; chip.type = Image.Type.Sliced; chip.pixelsPerUnitMultiplier = 3f; chip.raycastTarget = false;
+                var cr = chip.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(1, 1); cr.pivot = new Vector2(1, 1); cr.anchoredPosition = new Vector2(-12, -10);
+                var ct = NewText("CostText", chip.transform, 20, on ? Color.Lerp(acc, Color.white, 0.45f) : new Color(0.45f, 0.42f, 0.4f), TextAnchor.MiddleCenter);
+                ct.text = "<b>" + Nb(c.Cost) + "</b>"; ct.horizontalOverflow = HorizontalWrapMode.Overflow; Stretch(ct.rectTransform);
+                cr.sizeDelta = new Vector2(ct.preferredWidth + 20, 30);
+            }
 
             if (on) { var ps = root.gameObject.AddComponent<PressSink>(); ps.face = face; }
         }
 
-        bool S_pending(Choice c) => gm != null && gm.S != null && !string.IsNullOrEmpty(gm.S.pendingCard) && c.Sub == "选目标中";
+        bool S_pending(Choice c) => gm != null && gm.S != null && !string.IsNullOrEmpty(gm.S.pendingCard) && c.Cost == "选目标中";
 
         public void TapBoard(Vector2 viewport)
         {

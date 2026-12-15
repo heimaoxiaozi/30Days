@@ -8,7 +8,7 @@ namespace ThirtyNights
 {
     public class Choice
     {
-        public string Label; public string Sub; public Action Act; public bool Enabled = true; public string Style;
+        public string Label; public string Sub; public Action Act; public bool Enabled = true; public string Style; public string Cost;
         public Choice(string label, Action act, string sub = null) { Label = label; Act = act; Sub = sub; }
     }
 
