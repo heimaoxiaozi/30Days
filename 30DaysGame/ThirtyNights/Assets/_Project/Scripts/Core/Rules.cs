@@ -150,7 +150,7 @@ namespace ThirtyNights
             if (head.Contains("暴露锁定") || branch.Contains("暴露锁定")) { s.exposure = Mathf.Max(s.exposure, 80); o.Changes.Add("暴露锁定"); }
             if (branch.Contains("解锁支持者")) Flag(s, "支持者");
 
-            string prefix = o.Success.HasValue ? (o.Success.Value ? $"【成功 · {o.Chance}%】" : $"【失败 · {o.Chance}%】") : "";
+            string prefix = o.Success.HasValue ? (o.Success.Value ? $"<color=#4FE0F0><b>【成功 · {o.Chance}%】</b></color>" : $"<color=#FF5A6A><b>【失败 · {o.Chance}%】</b></color>") : "";
             o.Text = prefix + (string.IsNullOrEmpty(branch) ? "……" : Clean(branch));
             return o;
         }
