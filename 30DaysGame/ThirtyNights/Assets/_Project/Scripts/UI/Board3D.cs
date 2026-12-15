@@ -47,6 +47,7 @@ namespace ThirtyNights
         public void SetSize(int w, int h)
         {
             w = Mathf.Max(64, w); h = Mathf.Max(64, h);
+            Cam.enabled = true;
             if (RT != null && RT.width == w && RT.height == h) return;
             if (RT != null) RT.Release();
             RT = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
@@ -221,9 +222,11 @@ namespace ThirtyNights
 
         // ---------------- 动态：棋子、光圈、箭头 ----------------
 
+        int lastNight = -1;
         public void Refresh(GameManager gm)
         {
             var s = gm.S; var m = gm.Map;
+            bool snap = s.night != lastNight; lastNight = s.night;
             if (builtMap != m.id || staticRoot == null) BuildStatic(m);
             Clear(dynRoot); pulses.Clear(); spinners.Clear();
             var pts = m.nodes.Select(World).ToArray();
@@ -291,13 +294,14 @@ namespace ThirtyNights
             {
                 var h = s.hunters[i]; if (!gm.Visible(h)) continue;
                 int k = s.hunters.Take(i).Count(o => gm.Visible(o) && o.at == h.at);
-                var off = new Vector3(0.42f + k * 0.3f, 0, 0.22f);
-                if (h.at == s.node) off += new Vector3(0.1f, 0, 0);
+                int share = k + (h.at == s.node ? 1 : 0);
+                var off = share == 0 ? Vector3.zero : Quaternion.Euler(0, 120f * share, 0) * new Vector3(0.38f, 0, 0);
                 var col = h.stun > 0 ? new Color(0.5f, 0.5f, 0.55f) : h.alert ? new Color(1f, 0.2f, 0.28f) : new Color(0.95f, 0.5f, 0.35f);
                 if (h.type == "pozhazu") col = h.stun > 0 ? col : new Color(0.35f, 0.35f, 0.4f);
                 SetPawn("h" + i + h.type, pts[h.at] + off, col, h.type == "laogui" ? 2.1f : 1.7f, alive, false, h);
             }
             foreach (var k in pawns.Keys.ToList()) if (!alive.Contains(k)) { Destroy(pawns[k].gameObject); pawns.Remove(k); pawnTarget.Remove(k); }
+            if (snap) foreach (var kv in pawns) kv.Value.localPosition = pawnTarget[kv.Key];
         }
 
         void SetPawn(string key, Vector3 pos, Color col, float size, HashSet<string> alive, bool player, Hunter h = null)
