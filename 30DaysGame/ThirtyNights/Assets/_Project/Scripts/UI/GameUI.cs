@@ -361,51 +361,84 @@ namespace ThirtyNights
         static string IconFor(Choice c) => c.Label.StartsWith("鬼眼") ? "眼" : c.Label.Contains("纸人") ? "纸" : c.Label.Contains("阴视") ? "阴" : c.Label.Contains("镇煞") ? "镇"
             : c.Label.Contains("封路") ? "封" : c.Label.Contains("引魂") ? "铃" : c.Label.Contains("献祭") ? "祭" : c.Label.Contains("远行") ? "车" : c.Label.Contains("躲") ? "躲" : c.Label.Substring(0, 1);
 
+        static Sprite fretSprite;
+        static Sprite Fret()
+        {
+            if (fretSprite != null) return fretSprite;
+            var t = Resources.Load<Texture2D>("UI/border-fret");
+            if (t == null) return null;
+            t.filterMode = FilterMode.Point;
+            fretSprite = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(16, 16, 16, 16));
+            return fretSprite;
+        }
+
+        /// <summary>立体按钮：黑漆底、铜色回纹框（Kenney Fantasy UI Borders）、底下一层厚度；图标和字放中间。</summary>
         void DockButton(Transform parent, Choice c)
         {
-            Color edge = c.Style == "eye" ? Accent : c.Style == "card" ? Gold : c.Style == "sense" ? Purple : new Color(0.55f, 0.6f, 0.7f);
+            Color acc = c.Style == "eye" ? Accent : c.Style == "card" ? Gold : c.Style == "sense" ? Purple : new Color(0.55f, 0.6f, 0.7f);
             bool on = c.Enabled;
-            // 外框（淡色）+ 本体（深色圆角）+ 上方的亮面
-            var frame = NewImage("Btn", parent, on ? new Color(edge.r, edge.g, edge.b, 0.75f) : new Color(0.25f, 0.27f, 0.32f, 0.6f));
-            frame.sprite = FX.Round; frame.type = Image.Type.Sliced; frame.pixelsPerUnitMultiplier = 1.4f;
-            var le = frame.gameObject.AddComponent<LayoutElement>(); le.preferredWidth = 0; le.flexibleWidth = 1;
-            var b = frame.gameObject.AddComponent<Button>(); b.targetGraphic = frame; b.interactable = on && c.Act != null;
-            var cb = b.colors; cb.disabledColor = Color.white; cb.highlightedColor = Color.white; cb.pressedColor = new Color(1.3f, 1.3f, 1.3f); b.colors = cb;
-            b.onClick.AddListener(() => { if (c.Enabled) { Sfx.Play("click", 0.5f); c.Act?.Invoke(); } });
-            if (on) frame.gameObject.AddComponent<PressScale>();
+            Color copper = on ? new Color32(0xBA, 0x80, 0x42, 0xFF) : new Color32(0x50, 0x40, 0x32, 0xFF);
 
-            var body = NewImage("Body", frame.transform, on ? new Color32(0x17, 0x1B, 0x24, 0xFF) : new Color32(0x10, 0x12, 0x17, 0xFF));
-            body.sprite = FX.Round; body.type = Image.Type.Sliced; body.pixelsPerUnitMultiplier = 1.4f; body.raycastTarget = false;
-            var br = body.rectTransform; Stretch(br); br.offsetMin = new Vector2(3, 3); br.offsetMax = new Vector2(-3, -3);
-            var sheen = NewImage("Sheen", body.transform, new Color(edge.r, edge.g, edge.b, on ? 0.12f : 0.03f));
-            sheen.sprite = FX.RoundSheen; sheen.type = Image.Type.Sliced; sheen.pixelsPerUnitMultiplier = 1.4f; sheen.raycastTarget = false; Stretch(sheen.rectTransform);
-            if (c.Style == "eye" && c.Label.Contains("◉") || (S_pending(c)))
-            { var ol = frame.gameObject.AddComponent<Outline>(); ol.effectColor = edge; ol.effectDistance = new Vector2(3, -3); var pu = frame.gameObject.AddComponent<Pulse>(); pu.target = ol; pu.color = edge; pu.speed = 5f; }
+            var root = NewImage("Btn", parent, new Color(0, 0, 0, 0.001f));
+            var le = root.gameObject.AddComponent<LayoutElement>(); le.preferredWidth = 0; le.flexibleWidth = 1;
+            var b = root.gameObject.AddComponent<Button>(); b.targetGraphic = root; b.interactable = on && c.Act != null; b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => { if (c.Enabled) { Sfx.Play("hit_dull", 0.35f); c.Act?.Invoke(); } });
 
-            // 图标章
-            var badge = NewImage("Icon", body.transform, on ? edge : new Color(0.3f, 0.32f, 0.38f));
-            badge.sprite = FX.Circle; badge.raycastTarget = false;
-            var bgR = badge.rectTransform; bgR.anchorMin = bgR.anchorMax = new Vector2(0, 0.5f); bgR.pivot = new Vector2(0, 0.5f); bgR.sizeDelta = new Vector2(64, 64); bgR.anchoredPosition = new Vector2(20, 0);
-            var ic = NewText("IconText", badge.transform, 34, on ? new Color(0.06f, 0.07f, 0.09f) : new Color(0.6f, 0.62f, 0.68f), TextAnchor.MiddleCenter);
-            ic.text = "<b>" + IconFor(c) + "</b>"; Stretch(ic.rectTransform);
+            // 光晕（能用时会呼吸）
+            if (on)
+            {
+                var glowImg = NewImage("Glow", root.transform, new Color(acc.r, acc.g, acc.b, 0.25f)); glowImg.sprite = FX.Round; glowImg.type = Image.Type.Sliced; glowImg.raycastTarget = false;
+                var gr = glowImg.rectTransform; Stretch(gr); gr.offsetMin = new Vector2(-8, -16); gr.offsetMax = new Vector2(8, 4);
+                var br0 = glowImg.gameObject.AddComponent<Breathe>(); br0.img = glowImg; br0.phase = parent.childCount * 0.9f;
+            }
+            // 厚度（往下一层）
+            var depth = NewImage("Depth", root.transform, on ? new Color32(0x3A, 0x24, 0x12, 0xFF) : new Color32(0x1E, 0x1A, 0x18, 0xFF));
+            depth.sprite = FX.Round; depth.type = Image.Type.Sliced; depth.pixelsPerUnitMultiplier = 1.6f; depth.raycastTarget = false;
+            var dr = depth.rectTransform; Stretch(dr); dr.offsetMin = new Vector2(0, -10); dr.offsetMax = new Vector2(0, -10);
 
-            // 名字
-            var nm = NewText("Name", body.transform, 31, on ? TextMain : new Color(0.45f, 0.48f, 0.55f), TextAnchor.LowerLeft);
-            string label = c.Label.Replace("◉", "").Trim();
-            nm.text = on ? $"<b>{Nb(label)}</b>" : Nb(label);
-            var nr = nm.rectTransform; nr.anchorMin = new Vector2(0, 0.5f); nr.anchorMax = new Vector2(1, 1); nr.offsetMin = new Vector2(96, 0); nr.offsetMax = new Vector2(-8, -10);
-            nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+            // 正面（按下去会往下沉）
+            var face = new GameObject("Face", typeof(RectTransform)).GetComponent<RectTransform>(); face.SetParent(root.transform, false); Stretch(face);
+            var body = NewImage("Lacquer", face, on ? new Color32(0x16, 0x11, 0x13, 0xFF) : new Color32(0x0F, 0x0E, 0x10, 0xFF));
+            body.sprite = FX.Round; body.type = Image.Type.Sliced; body.pixelsPerUnitMultiplier = 1.6f; body.raycastTarget = false; Stretch(body.rectTransform);
+            var sheen = NewImage("Sheen", face, new Color(1f, 0.88f, 0.75f, on ? 0.09f : 0.03f));
+            sheen.sprite = FX.RoundSheen; sheen.type = Image.Type.Sliced; sheen.pixelsPerUnitMultiplier = 1.6f; sheen.raycastTarget = false; Stretch(sheen.rectTransform);
+            var fret = Fret();
+            if (fret != null)
+            {
+                var fr = NewImage("Fret", face, copper); fr.sprite = fret; fr.type = Image.Type.Sliced; fr.pixelsPerUnitMultiplier = 0.55f; fr.raycastTarget = false;
+                var frr = fr.rectTransform; Stretch(frr); frr.offsetMin = new Vector2(5, 5); frr.offsetMax = new Vector2(-5, -5);
+            }
+            if (on)
+            {
+                var bar = NewImage("Light", face, new Color(acc.r, acc.g, acc.b, 0.85f)); bar.raycastTarget = false;
+                var bar2 = bar.rectTransform; bar2.anchorMin = new Vector2(0.18f, 0); bar2.anchorMax = new Vector2(0.82f, 0); bar2.pivot = new Vector2(0.5f, 0); bar2.sizeDelta = new Vector2(0, 4); bar2.anchoredPosition = new Vector2(0, 16);
+            }
+            if (S_pending(c)) { var pu = NewImage("Selected", face, new Color(acc.r, acc.g, acc.b, 0.25f)); pu.sprite = FX.Round; pu.type = Image.Type.Sliced; pu.raycastTarget = false; Stretch(pu.rectTransform); var bb = pu.gameObject.AddComponent<Breathe>(); bb.img = pu; bb.min = 0.1f; bb.max = 0.35f; bb.speed = 6f; }
 
-            // 代价小标签
+            // 中间一组：图标章 + 名字 / 代价
+            var group = new GameObject("Content", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
+            group.SetParent(face, false); Stretch(group); group.offsetMin = new Vector2(10, 8); group.offsetMax = new Vector2(-10, -4);
+            var hg = group.GetComponent<HorizontalLayoutGroup>(); hg.childAlignment = TextAnchor.MiddleCenter; hg.spacing = 14; hg.childControlWidth = true; hg.childControlHeight = true; hg.childForceExpandWidth = false; hg.childForceExpandHeight = false;
+
+            var badge = NewImage("Seal", group, on ? new Color32(0x28, 0x18, 0x0E, 0xFF) : new Color32(0x18, 0x16, 0x16, 0xFF)); badge.sprite = FX.Circle; badge.raycastTarget = false;
+            var ble = badge.gameObject.AddComponent<LayoutElement>(); ble.preferredWidth = ble.minWidth = 58; ble.preferredHeight = ble.minHeight = 58;
+            var ring = NewImage("Ring", badge.transform, copper); ring.sprite = FX.Circle; ring.raycastTarget = false; Stretch(ring.rectTransform); ring.rectTransform.offsetMin = new Vector2(-3, -3); ring.rectTransform.offsetMax = new Vector2(3, 3); ring.transform.SetAsFirstSibling();
+            var inner = NewImage("Inner", badge.transform, on ? new Color32(0x28, 0x18, 0x0E, 0xFF) : new Color32(0x18, 0x16, 0x16, 0xFF)); inner.sprite = FX.Circle; inner.raycastTarget = false; Stretch(inner.rectTransform);
+            var ic = NewText("Glyph", badge.transform, 30, on ? acc : new Color(0.4f, 0.38f, 0.38f), TextAnchor.MiddleCenter); ic.text = "<b>" + IconFor(c) + "</b>"; Stretch(ic.rectTransform);
+
+            var col = new GameObject("Text", typeof(RectTransform), typeof(VerticalLayoutGroup)).GetComponent<RectTransform>(); col.SetParent(group, false);
+            var vg = col.GetComponent<VerticalLayoutGroup>(); vg.childAlignment = TextAnchor.MiddleLeft; vg.spacing = 0; vg.childControlWidth = true; vg.childControlHeight = true; vg.childForceExpandWidth = false; vg.childForceExpandHeight = false;
+            var nm = NewText("Name", col, 30, on ? new Color32(0xEC, 0xD6, 0xAC, 0xFF) : new Color32(0x69, 0x60, 0x58, 0xFF), TextAnchor.MiddleLeft);
+            string label = c.Label.Replace("◉", "").Trim(); nm.text = $"<b>{Nb(label)}</b>"; nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float wName = nm.preferredWidth, wTag = 0;
             if (!string.IsNullOrEmpty(c.Sub))
             {
-                var pill = NewImage("Pill", body.transform, on ? new Color(edge.r, edge.g, edge.b, 0.18f) : new Color(0.3f, 0.32f, 0.38f, 0.25f));
-                pill.sprite = FX.Round; pill.type = Image.Type.Sliced; pill.pixelsPerUnitMultiplier = 3f; pill.raycastTarget = false;
-                var pr = pill.rectTransform; pr.anchorMin = pr.anchorMax = new Vector2(0, 0.5f); pr.pivot = new Vector2(0, 1); pr.anchoredPosition = new Vector2(96, -6);
-                var pt = NewText("PillText", pill.transform, 22, on ? Color.Lerp(edge, Color.white, 0.25f) : new Color(0.5f, 0.52f, 0.58f), TextAnchor.MiddleCenter);
-                pt.text = Nb(c.Sub); pt.horizontalOverflow = HorizontalWrapMode.Overflow; Stretch(pt.rectTransform);
-                pr.sizeDelta = new Vector2(Mathf.Min(260, pt.preferredWidth + 26), 34);
+                Color tc = !on ? new Color32(0x69, 0x60, 0x58, 0xFF) : Color.Lerp(acc, Color.white, 0.3f);
+                var tg = NewText("Tag", col, 22, tc, TextAnchor.MiddleLeft); tg.text = Nb(c.Sub); tg.horizontalOverflow = HorizontalWrapMode.Overflow; wTag = tg.preferredWidth;
             }
+            var cle = col.gameObject.AddComponent<LayoutElement>(); cle.preferredWidth = Mathf.Max(wName, wTag);
+
+            if (on) { var ps = root.gameObject.AddComponent<PressSink>(); ps.face = face; }
         }
 
         bool S_pending(Choice c) => gm != null && gm.S != null && !string.IsNullOrEmpty(gm.S.pendingCard) && c.Sub == "选目标中";

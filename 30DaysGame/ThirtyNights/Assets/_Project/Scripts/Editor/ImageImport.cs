@@ -8,11 +8,19 @@ namespace ThirtyNights.EditorTools
     /// </summary>
     public class ImageImport : AssetPostprocessor
     {
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         void OnPreprocessTexture()
         {
-            if (!assetPath.Replace('\\', '/').Contains("/Resources/Images/")) return;
+            var path = assetPath.Replace('\\', '/');
+            if (path.Contains("/Resources/UI/"))
+            {
+                var ui = (TextureImporter)assetImporter;
+                ui.mipmapEnabled = false; ui.filterMode = UnityEngine.FilterMode.Point; ui.textureCompression = TextureImporterCompression.Uncompressed;
+                ui.npotScale = TextureImporterNPOTScale.None; ui.alphaIsTransparency = true;
+                return;
+            }
+            if (!path.Contains("/Resources/Images/")) return;
             var ti = (TextureImporter)assetImporter;
             ti.textureType = TextureImporterType.Default;
             ti.mipmapEnabled = false;

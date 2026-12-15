@@ -387,3 +387,23 @@ namespace ThirtyNights
         void Update() { float s = Mathf.Lerp(transform.localScale.x, target, Time.unscaledDeltaTime * 18f); transform.localScale = new Vector3(s, s, 1); }
     }
 }
+
+namespace ThirtyNights
+{
+    /// <summary>按下去整块往下沉，放开弹回来（立体按钮用）。</summary>
+    public class PressSink : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler, UnityEngine.EventSystems.IPointerExitHandler
+    {
+        public RectTransform face; public float depth = 7f; float target, cur;
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { target = depth; }
+        public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { target = 0; }
+        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e) { target = 0; }
+        void Update() { if (face == null) return; cur = Mathf.Lerp(cur, target, Time.unscaledDeltaTime * 25f); face.offsetMin = new Vector2(0, -cur); face.offsetMax = new Vector2(0, -cur); }
+    }
+
+    /// <summary>光晕慢慢呼吸。</summary>
+    public class Breathe : MonoBehaviour
+    {
+        public Image img; public float min = 0.12f, max = 0.35f, speed = 2.2f, phase;
+        void Update() { if (img == null) return; var c = img.color; c.a = Mathf.Lerp(min, max, (Mathf.Sin(Time.unscaledTime * speed + phase) + 1f) * 0.5f); img.color = c; }
+    }
+}
