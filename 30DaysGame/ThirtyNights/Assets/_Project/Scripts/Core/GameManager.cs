@@ -602,7 +602,10 @@ namespace ThirtyNights
             {
                 S.exposure = Mathf.Max(0, S.exposure - gain); S.AddHeat(S.district, -gain); AddSearch(-gain * 3);
                 ch.Add($"暴露 -{gain}"); ch.Add($"热度 -{gain}"); ch.Add($"搜查 -{gain * 3}%");
-                text = S.hideStreak == 1 ? "你在一条后巷的冷气机后面坐了半个小时。" : "你还躲在同一个地方。外面的声音听起来没那么近了，但也没走远。";
+                text = S.hideStreak == 1
+                    ? (Setting == "W" ? (S.district == "巴生港" ? "你缩在两排货柜中间的缝里，坐了半个小时。海风很咸。" : "你躲在一棵大树的板根后面，坐了半个小时。蚊子很多。")
+                                      : "你在一条后巷的冷气机后面坐了半个小时。")
+                    : "你还躲在同一个地方。外面的声音听起来没那么近了，但也没走远。";
             }
             else if (rng.NextDouble() < 0.35)
             {
@@ -626,9 +629,14 @@ namespace ThirtyNights
         {
             Advance(0.25f); MarkUsed("look"); S.hideStreak = 0;
             int h = S.GetHeat(S.district);
-            string seen = h >= 67 ? "街上至少有三个人在对照手机上的照片找人。有一个已经往你这边看了。"
+            string set = Setting;
+            string seen = set == "W"
+                ? (h >= 67 ? "远处有好几道手电筒的光，正在一点一点往这边扫。" : h >= 34 ? "远处的路口停着一辆车，没有熄火，车灯一直开着。" : "四周只有虫叫和风声。偶尔有车灯从远处的大路扫过。")
+                : set == "H"
+                ? (h >= 67 ? "楼下站着三个人，一直抬头数窗户。有一个已经在看你这一层。" : h >= 34 ? "楼下有人在五脚基抽烟，抽完一支又点一支，一直没走。" : "楼下很安静。只有隔壁的冷气机在滴水。")
+                : (h >= 67 ? "街上至少有三个人在对照手机上的照片找人。有一个已经往你这边看了。"
                         : h >= 34 ? "对面 Mamak 档有两个人一直在看手机，又抬头看街上的人。"
-                        : "街上的人各忙各的。没有人在找你，至少现在没有。";
+                        : "街上的人各忙各的。没有人在找你，至少现在没有。");
             if (S.hour < 6) seen += "\n现在是静默期，通告不会报你的位置。";
             Done("看一眼四周", seen, new List<string> { "15 分钟" });
         }
@@ -769,10 +777,46 @@ namespace ThirtyNights
         };
         readonly List<string> recentInterrupts = new List<string>();
 
+        // 场景类型：H 住处（有邻居、有门）、V 店里或公共室内、S 城里的街、W 荒郊（森林、港口、废弃地方）
+        static readonly HashSet<string> HomePlaces = new HashSet<string> { "苏棠家", "自己的房间", "同学的空屋", "廉价旅社", "大学宿舍" };
+        static readonly HashSet<string> WildPlaces = new HashSet<string> { "废弃工寮", "旧锡矿湖", "废弃实验楼", "货柜场", "渔船码头" };
+        public string Setting =>
+            string.IsNullOrEmpty(S.place) ? (GameData.IsFar(S.district) ? "W" : "S")
+            : HomePlaces.Contains(S.place) ? "H" : WildPlaces.Contains(S.place) ? "W" : "V";
+
+        // 每个打扰适合出现在哪些场景
+        static string InterruptTags(string body) =>
+              body.StartsWith("门外有脚步声") ? "HW"
+            : body.StartsWith("手机震了一下") ? "HVSW"
+            : body.StartsWith("灯闪了两下") ? "HV"
+            : body.StartsWith("有人在楼下用扩音器") ? "H"
+            : body.StartsWith("隔壁传来电视") ? "H"
+            : body.StartsWith("门缝底下") ? "H"
+            : body.StartsWith("外卖员按了门铃") ? "H"
+            : body.StartsWith("一个小孩拉住你") || body.StartsWith("街上突然一阵骚动") || body.StartsWith("一个拿着纸箱的 Aunty") ? "SV"
+            : body.StartsWith("店里的电视") || body.StartsWith("收银的店员") ? "V"
+            : body.StartsWith("林子里") || body.StartsWith("头顶传来") || body.StartsWith("远处的狗") || body.StartsWith("黑暗里") || body.StartsWith("一艘巡逻船") ? "W"
+            : "S";
+
+        static readonly (string body, string a, string b)[] InterruptsExtra =
+        {
+            ("店里的电视突然插播新闻，屏幕上是你的照片。\n店里的人一个接一个抬起头。", "低头付钱，慢慢走出去（15 分钟）→ 你走到门口的时候，听见有人在拍照的快门声。暴露 +5", "若无其事地继续坐着（15 分钟）→ 你的手在桌子底下一直发抖。过了很久，大家才低回头。理智 -3 搜查 +10"),
+            ("收银的店员一直盯着你看，一只手在桌子底下按手机。", "马上离开（15 分钟）→ 你走出去之后，听见他在后面打电话。搜查 -10", "走过去问他在看什么（15 分钟）→ 他把手机翻过来，结结巴巴地说没有。屏幕亮了一下，是你的照片。暴露 +5"),
+            ("林子里有手电筒的光，一晃一晃地往这边过来。\n有人在喊：「这边有脚印！」", "熄掉手机屏幕，趴低不动（15 分钟）→ 光从你头顶扫过去，停了一下，又移走了。搜查 -10", "往林子更深的地方走（30 分钟 · 进入「逃」）→ 成功：喊声越来越远。 失败：你被树根绊倒，膝盖磕在石头上。伤势 +1"),
+            ("头顶传来无人机的嗡嗡声，绕着你上空打转。", "躲到屋檐或树下，一动不动（15 分钟）→ 嗡嗡声绕了三圈，飞走了。理智 -2 搜查 -10", "捡石头把它砸下来（15 分钟）→ 无人机摔在地上。镜头还亮着红灯，有人在另一头看着。暴露 +10"),
+            ("远处的狗一起叫了起来，越叫越近。", "往下风的方向走，踩着水沟走（30 分钟）→ 狗叫声停在你刚才待的地方。体力 -5 搜查 -15", "原地不动，等它们过去（15 分钟）→ 狗叫了很久。有人在远处吹口哨，把它们叫回去。理智 -3 搜查 +10"),
+            ("黑暗里，有人用很轻的声音叫你的名字：\n「阿彬……」\n是阿嫲的声音。", "不回应，捂住耳朵（15 分钟）→ 声音叫了七次，停了。你发现自己一直在哭。理智 -5", "回头看（15 分钟）→ 什么都没有。只有地上一小堆还没烧完的香灰。理智 -8"),
+            ("一艘巡逻船的探照灯扫过码头，停在你附近的货柜上。", "钻进两个货柜中间的缝（15 分钟）→ 灯光照了很久，才慢慢移开。搜查 -10", "装作是码头工人，慢慢走开（15 分钟 · 判定：伪装）→ 成功：没有人叫住你。 失败：船上有人用扩音器喊：「那个人，站住！」暴露 +10 搜查 +15"),
+        };
+
         Page InterruptPage()
         {
-            bool indoor = !string.IsNullOrEmpty(S.place);
-            var pool = indoor ? InterruptsIndoor : InterruptsStreet;
+            string set = Setting;
+            var pool = InterruptsIndoor.Concat(InterruptsStreet).Concat(InterruptsExtra)
+                .Where(x => InterruptTags(x.body).Contains(set))
+                .Where(x => !x.body.StartsWith("一艘巡逻船") || S.district == "巴生港")
+                .Where(x => !x.body.StartsWith("林子里") || S.district == "甲洞森林")
+                .ToArray();
             var fresh = pool.Where(x => !recentInterrupts.Contains(x.body)).ToList();
             if (fresh.Count == 0) { recentInterrupts.RemoveAll(b => pool.Any(x => x.body == b)); fresh = pool.ToList(); }
             var it = fresh[rng.Next(fresh.Count)];
