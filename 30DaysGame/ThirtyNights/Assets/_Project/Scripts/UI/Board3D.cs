@@ -231,8 +231,10 @@ namespace ThirtyNights
                 var kp = World(m.Node(5)) + new Vector3(1.1f, 0, 0.9f);
                 foreach (var off in new[] { -0.28f, 0.28f })
                 {
-                    Prim(PrimitiveType.Cylinder, staticRoot, kp + new Vector3(off, 2.2f, 0), new Vector3(0.36f, 2.2f, 0.36f), new Color(0.75f, 0.8f, 0.95f), windowTex, new Vector2(2, 8));
-                    Prim(PrimitiveType.Cylinder, staticRoot, kp + new Vector3(off, 4.75f, 0), new Vector3(0.06f, 0.35f, 0.06f), new Color(0.9f, 0.9f, 1f));
+                    var tw = CityModel("Commercial/building-skyscraper-d", staticRoot, kp + new Vector3(off, 0, 0), Quaternion.identity, new Vector3(0.42f, 0.8f, 0.42f), new Color(0.6f, 0.65f, 0.8f));
+                    if (tw == null) Prim(PrimitiveType.Cylinder, staticRoot, kp + new Vector3(off, 2.2f, 0), new Vector3(0.36f, 2.2f, 0.36f), new Color(0.75f, 0.8f, 0.95f), windowTex, new Vector2(2, 8));
+                    Prim(PrimitiveType.Cylinder, staticRoot, kp + new Vector3(off, 4.75f, 0), new Vector3(0.05f, 0.4f, 0.05f), new Color(0.9f, 0.9f, 1f));
+                    Glow(staticRoot, kp + new Vector3(off, 5.1f, 0), 0.35f, new Color(1f, 0.3f, 0.3f, 0.8f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
                 }
                 Prim(PrimitiveType.Cube, staticRoot, kp + new Vector3(0, 2.6f, 0), new Vector3(0.5f, 0.06f, 0.1f), new Color(0.8f, 0.85f, 1f));
             }
@@ -389,8 +391,8 @@ namespace ThirtyNights
 
             // 棋子（持久的，走路时平滑移动）
             var alive = new HashSet<string>();
-            SetPawn("me", pts[s.node], new Color(0.3f, 0.95f, 0.85f), 2.0f, alive, true);
-            if (s.ghost >= 15) SetPawn("echo", pts[s.node] + new Vector3(-0.12f, 0, 0.12f), new Color(0.3f, 0.95f, 0.85f), 2.0f, alive, true, null, true);
+            SetPawn("me", pts[s.node], new Color(0.3f, 0.95f, 0.85f), 1.6f, alive, true);
+            if (s.ghost >= 15) SetPawn("echo", pts[s.node] + new Vector3(-0.12f, 0, 0.12f), new Color(0.3f, 0.95f, 0.85f), 1.6f, alive, true, null, true);
             for (int i = 0; i < s.hunters.Count; i++)
             {
                 var h = s.hunters[i]; if (!gm.Visible(h)) continue;
@@ -399,13 +401,13 @@ namespace ThirtyNights
                 var off = share == 0 ? Vector3.zero : Quaternion.Euler(0, 120f * share, 0) * new Vector3(0.38f, 0, 0);
                 var col = h.stun > 0 ? new Color(0.5f, 0.5f, 0.55f) : h.alert ? new Color(1f, 0.2f, 0.28f) : new Color(0.95f, 0.5f, 0.35f);
                 if (h.type == "pozhazu") col = h.stun > 0 ? col : new Color(0.35f, 0.35f, 0.4f);
-                SetPawn("h" + i + h.type, pts[h.at] + off, col, h.type == "laogui" ? 2.1f : 1.7f, alive, false, h);
+                SetPawn("h" + i + h.type, pts[h.at] + off, col, h.type == "laogui" ? 1.7f : 1.4f, alive, false, h);
             }
             // 住在地图上的人
             for (int i = 0; i < pts.Length; i++)
             {
                 string who = gm.PersonAt(i); if (who == null) continue;
-                SetPawn("npc" + who, pts[i] + new Vector3(0.42f, 0, 0.18f), new Color(1f, 0.6f, 0.78f), 1.7f, alive, false, null, false, NpcModel(who));
+                SetPawn("npc" + who, pts[i] + new Vector3(0.42f, 0, 0.18f), new Color(1f, 0.6f, 0.78f), 1.4f, alive, false, null, false, NpcModel(who));
             }
             foreach (var k in pawns.Keys.ToList()) if (!alive.Contains(k)) { Destroy(pawns[k].gameObject); pawns.Remove(k); pawnTarget.Remove(k); }
             if (snap) foreach (var kv in pawns) kv.Value.localPosition = pawnTarget[kv.Key];
