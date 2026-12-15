@@ -265,6 +265,7 @@ namespace ThirtyNights
                 S.pool += 10000.0 * step * (1.0 + S.ghost / 50.0);
                 TickWeather(step);
                 TickSearch(step);
+                TickAdmit(step);
                 foreach (int b in new[] { 6, 12, 18 })
                     if (before < b && S.hour >= b) QueueBroadcast(b);
                 if (S.hour >= 24f)
@@ -317,6 +318,7 @@ namespace ThirtyNights
                 if (first) S.flags.Add("第一次广播");
                 S.SetUse("trend", -1); S.SetUse("look", -1);
                 S.Log($"{hourMark}:00 广播：{d}");
+                if (S.admitPending) return AdmitPage(hourMark, d, add);
                 var p = new Page { Title = $"{hourMark}:00 广播", Blocking = true,
                     Body = $"所有手机同时震动。\n\n【终夜通告】候选人马影彬目前位于：{d}。\n\n<color=#FF5A6A><b>{d} 热度 +{add}</b></color><color=#9AA5B1>（现在 {S.GetHeat(d)}）</color>" +
                         (S.broadcastStreak > 0 ? $"\n<color=#FFC857>你已经连续 {S.broadcastStreak + 1} 次被广播在 {d}。越来越多人确定你就在这一区。</color>" : "") };
@@ -873,6 +875,8 @@ namespace ThirtyNights
             bool variant = !away && sc.variantOptions != null && sc.variantOptions.Length > 0 && !string.IsNullOrEmpty(S.place) &&
                            (sc.variantPlace == "*" || sc.variantPlace == S.place);
             var text = away ? sc.textAway : variant ? sc.variantText : sc.text;
+            if (S.admitted && text != null)
+                text = text.Replace("这是政府第一次承认，通告是真的。", $"他们早在第 {S.admitNight} 夜就承认了通告。今天，他们不再隐瞒，直接接手。");
             var opts = away ? sc.optionsAway : variant ? sc.variantOptions : sc.options;
             if (!away && sc.variants != null && sc.variants.Length > 0 && !string.IsNullOrEmpty(S.place))
             {

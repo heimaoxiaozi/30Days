@@ -33,6 +33,9 @@ namespace ThirtyNights
         public bool ShieldOn => AbsHour < shieldUntil;
         public float search;            // 这一区的搜查进度 0–100，满了就有人找上门
         public bool searchTriggered;
+        // 官方提早承认：第 3 夜起，闹得太大就会提早
+        public bool admitted; public int admitNight; public bool admitPending;
+        public float exposedHours; public int publicHarm; public bool filmedAbility;
         public float fortifiedUntil;    // 锁门、设绊线：搜查涨得慢
         public int objNight, objLamps = 3; // 每夜目标用：这一夜开始时有几盏魂灯
         public int abilityNotices;    // 全城通告过几次「得到权柄」
@@ -72,7 +75,7 @@ namespace ThirtyNights
         /// 热度最低值：全城都收到了通告，再怎么躲也不会变成 0。
         /// 第 1 夜大约 8，越到后面、估值越高，底线越高（最高 40）。
         /// </summary>
-        public int HeatFloor => Math.Min(40, 5 + night + (int)(pool / 500000) * 2);
+        public int HeatFloor => Math.Min(45, 5 + night + (int)(pool / 500000) * 2 + (admitted ? 5 : 0));
         public int GetHeat(string d) => Math.Max(HeatFloor, Find(heat, d)?.value ?? 0);
         public void AddHeat(string d, int v) => Add(heat, d, v, HeatFloor, 100);
         public int GetIntimacy(string who) => Find(intimacy, who)?.value ?? 0;

@@ -106,6 +106,40 @@ namespace ThirtyNights
             if (S.objNight != S.night) { S.objNight = S.night; S.objLamps = S.lamps; }
         }
 
+        // ---------------- 官方提早承认 ----------------
+
+        /// <summary>第 3 夜起，满足任一条件：暴露 100 累计 3 小时、当众打普通人 2 次、估值过 RM 300 万、用权柄被拍到。下一次广播变成特别事务署公告。</summary>
+        void TickAdmit(float step)
+        {
+            if (S.exposure >= 100) S.exposedHours += step;
+            if (S.admitted || S.admitPending || S.night < 3 || S.night >= 7) return;
+            string why = S.exposedHours >= 3f ? "你的脸被转发了一整夜，删不掉。"
+                : S.publicHarm >= 2 ? "你当众打人的视频已经有两段了。"
+                : S.Desperate ? "继承物估值过了 RM 300 万，开始有人为了钱出人命。"
+                : S.filmedAbility ? "有人拍到你用了权柄。那段视频没办法解释成特效。"
+                : null;
+            if (why == null) return;
+            S.admitPending = true; S.Log("官方准备提早承认：" + why);
+            Toast = "网上开始传：政府今天会出来讲话。";
+            admitWhy = why;
+        }
+        string admitWhy = "";
+
+        Page AdmitPage(int hourMark, string d, int add)
+        {
+            S.admitPending = false; S.admitted = true; S.admitNight = S.night;
+            S.flags.Add("官方承认");
+            S.Log($"第 {S.night} 夜 {hourMark}:00：特别事务署提早承认通告。");
+            return new Page { Title = $"{hourMark}:00 特别事务署公告", Blocking = true,
+                Body = "所有手机同时震动。这一次，画面上多了一个政府徽章。\n\n" +
+                    "【特别事务署公告】经核实，「终夜通告」所述内容属实。候选人马影彬目前位于：" + d + "。\n本署已介入处理。民众请留在室内，切勿私自行动。\n\n" +
+                    (string.IsNullOrEmpty(admitWhy) ? "" : $"<color=#9AA5B1>{admitWhy}</color>\n\n") +
+                    "这是政府第一次承认，通告是真的。\n\n" +
+                    $"<color=#FF5A6A><b>{d} 热度 +{add}</b></color>\n" +
+                    "<color=#E8C07D>从现在起：街上拿手机追你的人会少一点，但特别事务署的便衣会出来找你。搜查会变快，所有区的热度降不到以前那么低。</color>",
+                Choices = { new Choice("继续", Next) } };
+        }
+
         // ---------------- 搜查进度 ----------------
 
         /// <summary>每过 15 分钟：你待着的这一区，追兵离你更近一点。</summary>
@@ -117,8 +151,9 @@ namespace ThirtyNights
             if (S.AbsHour < S.fortifiedUntil) rate *= 0.4f;         // 锁了门、设了绊线
             if (S.night == 1) rate *= 0.6f;                         // 第一夜大家还在笑
             if (S.hour < 6) rate *= 0.7f;                           // 静默期
+            if (S.admitted) rate *= 1.15f;                          // 官方承认后，特别事务署也在找
             S.search = Mathf.Min(100f, S.search + rate * step);
-            if (S.search >= 100f && !S.searchTriggered)
+            if (S.search >= 100f && (!S.searchTriggered || pending.Count == 0)) // 读档后排队的事丢了也会重新触发
             {
                 S.searchTriggered = true;
                 Toast = "有人找到这里来了。";

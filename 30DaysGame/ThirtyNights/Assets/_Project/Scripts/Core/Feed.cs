@@ -13,7 +13,7 @@ namespace ThirtyNights
     public partial class GameManager
     {
         // 阶段：0 = 第 1 夜笑话，1 = 第 2–3 夜删不掉，2 = 第 4 夜开始信，3 = 第 5–6 夜抓鬼，4 = 第 7 夜起官方承认
-        int Stage => S.night <= 1 ? 0 : S.night <= 3 ? 1 : S.night == 4 ? 2 : S.night <= 6 ? 3 : 4;
+        int Stage => S.admitted ? 4 : S.night <= 1 ? 0 : S.night <= 3 ? 1 : S.night == 4 ? 2 : S.night <= 6 ? 3 : 4;
 
         static readonly string[] Handles =
         {

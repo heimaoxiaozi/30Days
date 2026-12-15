@@ -76,11 +76,15 @@ namespace ThirtyNights
             if (GameData.Foes.Count == 0) return null;
             int heat = S.GetHeat(S.district);
             string set = Setting;
-            if ((S.Desperate || heat >= 70) && rng.NextDouble() < 0.4) return GameData.Foe("bounty");
+            if ((S.Desperate || heat >= 70) && rng.NextDouble() < (S.admitted ? 0.25 : 0.4)) return GameData.Foe("bounty");
+            // 官方承认后：特别事务署便衣出现（城里约三成）
+            if (S.admitted && set != "W" && !recentFoes.Contains("agent") && rng.NextDouble() < 0.3 && GameData.Foe("agent") != null)
+            { recentFoes.Add("agent"); if (recentFoes.Count > 3) recentFoes.RemoveAt(0); return GameData.Foe("agent"); }
             var pool = GameData.Foes.Where(f => !string.IsNullOrEmpty(f.sets) && f.sets.Contains(set) && f.id != "bounty").ToList();
             if (S.place == "商场" || S.place == "特别事务署大楼") pool = pool.Where(f => f.id != "aunty").ToList();
             if (set == "W") pool = pool.Where(f => (f.id == "docker") == (S.district == "巴生港")).ToList();
             if (pool.Count == 0) pool = GameData.Foes.Where(f => f.id == "crowd").ToList();
+            if (S.admitted && pool.Count > 1 && rng.NextDouble() < 0.4) pool = pool.Where(f => !f.innocent).DefaultIfEmpty(pool[0]).ToList(); // 民众被叫回家，普通人少了
             var fresh = pool.Where(f => !recentFoes.Contains(f.id)).ToList();
             if (fresh.Count == 0) { recentFoes.Clear(); fresh = pool; }
             var pick = fresh[rng.Next(fresh.Count)];
@@ -321,7 +325,7 @@ namespace ThirtyNights
                 body += f.foe.win;
                 if (f.foe.innocent && f.foe.witnessed)
                 {
-                    S.sin++; S.exposure = Mathf.Min(100, S.exposure + 10); S.AddHeat(S.district, 5);
+                    S.sin++; S.publicHarm++; S.exposure = Mathf.Min(100, S.exposure + 10); S.AddHeat(S.district, 5);
                     ch.Add("暴露 +10"); ch.Add("热度 +5");
                     body += "\n\n<color=#E57373>他只是普通人。有人拍下了你打人的画面。</color>";
                 }
@@ -357,6 +361,7 @@ namespace ThirtyNights
                     S.district = to; S.place = ""; ch.Add("到了 " + to);
                 }
             }
+            if (f.abilitiesUsed > 0 && f.foe.witnessed && (f.foe.id == "crowd" || f.foe.id == "livehunt" || how != "win")) S.filmedAbility = true;
             S.Log($"对峙结束：{how}");
             Done(title, body, ch);
         }
