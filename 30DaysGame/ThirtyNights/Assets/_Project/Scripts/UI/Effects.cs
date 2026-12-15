@@ -174,7 +174,17 @@ namespace ThirtyNights
         float t; bool shown, skipping; Vector2 home; float flashT = -1f;
         const float Hold = 0.45f, Fade = 0.25f;
 
-        void Start() { if (shake) home = shake.anchoredPosition; result.text = ""; }
+        float start, end;
+        static float PingPong(float d) { float m = d % 2f; return m <= 1f ? m : 2f - m; }
+
+        void Start()
+        {
+            if (shake) home = shake.anchoredPosition; result.text = "";
+            // 从随机的位置出发，来回跑好几趟（慢版 4 趟、快版 3 趟），终点刚好是结果
+            start = Random.value;
+            int passes = duration > 1f ? 4 : 3;
+            end = passes * 2f + target;
+        }
         public void Skip() { if (!shown) { t = duration; } else skipping = true; }
 
         void Update()
@@ -183,10 +193,11 @@ namespace ThirtyNights
             float w = bar.rect.width;
             if (t < duration)
             {
+                // 指针在整条上来回扫，越来越慢，最后一趟才停在结果上（中途看不出会停在哪里）
                 float k = t / duration;
-                float amp = (1f - k) * (1f - k) * 0.55f;
-                float x = Mathf.Clamp01(target + amp * Mathf.Sin(t * 20f));
-                needle.anchoredPosition = new Vector2(x * w, 0);
+                float ease = 1f - Mathf.Pow(1f - k, 3f);
+                float dist = start + (end - start) * ease;
+                needle.anchoredPosition = new Vector2(PingPong(dist) * w, 0);
                 return;
             }
             needle.anchoredPosition = new Vector2(target * w, 0);
