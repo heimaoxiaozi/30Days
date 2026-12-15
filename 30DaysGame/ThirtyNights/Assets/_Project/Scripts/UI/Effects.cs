@@ -14,6 +14,29 @@ namespace ThirtyNights
         /// <summary>从中间往外淡出的光晕。</summary>
         public static Sprite Glow => glow ??= MakeSprite(256, (d) => Mathf.Pow(Mathf.Clamp01(1f - d * 2f), 2.2f));
 
+        static Sprite round, roundTop;
+        /// <summary>圆角矩形（九宫格切片，可以拉伸成任何大小）。</summary>
+        public static Sprite Round => round ??= MakeRound(false);
+        /// <summary>上半亮、下半透明的圆角渐层，叠在按钮上做一点立体感。</summary>
+        public static Sprite RoundSheen => roundTop ??= MakeRound(true);
+        static Sprite MakeRound(bool sheen)
+        {
+            const int S = 64; const float R = 18f;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[S * S];
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float cx = Mathf.Clamp(x + 0.5f, R, S - R), cy = Mathf.Clamp(y + 0.5f, R, S - R);
+                    float d = Mathf.Sqrt((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy));
+                    float a = Mathf.Clamp01(R - d + 0.5f);
+                    if (sheen) a *= Mathf.Clamp01((y / (float)S - 0.35f) * 1.6f);
+                    px[y * S + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(22, 22, 22, 22));
+        }
+
         static Sprite MakeSprite(int size, System.Func<float, float> alpha)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
@@ -349,5 +372,18 @@ namespace ThirtyNights
             v += rate * Time.unscaledDeltaTime * (0.6f + Random.value);
             text.text = $"讨论 {v:0.0} 万 · 阅读 {v * 37f:0} 万 · 还在上升";
         }
+    }
+}
+
+namespace ThirtyNights
+{
+    /// <summary>按下去缩一点，放开弹回来。</summary>
+    public class PressScale : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler, UnityEngine.EventSystems.IPointerExitHandler
+    {
+        float target = 1f;
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { target = 0.95f; }
+        public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { target = 1f; }
+        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e) { target = 1f; }
+        void Update() { float s = Mathf.Lerp(transform.localScale.x, target, Time.unscaledDeltaTime * 18f); transform.localScale = new Vector3(s, s, 1); }
     }
 }
