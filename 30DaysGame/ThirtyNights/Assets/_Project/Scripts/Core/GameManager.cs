@@ -344,6 +344,7 @@ namespace ThirtyNights
                             $"<color=#8B93A3>这一区的热度</color>　<color={hc}><b>{HeatWord(heat)} {heat}</b></color>\n" +
                             (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。{SleepDebtLine()}</color>\n" : "") +
                             (S.hour < 6 ? "<color=#7F9CC9>静默期：现在不会广播你的位置。</color>\n" : "") +
+                            (IntelLine().Length > 0 ? IntelLine() + "\n" : "") +
                             $"<color=#7FC8E8>天气 · {WeatherLine()}</color>\n" +
                             (BuffLine().Length > 0 ? BuffLine() + "\n" : "");
             var place = string.IsNullOrEmpty(S.place) ? null : GameData.Place(S.place);
@@ -395,6 +396,8 @@ namespace ThirtyNights
         Page StreetPage(string status)
         {
             var p = new Page { Title = $"{S.district} · 街上", Body = status };
+            var intel = IntelNow();
+            if (intel != null) p.Choices.Add(new Choice("【今晚情报】" + IntelTeaser(intel.Id), () => Show(EventPage(intel)), "花 15 分钟以上 · 只有今晚") { Style = "ability" });
             AddLookAndTrend(p, "停下来看一眼四周");
             p.Choices.Add(new Choice("在这一区四处走动", Wander, "花 1 小时 · 可能遇到事情"));
             int[] hideGain = { 5, 3, 1, 0 };
@@ -501,6 +504,8 @@ namespace ThirtyNights
                 Body = (street ? "你找了个不显眼的角落站着。在街上待越久，越容易被人认出来。" : "你坐下来，盯着门口。") +
                        "\n\n中途有人找上门、有广播或剧情，就会停下来。" };
             var (bh, bm) = NextBroadcast();
+            p.Choices.Add(new Choice("等到下一件事发生", () => WaitLoop(12f, "等到下一件事", null, true),
+                "广播、剧情、今晚情报、搜查到 80%、体力或理智太低，都会停下来"));
             p.Choices.Add(new Choice("等 1 小时", () => WaitFor(1f, "等了 1 小时"), street ? "暴露 +1" : ""));
             if (bm > 30) p.Choices.Add(new Choice($"等到 {bh:00}:00 广播前", () => WaitFor((bm - 15) / 60f, $"等到 {bh:00}:00 广播前"),
                 $"约 {(bm - 15) / 60f:0.#} 小时" + (street ? " · 每小时暴露 +1" : "")));
@@ -523,26 +528,44 @@ namespace ThirtyNights
         void WaitFor(float hours, string what) => WaitLoop(hours, what, null);
         void WaitUntilSanity(int target) => WaitLoop(48f, $"撑到理智降到 {target}", () => S.sanity <= target);
 
-        void WaitLoop(float hours, string what, Func<bool> stop)
+        void WaitLoop(float hours, string what, Func<bool> stop, bool smart = false)
         {
             bool street = string.IsNullOrEmpty(S.place);
-            float passed = 0; int expo = 0; bool interrupted = false;
-            int sanity0 = S.sanity, stamina0 = S.stamina;
+            float passed = 0; int expo = 0; bool interrupted = false; string why = null;
+            int sanity0 = S.sanity, stamina0 = S.stamina, log0 = S.log.Count, heat0 = S.GetHeat(S.district);
+            float search0 = S.search; bool intel0 = IntelNow() != null;
+            waiting = true;
             while (passed + 0.001f < hours)
             {
                 Advance(0.25f); passed += 0.25f;
+                if (smart)
+                {
+                    if (!intel0 && IntelNow() != null) { why = "今晚的情报出现了：" + IntelTeaser(IntelNow().Id); break; }
+                    if (search0 < 80f && S.search >= 80f && S.search < 100f) { why = "<color=#FF5A6A>搜查到 80% 了。再待下去，就会有人找上门。</color>"; break; }
+                    if (sanity0 > 20 && S.sanity <= 20) { why = "<color=#E57373>你的理智快撑不住了。</color>"; break; }
+                    if (stamina0 > 15 && S.stamina <= 15) { why = "<color=#E57373>你的体力快没了。</color>"; break; }
+                }
                 if (street && Mathf.Abs(passed % 1f) < 0.01f) { S.exposure = Mathf.Min(100, S.exposure + 1); expo++; }
                 if (stop != null && stop()) break;
                 if (SomethingHappens()) { interrupted = true; break; }
                 // 每小时检查一次打扰（和平常一样，热度越高越容易）
                 if (Mathf.Abs(passed % 1f) < 0.01f && S.AbsHour >= S.scoutUntil && rng.NextDouble() < 0.05 + S.GetHeat(S.district) / 400.0) { pending.Enqueue(InterruptPage); interrupted = true; break; }
             }
+            waiting = false;
             var ch = new List<string> { $"过了 {GameData.TravelText(passed)}" };
             if (expo > 0) ch.Add($"暴露 +{expo}");
+            int heat1 = S.GetHeat(S.district); if (heat1 != heat0) ch.Add($"热度 {heat1 - heat0:+0;-0}");
+            int ds = Mathf.RoundToInt(S.search - search0); if (ds != 0 && S.search < 100f) ch.Add($"搜查 {ds:+0;-0}");
             if (S.sanity != sanity0) ch.Add($"理智 {S.sanity - sanity0:+0;-0}");
             if (S.stamina != stamina0) ch.Add($"体力 {S.stamina - stamina0:+0;-0}");
+            // 折叠履历：这段时间里记下的小事
+            var notes = S.log.Skip(log0).Where(l => !l.StartsWith("对峙")).Take(6).ToList();
+            string recap = notes.Count > 0 ? "\n\n<color=#9AA5B1>这段时间：\n· " + string.Join("\n· ", notes) + "</color>" : "";
             S.Log(what);
-            Done(what, interrupted ? $"你本来打算{what}，但才过了 {GameData.TravelText(passed)}，就出事了。" : $"你{what}。什么都没发生。", ch);
+            string body = why != null ? $"过了 {GameData.TravelText(passed)}。\n\n{why}"
+                : interrupted ? $"你本来打算{what}，但才过了 {GameData.TravelText(passed)}，就出事了。"
+                : smart ? $"过了 {GameData.TravelText(passed)}，一直没有什么事。" : $"你{what}。什么都没发生。";
+            Done(what, body + recap, ch);
         }
 
         Page SleepMenu(float risk, string where)
@@ -654,7 +677,7 @@ namespace ThirtyNights
         void Wander()
         {
             Advance(1); S.hideStreak = 0;
-            var pool = GameData.Events.Where(e => Rules.EventAvailable(e, S)).ToList();
+            var pool = GameData.Events.Where(e => e.Pool != "情报" && Rules.EventAvailable(e, S)).ToList();
             // 第一幕专属事件优先一点
             var act = pool.Where(e => e.Pool == "第一幕").ToList();
             var pick = (act.Count > 0 && rng.NextDouble() < 0.6) ? act[rng.Next(act.Count)]
@@ -943,7 +966,7 @@ namespace ThirtyNights
                 t = Rules.FillSlots(t, S);
                 return System.Text.RegularExpressions.Regex.Replace(t, @"\{NPC\}", "陌生人");
             }
-            string title = e.Type switch
+            string title = e.Pool == "情报" ? "今晚情报" : e.Type switch
             {
                 "人际" => "有人找上你", "直播" => "镜头", "追兵" => "追兵", "民俗" => "怪事",
                 "环境" => "四周", "感情" => "消息", _ => "突发",

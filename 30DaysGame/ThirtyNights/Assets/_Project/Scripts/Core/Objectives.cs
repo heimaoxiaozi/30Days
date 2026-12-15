@@ -106,6 +106,30 @@ namespace ThirtyNights
             if (S.objNight != S.night) { S.objNight = S.night; S.objLamps = S.lamps; }
         }
 
+        // ---------------- 今晚情报 ----------------
+        bool waiting;
+        static readonly Dictionary<string, string> IntelTeasers = new Dictionary<string, string>
+        {
+            { "I01", "茨厂街后巷，有一间糖水档还没收" }, { "I02", "秋杰路有人开盘赌你活几夜" },
+            { "I03", "公司楼下的夜班保安认得你" }, { "I04", "八打灵再也的洗衣店，墙上有一张寻人启事" },
+            { "I05", "有人想私信提醒你今晚的直播围猎" }, { "I06", "降头小店对面，有人坐了一整晚" },
+            { "I07", "特别事务署大楼后门，有人送外卖给「陈组长」" },
+        };
+        string IntelTeaser(string id) => IntelTeasers.TryGetValue(id, out var t) ? t : "";
+        EventDef IntelTonight() => GameData.Events.FirstOrDefault(e => e.Pool == "情报" && S.night >= e.NightMin && S.night <= e.NightMax);
+        EventDef IntelNow()
+        {
+            var e = IntelTonight();
+            return e != null && string.IsNullOrEmpty(S.place) && Rules.EventAvailable(e, S) ? e : null;
+        }
+        public string IntelLine()
+        {
+            var e = IntelTonight();
+            if (e == null || S.seenEvents.Contains(e.Id)) return "";
+            string where = e.Region == "任意" ? "任何一区的街上" : e.Region + " 的街上";
+            return $"<color=#B39DDB>今晚情报 · {e.Time} · {where}：{IntelTeaser(e.Id)}</color>";
+        }
+
         // ---------------- 官方提早承认 ----------------
 
         /// <summary>第 3 夜起，满足任一条件：暴露 100 累计 3 小时、当众打普通人 2 次、估值过 RM 300 万、用权柄被拍到。下一次广播变成特别事务署公告。</summary>
@@ -151,7 +175,8 @@ namespace ThirtyNights
             if (S.AbsHour < S.fortifiedUntil) rate *= 0.4f;         // 锁了门、设了绊线
             if (S.night == 1) rate *= 0.6f;                         // 第一夜大家还在笑
             if (S.hour < 6) rate *= 0.7f;                           // 静默期
-            if (S.admitted) rate *= 1.15f;                          // 官方承认后，特别事务署也在找
+            if (S.admitted) rate *= 1.15f;
+            if (waiting) rate *= 1.15f;                             // 干等：拉网的人一点一点靠近                          // 官方承认后，特别事务署也在找
             S.search = Mathf.Min(100f, S.search + rate * step);
             if (S.search >= 100f && (!S.searchTriggered || pending.Count == 0)) // 读档后排队的事丢了也会重新触发
             {

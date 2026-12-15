@@ -37,7 +37,7 @@ namespace ThirtyNights
         }
 
         static readonly Regex HoursRx = new Regex(@"(\d+(?:\.\d+)?)\s*(小时|分钟)");
-        static readonly Regex StatRx = new Regex(@"(苏棠亲密度|支持者信任|亲密度|理智|体力|鬼化|暴露|罪孽|伤势|令吉|热度|搜查|信任)\s*([+\-－]\s*\d+)\s*(%?)");
+        static readonly Regex StatRx = new Regex(@"(所有区热度|苏棠亲密度|支持者信任|亲密度|理智|体力|鬼化|暴露|罪孽|伤势|令吉|热度|搜查|信任)\s*([+\-－]\s*\d+)\s*(%?)");
 
         /// <summary>只读按钮上的字和耗时，不改数值。</summary>
         public static (string label, float hours) Preview(string option)
@@ -300,6 +300,7 @@ namespace ThirtyNights
                     if (v <= -1000 && s.payouts > 0) { s.exposure = System.Math.Min(100, s.exposure + 5); foreach (var d in GameData.Districts) s.AddHeat(d, 3); bigDirty = true; }
                     break;
                     case "热度": s.AddHeat(s.district, v); break;
+                    case "所有区热度": foreach (var d in GameData.Districts) s.AddHeat(d, v); break;
                     case "搜查": s.search = Mathf.Clamp(s.search + v, 0f, 100f); break;
                     case "暴露" when v > 0 && s.ShieldOn:
                         o.Changes.Add("暴露没有上升（权柄）"); continue;
