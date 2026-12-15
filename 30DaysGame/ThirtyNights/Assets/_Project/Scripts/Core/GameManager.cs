@@ -421,7 +421,7 @@ namespace ThirtyNights
                 if (!known) continue;
                 if (pl.id == "苏棠家" && PlaceCond("苏棠上班") && !S.flags.Contains("苏棠钥匙"))
                 { p.Choices.Add(new Choice($"去「{pl.id}」", null, "苏棠不在家，门锁着") { Enabled = false }); continue; }
-                p.Choices.Add(new Choice($"去「{pl.id}」", () => EnterPlace(target), "花 15 分钟"));
+                p.Choices.Add(new Choice($"去「{pl.id}」", () => EnterPlace(target), WalkLabel()));
             }
             p.Choices.Add(new Choice("搭 Grab 去别的区", () => SelectTab(Tab.Map), "打开地图"));
             p.Choices.Add(new Choice("等一阵……", () => Show(WaitMenu()), "一次跳过一段时间，路上有事会停下来"));
@@ -480,9 +480,10 @@ namespace ThirtyNights
             }
             p.Choices.Add(new Choice($"离开「{pl.id}」", () =>
             {
-                Advance(0.25f); S.place = ""; S.hideStreak = 0;
-                Done("离开", $"你离开了{pl.id}，回到{S.district}的街上。", new List<string> { "15 分钟" });
-            }, "花 15 分钟"));
+                var w = WalkCost();
+                var ch = Walk(); S.place = ""; S.hideStreak = 0;
+                Done("离开", $"你离开了{pl.id}，回到{S.district}的街上。" + (w.why.Length > 0 ? $"\n{w.why}。" : ""), ch);
+            }, WalkLabel()));
             return p;
         }
 
@@ -500,6 +501,47 @@ namespace ThirtyNights
             }, trendWait > 0 ? $"刚刷过，没有新消息（{trendWait} 分钟后或下次广播后）" : "花 15 分钟") { Enabled = trendWait == 0 });
         }
 
+        // ---------------- 跑来跑去会累 ----------------
+
+        /// <summary>最近 3 小时内移动了几次（3 小时没移动、或睡满 2 小时就重新算）。</summary>
+        int RecentMoves()
+        {
+            if (S.moves.Count > 0 && S.AbsHour - S.moves[S.moves.Count - 1] >= 3f) S.moves.Clear();
+            return S.moves.Count;
+        }
+
+        /// <summary>走路去一个地点（或离开）要多久、扣多少体力、为什么。</summary>
+        public (float hours, int stamina, string why) WalkCost()
+        {
+            int n = RecentMoves();
+            float h = 0.25f + Mathf.Min(n, 3) * 0.25f;
+            if (S.stamina < 30) h += 0.25f;
+            int st = n >= 3 ? 2 : n >= 2 ? 1 : 0; // 头两趟不累，跑多了才扣体力
+            string why = n == 0 ? "" : n == 1 ? "来回跑，有点喘" : n == 2 ? "跑来跑去，腿有点软" : "你已经快跑不动了";
+            if (S.stamina < 30) why = (why.Length > 0 ? why + "，" : "") + "体力太低";
+            return (h, st, why);
+        }
+
+        /// <summary>搭 Grab 去别区：车程不变，下车找路的时间是走路加时的一半。</summary>
+        public float GrabHours(string d)
+        {
+            float extra = (WalkCost().hours - 0.25f) / 2f;
+            extra = Mathf.Round(extra * 4f) / 4f;
+            return GameData.TravelHours(S.district, d) + extra;
+        }
+
+        string WalkLabel() { var w = WalkCost(); return $"花 {GameData.TravelText(w.hours)}" + (w.why.Length > 0 ? $" · {w.why}" : ""); }
+
+        List<string> Walk()
+        {
+            var w = WalkCost();
+            Advance(w.hours);
+            S.stamina = Mathf.Max(0, S.stamina - w.stamina);
+            S.moves.Add(S.AbsHour);
+            var ch = new List<string> { GameData.TravelText(w.hours) }; if (w.stamina > 0) ch.Add($"体力 -{w.stamina}");
+            return ch;
+        }
+
         void EnterPlace(PlaceDef pl)
         {
             if (pl.id == "自己的房间" && S.night >= 8 && !S.flags.Contains("撕开封条"))
@@ -510,7 +552,9 @@ namespace ThirtyNights
                 sp.Choices.Add(new Choice("算了，离开", Hub));
                 Show(sp); return;
             }
-            Advance(0.25f); S.place = pl.id; S.hideStreak = 0;
+            var w = WalkCost();
+            Walk(); S.place = pl.id; S.hideStreak = 0;
+            if (w.why.Length > 0) Toast = $"走到「{pl.id}」花了 {GameData.TravelText(w.hours)}。{w.why}。";
             S.Log($"进入 {pl.id}");
             Hub();
         }
@@ -735,6 +779,7 @@ namespace ThirtyNights
             S.hideStreak = 0;
             // 要睡满 6 小时，疲劳才会清零；睡不够只是小睡，醒着的时数接着算
             if (hours >= 6) S.awakeHours = 0;
+            if (hours >= 2) S.moves.Clear();
             // 热度高的时候睡不安稳：恢复减半
             bool restless = heat >= 40;
             int st = restless ? hours * 4 : hours * 8, sa = restless ? hours * 1 : hours * 3;
@@ -770,13 +815,15 @@ namespace ThirtyNights
         public void MoveTo(string d)
         {
             if (Current != null && Current.Blocking) return;
-            float h = GameData.TravelHours(S.district, d);
+            float h = GrabHours(d);
+            float extra = h - GameData.TravelHours(S.district, d);
             Advance(h);
+            S.moves.Add(S.AbsHour);
             string from = S.district;
             S.district = d; S.place = ""; S.hideStreak = 0;
             S.search = Mathf.Max(5f, S.GetHeat(d) / 3f); // 新的一区，追兵要重新找
             S.Log($"从 {from} 到 {d}");
-            Done("移动", $"你搭 Grab 从 {from} 到了 {d}，一路低着头。", new List<string> { GameData.TravelText(h) });
+            Done("移动", $"你搭 Grab 从 {from} 到了 {d}，一路低着头。" + (extra > 0 ? "\n下车以后，你绕了好几条巷子才敢停下来。今天跑太多地方了。" : ""), new List<string> { GameData.TravelText(h) });
         }
 
         // ---------------- 追兵 ----------------

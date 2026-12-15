@@ -33,6 +33,7 @@ namespace ThirtyNights
         public bool ShieldOn => AbsHour < shieldUntil;
         public float search;            // 这一区的搜查进度 0–100，满了就有人找上门
         public bool searchTriggered;
+        public List<float> moves = new List<float>(); // 最近几次移动的时间（跑来跑去会累）
         // 官方提早承认：第 3 夜起，闹得太大就会提早
         public bool admitted; public int admitNight; public bool admitPending;
         public float exposedHours; public int publicHarm; public bool filmedAbility;

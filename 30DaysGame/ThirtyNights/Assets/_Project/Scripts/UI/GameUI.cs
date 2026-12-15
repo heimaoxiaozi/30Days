@@ -648,7 +648,7 @@ namespace ThirtyNights
             {
                 string dd = d; int h = s.GetHeat(d);
                 bool here = d == s.district;
-                float th = GameData.TravelHours(s.district, d);
+                float th = here ? 0 : gm.GrabHours(d);
                 string dot = here ? $"<color={AccentHex}>●</color>" : $"<color={OffHex}>○</color>";
                 var c = new Choice($"{dot}  {d}", () => gm.MoveTo(dd),
                     $"热度 {GameManager.HeatWord(h)} · {h}　" + (here ? "你在这里" : $"搭 Grab {GameData.TravelText(th)}")) { Enabled = !here };
