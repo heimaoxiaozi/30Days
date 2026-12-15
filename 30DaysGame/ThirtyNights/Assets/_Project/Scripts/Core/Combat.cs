@@ -41,6 +41,7 @@ namespace ThirtyNights
             public List<string> log = new List<string>();
             public int startWounds;
             public bool desperate, talkTried;
+            public bool sealedNext, sealedNow, dogNext, phase2, ghostFaceUsed, fakeHint; public string shownIntent;
         }
         Fight F;
 
@@ -66,6 +67,10 @@ namespace ThirtyNights
             { "拍摄", "他把手机举高，镜头对着你的脸。" },
             { "抓人", "他张开手，想扑过来抓住你。" },
             { "犹豫", "他的手在抖，眼睛没有看你。" },
+            { "铜钱阵", "他从腰间扯出一串铜钱，往地上一撒。" },
+            { "放狗", "他弯下腰，解开了狗绳上的扣子。" },
+            { "打赏刷屏", "他的手机一直在震，直播间的礼物特效刷满了屏幕。" },
+            { "麻袋", "他背后的人拿出一个麻袋，慢慢张开。" },
         };
 
         readonly List<string> recentFoes = new List<string>();
@@ -102,6 +107,8 @@ namespace ThirtyNights
             F = new Fight { foe = foe, will = foe.will, maxWill = foe.will, startWounds = S.wounds };
             // 估值过了 RM 300 万：普通人也会拼命（气势 +2，第一次说服一定没用）
             if (S.Desperate && foe.innocent) { F.desperate = true; F.will += 2; F.maxWill += 2; }
+            int actBonus = S.Act >= 4 ? 2 : S.Act >= 3 ? 1 : 0; // 越到后面，来的人越狠
+            F.will += actBonus; F.maxWill += actBonus;
             var pool = foe.items != null && foe.items.Length > 0 ? foe.items.ToList()
                 : Setting == "W" ? (S.district == "巴生港" ? new List<string> { "一根铁钩", "一截生锈的钢管", "一桶机油", "一卷缆绳" } : new List<string> { "一根粗树枝", "一块石头", "一把泥沙", "一截烂木头" })
                 : string.IsNullOrEmpty(S.place)
@@ -113,7 +120,27 @@ namespace ThirtyNights
             return FightPage();
         }
 
-        void NextIntent() { var a = F.foe.intents; F.intent = a[rng.Next(a.Length)]; F.nullified = false; }
+        void NextIntent()
+        {
+            var a = F.foe.intents; F.intent = a[rng.Next(a.Length)]; F.nullified = false;
+            F.sealedNow = F.sealedNext; F.sealedNext = false;
+            // 专属招式
+            switch (F.foe.id)
+            {
+                case "pozhazu": if (rng.NextDouble() < 0.3) F.intent = "铜钱阵"; break;
+                case "foreign": if (rng.NextDouble() < 0.3) F.intent = "放狗"; break;
+                case "crowd": case "livehunt": if (rng.NextDouble() < 0.25) F.intent = "打赏刷屏"; break;
+                case "bounty": if (rng.NextDouble() < 0.15) F.intent = "麻袋"; break;
+                case "laogui": if (F.phase2) F.intent = rng.NextDouble() < 0.5 ? "重击" : "攻击"; break;
+            }
+            // 理智太低：你看到的，不一定是真的
+            F.shownIntent = F.intent; F.fakeHint = false;
+            if (S.sanity < 25 && rng.NextDouble() < 0.2)
+            {
+                var all = new[] { "攻击", "重击", "犹豫", "抓人", "拍摄" }.Where(x => x != F.intent).ToArray();
+                F.shownIntent = all[rng.Next(all.Length)]; F.fakeHint = true;
+            }
+        }
 
         static string Bar(int v, int max) => new string('■', Mathf.Max(0, v)) + new string('□', Mathf.Max(0, max - v));
         static string Pct(int p) { string c = p >= 70 ? "#8BC34A" : p >= 40 ? "#E8C07D" : "#E57373"; return $"<color={c}>成功率 {p}%</color>"; }
@@ -122,7 +149,7 @@ namespace ThirtyNights
         int EscapeChance()
         {
             int heat = S.GetHeat(S.district);
-            float p = S.chaseBonus + (S.awakeHours > 24 ? 40 : 50) + (S.stamina - 50) * 0.3f - S.wounds * 10 - heat * 0.15f + F.escapeBonus + (F.intent == "抓人" && !F.nullified ? -25 : 0);
+            float p = S.chaseBonus + (S.awakeHours > 24 ? 40 : 50) + (S.stamina - 50) * 0.3f - S.wounds * 10 - heat * 0.15f + F.escapeBonus + (F.intent == "抓人" && !F.nullified ? -25 : 0) + (F.dogNext ? -30 : 0);
             return Mathf.Clamp(Mathf.RoundToInt(p), 5, 95);
         }
         int TalkChance() => Mathf.Clamp((S.awakeHours > 24 ? 35 : 45) + F.foe.talk + (S.sanity - 50) * 3 / 10 - S.sin * 3 + (F.intent == "犹豫" ? 20 : 0), 5, 95);
@@ -137,13 +164,16 @@ namespace ThirtyNights
             sb.Append($"<color=#C9CED8>你：伤势 {S.wounds}/4　体力 {S.stamina}　理智 {S.sanity}</color>\n\n");
             if (F.nullified) sb.Append("<color=#8BC34A>这一回合，他找不到你。</color>");
             else if (F.scouted) sb.Append($"<color=#B36BFF>【看穿】他下一步：{F.intent}</color>");
-            else sb.Append(IntentHint.TryGetValue(F.intent, out var h) ? h : "他盯着你。");
+            else sb.Append(IntentHint.TryGetValue(F.shownIntent ?? F.intent, out var h) ? h : "他盯着你。");
+            if (S.sanity < 25 && !F.scouted && !F.nullified) sb.Append("\n<color=#B36BFF>（你的理智太低，看到的不一定是真的。）</color>");
+            if (F.sealedNow) sb.Append("\n<color=#FF5A6A>铜钱阵压着你：这一回合不能发动权柄。</color>");
+            if (F.phase2) sb.Append("\n<color=#FF5A6A>老鬼不再留手。说服已经没有用了。</color>");
 
             var p = new Page { Title = $"对峙 · {F.foe.name} · 第 {F.round} 回合", Blocking = true, Body = sb.ToString() };
             if (F.round == 1 && F.foe.id == "chen") { p.Image = "char_uncle_chen"; p.Portrait = true; }
 
             // 先放权柄（不算这一回合的动作）
-            if (F.abilitiesUsed < MaxFightAbilities)
+            if (F.abilitiesUsed < MaxFightAbilities && !F.sealedNow)
                 foreach (var id in S.abilities)
                 {
                     var a = GameData.Ability(id); if (a == null || Timing(a) == "平时") continue;
@@ -158,7 +188,11 @@ namespace ThirtyNights
             p.Choices.Add(new Choice("攻击", () => FightAct("攻击"), $"体力 -8 · 打中让他气势 -3 · {Pct(AttackChance())}"));
             p.Choices.Add(new Choice("防守", () => FightAct("防守"), "挡住这一回合的攻击，挡住普通攻击时反挫他的气势 -2"));
             p.Choices.Add(new Choice("逃", () => FightAct("逃"), $"甩掉他，结束对峙 · {Pct(EscapeChance())}"));
-            p.Choices.Add(new Choice("说服", () => FightAct("说服"), $"让他冷静，气势 -3 · {Pct(F.desperate && !F.talkTried ? 0 : TalkChance())}"));
+            if (F.phase2) p.Choices.Add(new Choice("说服", null, "他已经听不进任何话了") { Enabled = false });
+            else p.Choices.Add(new Choice("说服", () => FightAct("说服"), $"让他冷静，气势 -3 · {Pct(F.desperate && !F.talkTried ? 0 : TalkChance())}"));
+            if (S.ghost >= 10 && !F.ghostFaceUsed)
+                p.Choices.Add(new Choice("显露鬼相", () => FightAct("鬼相"),
+                    "气势 -6" + (F.foe.innocent ? "，普通人一半会直接吓跑" : "") + " · 鬼化 +5% · 理智 -10" + (F.foe.innocent ? " · 罪孽 +1" : "") + " · 每场一次") { Style = "ability" });
             foreach (var it in F.items.ToList())
             {
                 string item = it;
@@ -243,6 +277,20 @@ namespace ThirtyNights
                 else if (RollTalk()) { F.will -= 3; F.log.Add("「你看清楚，我也只是一个人。」他的眼神松动了。气势 -3"); }
                 else F.log.Add("他根本没在听。");
             }
+            else if (act == "鬼相")
+            {
+                F.ghostFaceUsed = true;
+                S.ghost = Mathf.Min(100, S.ghost + 5); S.sanity = Mathf.Max(0, S.sanity - 10);
+                if (F.foe.innocent) S.sin++;
+                F.log.Add("<color=#B36BFF>你不再忍着。你的脸在路灯下慢了半秒，眼睛里一点光都没有。鬼化 +5%　理智 -10</color>");
+                if (F.foe.innocent && rng.NextDouble() < 0.5)
+                {
+                    F.log.Add("他尖叫一声，连手机都不要了，转身就跑。");
+                    EndFight("win"); return;
+                }
+                F.will -= 6; stun = true;
+                F.log.Add("他整个人僵住了，往后退了好几步。气势 -6");
+            }
             else if (act.StartsWith("物品:"))
             {
                 string item = act.Substring(3); F.items.Remove(item);
@@ -273,6 +321,20 @@ namespace ThirtyNights
                     S.exposure = Mathf.Min(100, S.exposure + 8);
                     F.log.Add("他一直在拍。你的脸会出现在今晚的热搜上。暴露 +8");
                     break;
+                case "铜钱阵":
+                    F.sealedNext = true; F.log.Add("铜钱落地，在你脚边排成一个圈。你身上的东西一下子沉了下去。下一回合不能发动权柄。");
+                    break;
+                case "放狗":
+                    F.dogNext = true; F.log.Add("狼狗冲过来咬住你的裤脚，死不放口。下一回合逃跑 -30%");
+                    break;
+                case "打赏刷屏":
+                    F.will += 1; S.exposure = Mathf.Min(100, S.exposure + 5); S.AddHeat(S.district, 3);
+                    F.log.Add("「兄弟们，刷起来！」礼物一个接一个，他越喊越兴奋。气势 +1　暴露 +5　热度 +3");
+                    break;
+                case "麻袋":
+                    if (guard) F.log.Add("麻袋罩过来，你一矮身躲开了。");
+                    else { S.wounds++; S.stamina = Mathf.Max(0, S.stamina - 10); F.log.Add("麻袋罩住了你的头。你在黑暗里挨了好几下才挣脱。伤势 +1　体力 -10"); }
+                    break;
                 case "抓人":
                     if (guard) F.log.Add("他想抓你，被你甩开了。");
                     else { S.stamina = Mathf.Max(0, S.stamina - 10); F.log.Add("他抓住你的衣领，你挣扎了好久才甩开。体力 -10"); }
@@ -302,10 +364,52 @@ namespace ThirtyNights
             if (S.wounds >= 4) { F = null; Advance(0.25f); LoseLamp("你倒在地上，再也站不起来。"); return; }
             if (S.sanity <= 0) { F = null; S.sanity = 30; Advance(0.25f); LoseLamp("理智归零。你在对峙中崩溃，什么都不记得了。"); return; }
 
+            if (F.dogNext && F.intent != "放狗") F.dogNext = false;
+            if (F.foe.id == "laogui" && !F.phase2 && F.will <= F.maxWill / 2)
+            {
+                F.phase2 = true; F.log.Add("<color=#FF5A6A>老鬼把铜钱缠在手上，笑了：「好。那就不用客气了。」他的影子，也慢了半秒。</color>");
+            }
+            if (F.round >= 6) { S.AddHeat(S.district, 3); F.log.Add("<color=#FFC857>拖太久了。远处的警笛越来越近。热度 +3</color>"); }
             F.round++;
             if (F.round > 10) { EndFight("draw"); return; }
             NextIntent();
             Show(FightPage());
+        }
+
+        /// <summary>打赢之后：放他走、逼问、还是搜他的东西。</summary>
+        Page AfterWinPage(string title, string body, List<string> ch, FoeDef foe)
+        {
+            S.Save();
+            var p = new Page { Title = title, Blocking = true, Body = body + (ch.Count > 0 ? "\n\n" + ChangesLine(ch) : "") + "\n\n他倒在地上，喘着气，看着你。" };
+            p.Choices.Add(new Choice("放他走", () =>
+            {
+                S.sanity = Mathf.Min(100, S.sanity + 3);
+                Done("放他走", foe.innocent ? "你退开一步。他爬起来，回头看了你一眼，跑了。你不知道他回家以后会怎样说你。" : "你退开一步。他吐了一口血，扶着墙走了。", new List<string> { "理智 +3" });
+            }, "理智 +3"));
+            p.Choices.Add(new Choice("逼问他", () =>
+            {
+                Advance(0.25f); S.stamina = Mathf.Max(0, S.stamina - 4);
+                var c = new List<string> { "15 分钟", "体力 -4" };
+                string txt;
+                if (foe.innocent) { S.search = Mathf.Max(0f, S.search - 10f); c.Add("搜查 -10%"); txt = "「我只是看到群组在讲……他们说你在这一区。」他把手机给你看。群组里有三百多个人，都在等下一个定位。"; }
+                else
+                {
+                    var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList();
+                    string d2 = near[rng.Next(near.Count)];
+                    S.search = Mathf.Max(0f, S.search - 25f); c.Add("搜查 -25%");
+                    S.tipDistrict = d2; S.tipKind = "danger"; S.tipFoe = foe.id; S.tipUntil = S.AbsHour + 3f; c.Add($"{d2} 接下来 3 小时比较危险");
+                    txt = $"他咬着牙不肯说。你把他的手机拿过来，翻到最新的一条信息：「下一组人，去 {d2} 守着。」";
+                }
+                Done("逼问", txt, c);
+            }, foe.innocent ? "花 15 分钟 · 体力 -4 · 知道他们怎么找到你" : "花 15 分钟 · 体力 -4 · 拿到追兵的部署"));
+            p.Choices.Add(new Choice("搜他的东西", () =>
+            {
+                int money = 50 + rng.Next(151);
+                S.ringgit += money; S.sin += foe.innocent ? 2 : 1;
+                Done("搜身", foe.innocent ? $"他的钱包里有 RM {money}，还有一张小孩的照片。你把钱拿走，把照片塞回去。" : $"你从他口袋里翻出 RM {money}，和一张写着你名字的收据。",
+                    new List<string> { $"令吉 +{money}", $"罪孽 +{(foe.innocent ? 2 : 1)}" });
+            }, $"令吉 +50–200 · 罪孽 +{(foe.innocent ? 2 : 1)}"));
+            return p;
         }
 
         bool RollTalk()
@@ -366,6 +470,7 @@ namespace ThirtyNights
             }
             if (f.abilitiesUsed > 0 && f.foe.witnessed && (f.foe.id == "crowd" || f.foe.id == "livehunt" || how != "win")) S.filmedAbility = true;
             S.Log($"对峙结束：{how}");
+            if (how == "win" && f.foe.id != "laogui" && f.foe.id != "chen" && f.foe.id != "livehunt") { Show(AfterWinPage(title, body, ch, f.foe)); return; }
             Done(title, body, ch);
         }
     }
