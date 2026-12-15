@@ -123,8 +123,25 @@ namespace ThirtyNights
         // ---------------- 图片 ----------------
         // 每个地点一张、每个人物一张，不拿同一张图到处用；还没有图的地方就不放图。
 
+        static readonly Dictionary<string, string> PlaceImages = new Dictionary<string, string>
+        {
+            { "拿督公神龛", "loc_datuk_shrine" }, { "茶室", "loc_kopitiam" }, { "商场", "loc_mall" }, { "特别事务署大楼", "loc_sid_building" },
+            { "夜店", "loc_nightclub" }, { "湿巴刹", "loc_wet_market" }, { "廉价旅社", "loc_cheap_hostel" }, { "降头小店", "loc_bomoh_shop" },
+            { "黑诊所", "loc_black_clinic" }, { "货柜场", "loc_container_yard" }, { "渔船码头", "loc_fishing_pier" }, { "SS2 夜市", "loc_ss2_night_market" },
+            { "大学宿舍", "loc_university_hostel" }, { "废弃实验楼", "loc_abandoned_lab" }, { "旧锡矿湖", "loc_tin_mine_lake" }, { "废弃工寮", "loc_abandoned_hut" },
+            { "同学的空屋", "loc_friend_flat" }, { "吉隆坡中央医院", "loc_hospital" }, { "富都车站", "loc_pudu_sentral" }, { "三宝山", "scene_melaka_grave" },
+        };
+        static readonly Dictionary<string, string> EventImages = new Dictionary<string, string>
+        {
+            { "S10", "scene_ghost_jar" }, { "S12", "scene_port_hostage" }, { "S13", "char_bomoh_owner" }, { "S16", "char_laogui" },
+            { "S17", "char_aqi" }, { "S18", "char_nyonya_keeper" }, { "S20", "scene_ledger_house" }, { "S20B", "char_ghost_boy" },
+            { "S26", "char_father" }, { "I14", "char_lin_zhiwei" }, { "B23", "scene_lantern" },
+        };
+        static readonly HashSet<string> PortraitImages = new HashSet<string> { "char_bomoh_owner", "char_laogui", "char_aqi", "char_nyonya_keeper", "char_ghost_boy", "char_father", "char_lin_zhiwei" };
+
         (string, bool) HubImage()
         {
+            if (!string.IsNullOrEmpty(S.place) && PlaceImages.TryGetValue(S.place, out var pimg)) return (pimg, false);
             switch (S.place)
             {
                 case "公司": return ("loc_office", false);
@@ -138,6 +155,10 @@ namespace ThirtyNights
                         "茨厂街" => ("loc_chinatown", false),
                         "秋杰路" => ("loc_chowkit", false),
                         "KLCC·武吉免登" => ("loc_klcc", false),
+                        "Bangsar South" => ("loc_bangsar_south", false),
+                        "八打灵再也" => ("loc_pj", false),
+                        "巴生港" => ("loc_port_klang", false),
+                        "甲洞森林" => ("loc_kepong_forest", false),
                         _ => (null, false),
                     };
             }
@@ -150,6 +171,8 @@ namespace ThirtyNights
             "n1_home" => ("char_uncle_chen", true),
             "n1_knock" => (null, false),
             "n7_takeover" => ("char_chenyan", true),
+            "n17_second" => ("scene_second_notice", false),
+            "n28_lock" => ("scene_lockdown", false),
             _ => (null, false),
         };
 
@@ -1177,6 +1200,7 @@ namespace ThirtyNights
             };
             var p = new Page { Title = $"{title} · {(e.Id == "S18" ? "马六甲" : S.district)}", Blocking = true,
                 Body = Fill(e.Scene) + (string.IsNullOrEmpty(e.Detail) ? "" : "\n\n" + Fill(e.Detail)) };
+            if (EventImages.TryGetValue(e.Id, out var eimg)) { p.Image = eimg; p.Portrait = PortraitImages.Contains(eimg); }
             foreach (var opt in e.Options)
             {
                 string o = opt;
@@ -1447,7 +1471,7 @@ namespace ThirtyNights
                 : "天快黑的时候，苏棠被放了出来。她在特别事务署门口站了很久，打了一通电话给你。\n你看着屏幕上她的名字，一直响到停。";
             S.Log("第 7 夜过去。收到阿七的短信。");
             S.Save();
-            var p = new Page { Title = "第 8 夜 · 陌生短信", Blocking = true, Body = tail +
+            var p = new Page { Title = "第 8 夜 · 陌生短信", Blocking = true, Image = "scene_chapter_end", Body = tail +
                 "\n\n0:00。手机自己亮了。不是通告，是一条短信，来自一个没有显示的号码：\n「你不是第一个。我们会再联络你。——阿七」\n\n窗外，月亮比昨晚又圆了一点。还有 22 夜。" };
             p.Choices.Add(new Choice("继续", Next));
             return p;
@@ -1496,7 +1520,7 @@ namespace ThirtyNights
                 opts.Add("回阿慧一句话（15 分钟 · 理智 +3）→ 你写：「我没有怪你。」然后你从后门走了。她没有回。");
             }
             if (F("今晚有人出卖你")) opts.Insert(0, "你早有准备：九点以前就换了地方（15 分钟 · 移动到别区）→ 他们扑了个空。你在另一区的街角，看着自己的手机慢慢暗下去。理智 +5");
-            var p = new Page { Title = "第 23 夜 · 背叛", Blocking = true, Body = body };
+            var p = new Page { Title = "第 23 夜 · 背叛", Blocking = true, Body = body, Image = "scene_betrayal" };
             foreach (var o in opts) p.Choices.Add(OptionChoice("betray", o));
             S.Log("第 23 夜：有人出卖了你。");
             return p;
@@ -1510,7 +1534,7 @@ namespace ThirtyNights
             S.Save();
             bool F(string f) => S.flags.Contains(f);
             int su = S.GetIntimacy("苏棠"), chen = S.GetIntimacy("陈砚");
-            var p = new Page { Title = "第 30 夜 · 月圆", Blocking = true,
+            var p = new Page { Title = "第 30 夜 · 月圆", Blocking = true, Image = "scene_full_moon",
                 Body = "19:00。月亮从双子塔后面升起来，又大又圆。整座城的人都在抬头。\n所有手机同时震动。通告最后一次更新：\n【终夜通告】时间到。\n\n你的指尖先冷下去。你知道，接下来的几分钟，是你最后一次能自己选。" };
             bool rewrite = F("读完条文") && F("降头契纸") && F("马六甲账簿") && F("见到父亲") && S.GetIntimacy("林知微") >= 50;
             if (rewrite) p.Choices.Add(new Choice("带着契纸和账簿，走进规约屋", () => Show(EndingPage(
@@ -1557,7 +1581,12 @@ namespace ThirtyNights
             S.Save();
             body += $"\n\n<color=#9AA5B1>—— 结局：{title} ——\n活过 {Mathf.Min(S.night, 30)} 夜　死过 {S.deaths} 次　鬼化 {S.ghost:0}%　罪孽 {S.sin}\n遇到事件 {S.seenEvents.Count} 个　继承物估值 {S.PoolText}\n苏棠亲密度 {S.GetIntimacy("苏棠")}　陈砚亲密度 {S.GetIntimacy("陈砚")}　林知微信任 {S.GetIntimacy("林知微")}　阿七信任 {S.GetIntimacy("阿七")}</color>" +
                     "\n\n<color=#E8C07D>—— 第一章 完 ——　第二章制作中。</color>";
-            var pg = new Page { Title = "结局 · " + title, Blocking = true, Body = body };
+            string endImg = name switch
+            {
+                "人形之鬼" => "end_human_ghost", "厉鬼降世" => "end_vengeful", "易主" => "end_inherited", "托付" => "end_entrust",
+                "红烛" => "end_red_candle", "双生" => "end_twin", "渡海" => "end_sea", "父债子偿" => "end_father", _ => null,
+            };
+            var pg = new Page { Title = "结局 · " + title, Blocking = true, Body = body, Image = endImg };
             pg.Choices.Add(new Choice("回到标题", Boot));
             return pg;
         }

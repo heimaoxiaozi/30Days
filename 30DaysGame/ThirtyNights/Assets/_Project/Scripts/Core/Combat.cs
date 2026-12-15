@@ -121,6 +121,8 @@ namespace ThirtyNights
             return FightPage();
         }
 
+        static readonly HashSet<string> FoeImages = new HashSet<string> { "crowd", "drunk", "bounty", "rider", "aunty", "loanshark", "guard", "hunter", "docker", "agent", "pozhazu", "foreign" };
+
         void NextIntent()
         {
             var a = F.foe.intents; F.intent = a[rng.Next(a.Length)]; F.nullified = false;
@@ -172,7 +174,15 @@ namespace ThirtyNights
             F.viewWill = F.will; F.viewWounds = S.wounds;
 
             var p = new Page { Title = $"对峙 · {F.foe.name} · 第 {F.round} 回合", Blocking = true, Body = sb.ToString().TrimEnd('\n'), Fight = view };
-            if (F.round == 1 && F.foe.id == "chen") { p.Image = "char_uncle_chen"; p.Portrait = true; }
+            if (F.round == 1)
+            {
+                string fimg = F.foe.id switch
+                {
+                    "chen" => "char_uncle_chen", "laogui" => "char_laogui", "livehunt" => null,
+                    _ => "foe_" + F.foe.id,
+                };
+                if (fimg != null && (fimg.StartsWith("char_") || FoeImages.Contains(F.foe.id))) { p.Image = fimg; p.Portrait = true; }
+            }
 
             // 先放权柄（不算这一回合的动作）
             if (F.abilitiesUsed < MaxFightAbilities && !F.sealedNow)
