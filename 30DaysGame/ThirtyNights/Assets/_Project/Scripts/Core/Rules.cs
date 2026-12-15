@@ -293,7 +293,7 @@ namespace ThirtyNights
                     case "令吉":
                     s.ringgit = System.Math.Max(0, s.ringgit + v);
                     if (v <= -50 && s.payouts > 0) { s.exposure = System.Math.Min(100, s.exposure + 3); dirty = true; }
-                    if (v <= -1000 && s.payouts > 0) { s.AddHeat(s.district, 10); bigDirty = true; }
+                    if (v <= -1000 && s.payouts > 0) { s.exposure = System.Math.Min(100, s.exposure + 5); foreach (var d in GameData.Districts) s.AddHeat(d, 3); bigDirty = true; }
                     break;
                     case "热度": s.AddHeat(s.district, v); break;
                     case "暴露":
@@ -311,7 +311,7 @@ namespace ThirtyNights
                 o.Changes.Add($"{key} {(v >= 0 ? "+" : "")}{v}{m.Groups[3].Value}");
             }
             if (dirty) o.Changes.Add("脏钱留下转账记录：暴露 +3");
-            if (bigDirty) o.Changes.Add("大额转账被特别事务署查到：这一区热度 +10");
+            if (bigDirty) o.Changes.Add("大额转账被全城盯上：暴露 +5，所有区热度 +3");
         }
 
         static void Flag(GameState s, string f) { if (!s.flags.Contains(f)) s.flags.Add(f); }

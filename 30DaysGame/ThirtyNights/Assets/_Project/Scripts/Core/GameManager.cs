@@ -72,10 +72,10 @@ namespace ThirtyNights
         /// <summary>估值越高，广播带来的热度越多：每 RM 500 万 +100%。</summary>
         public float PoolHeatMultiplier => 1f + (float)(S.pool / 5000000.0);
 
-        /// <summary>活过一夜：系统把估值的 1% 转进你的户口。是脏钱，每次花都会留下转账记录。</summary>
+        /// <summary>活过一夜：系统把估值的 0.2% 转进你的户口。是脏钱，每次花都会留下转账记录。</summary>
         void QueueSurvivalPayout()
         {
-            int pay = Mathf.RoundToInt((float)(S.pool * 0.01));
+            int pay = Mathf.RoundToInt((float)(S.pool * 0.002)); // 估值的 0.2%：第 2 夜约 RM 1,500，后期几千
             int survived = S.night - 1;
             S.payouts++;
             pending.Enqueue(() =>
@@ -86,7 +86,7 @@ namespace ThirtyNights
                              : S.night <= 6 ? "留言区炸了：「他活一晚就领几千？」「杀了他，那几百万就是我的。」"
                              : "已经没有人在笑了。每天早上这条通告出来，就有更多人出门找你。";
                 var p = new Page { Title = $"第 {S.night} 夜 · 存活奖励", Blocking = true,
-                    Body = $"零点。手机震了一下。银行 App 自己打开了。\n【终夜通告】候选人马影彬，存活第 {survived} 夜。存活奖励 RM {pay:N0} 已发放。继承物估值：{S.PoolText}。\n转账人那一栏，是空白的。\n\n{crowd}\n\n<color=#5EE3A1>令吉 +{pay:N0}</color>\n<color=#9AA5B1>这是脏钱：每次花 RM 50 以上都会留下转账记录（暴露 +3）。花 RM 1,000 以上，特别事务署会查到你在哪一区（热度 +10）。</color>" };
+                    Body = $"零点。手机震了一下。银行 App 自己打开了。\n【终夜通告】候选人马影彬，存活第 {survived} 夜。存活奖励 RM {pay:N0} 已发放。继承物估值：{S.PoolText}。\n转账人那一栏，是空白的。\n\n{crowd}\n\n<color=#5EE3A1>令吉 +{pay:N0}</color>\n<color=#9AA5B1>这是脏钱：每次花 RM 50 以上都会留下转账记录（暴露 +3）。花 RM 1,000 以上，大额转账会被全城盯上（暴露 +5，所有区热度 +3）。</color>" };
                 p.Choices.Add(new Choice("继续", Next));
                 return p;
             });
@@ -563,7 +563,16 @@ namespace ThirtyNights
         void Sleep(int hours, float risk)
         {
             int heat = S.GetHeat(S.district);
-            Advance(hours, sleeping: true);
+            // 定时的剧情（敲门、手机震、倒数）会把你吵醒：睡到那一刻就醒来
+            float slept = 0;
+            while (slept + 0.001f < hours)
+            {
+                Advance(0.25f, sleeping: true); slept += 0.25f;
+                if (GameData.Scenes.Any(sc => sc.window > 0 && !S.doneScenes.Contains(sc.id) && S.night == sc.night && S.hour >= sc.hour && S.hour - sc.hour <= sc.window)) break;
+            }
+            bool wokenByStory = slept + 0.001f < hours;
+            int planned = hours;
+            hours = Mathf.Max(0, Mathf.RoundToInt(slept));
             S.hideStreak = 0;
             // 要睡满 6 小时，疲劳才会清零；睡不够只是小睡，醒着的时数接着算
             if (hours >= 6) S.awakeHours = 0;
@@ -582,6 +591,12 @@ namespace ThirtyNights
             S.sleepStreak = S.sleepPlace == where ? S.sleepStreak + 1 : 0;
             S.sleepPlace = where;
             if (S.sleepStreak >= 2) ch.Add($"连续第 {S.sleepStreak + 1} 次睡在这里");
+            if (wokenByStory)
+            {
+                ch.Insert(0, $"只睡了 {slept:0.##} 小时（本来要睡 {planned} 小时）");
+                Done("被吵醒", "你还没睡够，就被吵醒了。", ch);
+                return;
+            }
             double wake = risk + heat / 250.0 + S.sleepStreak * 0.08;
             if (rng.NextDouble() < wake)
             {
