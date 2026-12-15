@@ -471,22 +471,11 @@ namespace ThirtyNights
         {
             var s = gm.S;
             Title("手机");
-            var tr = Trending(s.night).Split('　');
-            var sb = new System.Text.StringBuilder("<b>热搜</b>\n");
-            for (int i = 0; i < tr.Length; i++)
-                sb.Append($"<color={(i < 3 ? AccentHex : OffHex)}><b>{i + 1}</b></color>  {tr[i]}\n");
-            Body(sb.ToString().TrimEnd());
+            Body("<b>热搜</b>\n" + gm.TrendBoard() + "\n<color=#8B93A3>想看大家在说什么，在剧情页选「刷一下手机热搜」。</color>");
             Body("<b>记录</b>\n" + string.Join("\n", s.log.Skip(Mathf.Max(0, s.log.Count - 25)).Reverse()));
         }
 
-        static string Trending(int night) => night switch
-        {
-            1 => "#终夜通告 prank　#哪家公司的营销这么狠　#黑客攻击全球屏幕",
-            2 or 3 => "#终夜通告 删不掉　#恢复出厂设置也没用　#政府：正在调查",
-            4 => "#倒影慢半秒　「这个……是真的吗」",
-            5 or 6 => "#今晚抓鬼　#送货员被误认打死",
-            _ => "#特别事务署接管　#通告是真的"
-        };
+
 
         void RenderAbilities()
         {
