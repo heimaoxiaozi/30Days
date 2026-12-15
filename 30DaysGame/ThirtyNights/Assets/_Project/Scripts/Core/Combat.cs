@@ -76,6 +76,8 @@ namespace ThirtyNights
             if (GameData.Foes.Count == 0) return null;
             int heat = S.GetHeat(S.district);
             string set = Setting;
+            if (TipActive(S.district) && S.tipKind == "danger" && !string.IsNullOrEmpty(S.tipFoe) && rng.NextDouble() < 0.5 && GameData.Foe(S.tipFoe) != null)
+                return GameData.Foe(S.tipFoe);
             if ((S.Desperate || heat >= 70) && rng.NextDouble() < (S.admitted ? 0.25 : 0.4)) return GameData.Foe("bounty");
             // 官方承认后：特别事务署便衣出现（城里约三成）
             if (S.admitted && set != "W" && !recentFoes.Contains("agent") && rng.NextDouble() < 0.3 && GameData.Foe("agent") != null)

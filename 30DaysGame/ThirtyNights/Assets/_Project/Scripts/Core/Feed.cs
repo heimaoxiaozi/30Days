@@ -132,6 +132,112 @@ namespace ThirtyNights
         }
 
         /// <summary>刷一次热搜：榜单 + 几则动态贴文，每次都不一样。</summary>
+        // ---------------- 热搜的用处：线索、爆料、带风向 ----------------
+
+        static readonly (string flag, string post, string change)[] CluePosts =
+        {
+            ("热搜:阿嫲", "@茨厂街老街坊：「香烛店那个阿嫲，三十年前每个月十五都坐夜班巴士去北边，天亮才回来。问她去哪，她只说『还账』。」", "获得【阿嫲每月去还账】线索"),
+            ("热搜:降头", "@kampung_boy：「我外公说，以前有人找降头师求子，不是用钱付的。是用『以后的人』付。」", "获得【用以后的人付账】线索 理智 -5"),
+            ("热搜:规约屋", "@夜班 Grab 司机：「凌晨三点载过一个客人去一间店，地图上找不到。第二天再去，那里是一块空地。」", "获得【深夜才出现的店】线索"),
+            ("热搜:阿七", "@匿名：「通告不是第一次。二十几年前也有过一个名字，后来那个人不见了，通告也不见了。」", "获得【上一个候选人】线索 理智 -5"),
+            ("热搜:陈砚", "@前同事：「特别事务署那个陈组长，以前在警队查过一宗失踪案，案子没破就调走了。她到现在还每年去拜一次。」", "获得【陈砚的旧案】线索"),
+            ("热搜:苏棠", "@楼下 Aunty：「那个女生每天早上都帮隔壁的老人家买早餐。这样的人，警察也要抓？」", "理智 +5"),
+            ("热搜:父亲", "@老照片：「有人上传了一张八十年代的照片：香烛店门口，一个男人抱着婴儿，脸被烧掉了一半。」", "获得【父亲的旧照片】线索 理智 -5"),
+        };
+        static readonly (string kind, string foe, string text)[] DangerTips =
+        {
+            ("拾骨人", "bounty", "@懂的都懂：「拾骨人刚刚在{0}的停车场集合，三辆车，后座都有麻袋。」"),
+            ("看热闹的人", "crowd", "@{0}街坊群：「好多人在{0}开直播找他，有人还带了晾衣竿。」"),
+            ("赏金猎人", "bounty", "@Telegram 截图：「{0}，今晚有人出价 RM 5 万，只要位置。」"),
+        };
+
+        bool TipActive(string d) => S.tipDistrict == d && S.AbsHour < S.tipUntil;
+
+        string TipLine()
+        {
+            if (string.IsNullOrEmpty(S.tipDistrict) || S.AbsHour >= S.tipUntil) return "";
+            int left = Mathf.CeilToInt((S.tipUntil - S.AbsHour) * 60f);
+            string time = left >= 60 ? $"{left / 60} 小时 {left % 60} 分" : $"{left} 分钟";
+            if (S.tipKind == "danger")
+                return S.tipDistrict == S.district
+                    ? $"<color=#FF5A6A><b>热搜爆料：{S.tipFoe switch { "bounty" => "拾骨人", "agent" => "特别事务署便衣", _ => "一群拿手机的人" }}就在这一区（还有 {time}）。搜查变快。</b></color>"
+                    : $"<color=#FFC857>热搜爆料：{S.tipDistrict} 有人在找你（还有 {time}）。</color>";
+            return $"<color=#5EE3A1>热搜爆料：{S.tipDistrict} 今晚很安静（还有 {time}）。搜查变慢。</color>";
+        }
+
+        /// <summary>刷一次热搜：今夜第一次刷必出一条主线线索（还有的话）；否则 50% 追兵爆料、20% 安静的区、30% 只是热闹。</summary>
+        string TrendExtra(List<string> ch)
+        {
+            if (S.clueNight != S.night)
+            {
+                var c = CluePosts.FirstOrDefault(x => !S.flags.Contains(x.flag));
+                if (c.flag != null)
+                {
+                    S.clueNight = S.night; S.flags.Add(c.flag);
+                    var o = Rules.ApplyMarkers(c.change, S); ch.AddRange(o.Changes); ch.AddRange(Rules.ApplyText(c.change, S, c.flag).Changes);
+                    return "\n\n<b>有一条帖子你看了很久</b>\n" + c.post;
+                }
+            }
+            double r = rng.NextDouble();
+            var near = GameData.Districts.Where(d => !GameData.IsFar(d)).ToList();
+            if (r < 0.5)
+            {
+                string d = rng.NextDouble() < 0.5 ? S.district : near[rng.Next(near.Count)];
+                var t = DangerTips[rng.Next(DangerTips.Length)];
+                string foe = S.admitted && rng.NextDouble() < 0.4 ? "agent" : t.foe;
+                string text = foe == "agent" ? $"@路人：「{d}路口停了两辆没有标志的黑色 Vellfire，下来的人都戴着耳机。」" : string.Format(t.text, d);
+                S.tipDistrict = d; S.tipKind = "danger"; S.tipFoe = foe; S.tipUntil = S.AbsHour + 2.5f;
+                return "\n\n<b>爆料</b>\n" + text + $"\n<color=#FF5A6A>接下来 2.5 小时，{d} 比较危险。</color>";
+            }
+            if (r < 0.7)
+            {
+                var others = near.Where(x => x != S.lastBroadcast).ToList();
+                string d = others[rng.Next(others.Count)];
+                S.tipDistrict = d; S.tipKind = "safe"; S.tipFoe = ""; S.tipUntil = S.AbsHour + 2.5f;
+                S.AddHeat(d, -10);
+                return "\n\n<b>爆料</b>\n" + $"@{d}居民：「{d}今晚封路修水管，街上一个人都没有，连 Grab 都叫不到。」" + $"\n<color=#5EE3A1>接下来 2.5 小时，{d} 比较安全。{d} 热度 -10</color>";
+            }
+            return "";
+        }
+
+        Page TrendResultPage()
+        {
+            var ch = new List<string> { "15 分钟" };
+            string body = PhoneTrend() + TrendExtra(ch);
+            S.Save();
+            var p = new Page { Title = "热搜", Blocking = true, Body = body + "\n\n" + ChangesLine(ch) };
+            int wait = CooldownLeft("rumor", 180);
+            int chance = Mathf.Clamp(60 - S.exposure / 2, 10, 60);
+            p.Choices.Add(new Choice("用小号回帖，说你看到他在别区", Rumor,
+                wait > 0 ? $"刚带过风向，太频繁会被发现（{wait} 分钟后）" : $"花 15 分钟 · 成功率 {chance}% · 失败会被扒出来") { Enabled = wait == 0 });
+            p.Choices.Add(new Choice("继续", Next));
+            return p;
+        }
+
+        void Rumor()
+        {
+            Advance(0.25f); MarkUsed("rumor");
+            int chance = Mathf.Clamp(60 - S.exposure / 2, 10, 60);
+            bool ok = rng.Next(100) < chance;
+            nextRoll = new RollInfo { chance = chance, ok = ok, what = "带风向" };
+            var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList();
+            string other = near[rng.Next(near.Count)];
+            var ch = new List<string>();
+            string body;
+            if (ok)
+            {
+                S.AddHeat(S.district, -15); S.search = Mathf.Max(0f, S.search - 10f); S.AddHeat(other, 10);
+                ch.Add("热度 -15"); ch.Add("搜查 -10"); ch.Add($"{other} 热度 +10");
+                body = $"你发了一张模糊的照片，配一句：「刚刚在{other}看到他，戴黑色帽子。」\n转发很快过了一千。底下有人说：「我也看到了！」你根本没去过{other}。";
+            }
+            else
+            {
+                S.exposure = Mathf.Min(100, S.exposure + 10); ch.Add("暴露 +10");
+                body = "帖子发出去不到十分钟，就有人回：「这个号昨天才注册，IP 在" + S.district + "。」\n有人截了图，标题是：「他自己在带风向。」";
+            }
+            Done("带风向", body, ch);
+        }
+
         string PhoneTrend()
         {
             var sb = new StringBuilder();

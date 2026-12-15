@@ -496,7 +496,7 @@ namespace ThirtyNights
 
         void PlayRoll(RollInfo r)
         {
-            var ov = NewImage("Roll", root, new Color(0.03f, 0.035f, 0.05f, 0.94f));
+            var ov = NewImage("Roll", root, new Color(0.03f, 0.035f, 0.05f, 1f)); // 不透明：动画没完之前看不到下面的结果
             Stretch(ov.rectTransform);
             var group = ov.gameObject.AddComponent<CanvasGroup>();
             var btn = ov.gameObject.AddComponent<Button>(); btn.transition = Selectable.Transition.None;

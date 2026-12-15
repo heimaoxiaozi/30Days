@@ -36,6 +36,8 @@ namespace ThirtyNights
         // 官方提早承认：第 3 夜起，闹得太大就会提早
         public bool admitted; public int admitNight; public bool admitPending;
         public float exposedHours; public int publicHarm; public bool filmedAbility;
+        // 热搜爆料：某区接下来一段时间危险或安全
+        public string tipDistrict = "", tipKind = "", tipFoe = ""; public float tipUntil; public int clueNight;
         public float fortifiedUntil;    // 锁门、设绊线：搜查涨得慢
         public int objNight, objLamps = 3; // 每夜目标用：这一夜开始时有几盏魂灯
         public int abilityNotices;    // 全城通告过几次「得到权柄」

@@ -345,6 +345,7 @@ namespace ThirtyNights
                             (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。{SleepDebtLine()}</color>\n" : "") +
                             (S.hour < 6 ? "<color=#7F9CC9>静默期：现在不会广播你的位置。</color>\n" : "") +
                             (IntelLine().Length > 0 ? IntelLine() + "\n" : "") +
+                            (TipLine().Length > 0 ? TipLine() + "\n" : "") +
                             $"<color=#7FC8E8>天气 · {WeatherLine()}</color>\n" +
                             (BuffLine().Length > 0 ? BuffLine() + "\n" : "");
             var place = string.IsNullOrEmpty(S.place) ? null : GameData.Place(S.place);
@@ -484,7 +485,7 @@ namespace ThirtyNights
             p.Choices.Add(new Choice("刷一下手机热搜", () =>
             {
                 Advance(0.25f); MarkUsed("trend"); S.hideStreak = 0;
-                Done("热搜", PhoneTrend(), new List<string> { "15 分钟" });
+                Show(TrendResultPage());
             }, trendWait > 0 ? $"刚刷过，没有新消息（{trendWait} 分钟后或下次广播后）" : "花 15 分钟") { Enabled = trendWait == 0 });
         }
 

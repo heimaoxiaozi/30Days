@@ -274,10 +274,11 @@ namespace ThirtyNights
             return m.Success ? int.Parse(m.Groups[1].Value) : 0;
         }
 
-        public static void ApplyText(string text, GameState s, string sourceId)
+        public static Outcome ApplyText(string text, GameState s, string sourceId)
         {
             var o = new Outcome();
             Apply(text, s, o, sourceId);
+            return o;
         }
 
         static void Apply(string text, GameState s, Outcome o, string sourceId)

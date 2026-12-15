@@ -176,7 +176,8 @@ namespace ThirtyNights
             if (S.night == 1) rate *= 0.6f;                         // 第一夜大家还在笑
             if (S.hour < 6) rate *= 0.7f;                           // 静默期
             if (S.admitted) rate *= 1.15f;
-            if (waiting) rate *= 1.15f;                             // 干等：拉网的人一点一点靠近                          // 官方承认后，特别事务署也在找
+            if (waiting) rate *= 1.15f;
+            if (TipActive(S.district)) rate *= S.tipKind == "danger" ? 1.5f : 0.8f; // 热搜爆料                             // 干等：拉网的人一点一点靠近                          // 官方承认后，特别事务署也在找
             S.search = Mathf.Min(100f, S.search + rate * step);
             if (S.search >= 100f && (!S.searchTriggered || pending.Count == 0)) // 读档后排队的事丢了也会重新触发
             {
