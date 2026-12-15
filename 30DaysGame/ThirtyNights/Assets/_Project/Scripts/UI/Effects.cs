@@ -174,7 +174,7 @@ namespace ThirtyNights
         float t; bool shown, skipping; Vector2 home; float flashT = -1f;
         const float Hold = 0.45f, Fade = 0.25f;
 
-        float start, end;
+        float start, end; int lastTick = -1;
         static float PingPong(float d) { float m = d % 2f; return m <= 1f ? m : 2f - m; }
 
         void Start()
@@ -197,6 +197,8 @@ namespace ThirtyNights
                 float k = t / duration;
                 float ease = 1f - Mathf.Pow(1f - k, 3f);
                 float dist = start + (end - start) * ease;
+                int stepNow = Mathf.FloorToInt(dist * 4f);
+                if (stepNow != lastTick) { lastTick = stepNow; Sfx.Play("tick", 0.5f); }
                 needle.anchoredPosition = new Vector2(PingPong(dist) * w, 0);
                 return;
             }
@@ -205,6 +207,7 @@ namespace ThirtyNights
             {
                 shown = true; flashT = 0f;
                 result.text = ok ? "成 功" : "失 败";
+                Sfx.Play(ok ? "success" : "fail");
                 result.color = ok ? new Color(0.37f, 0.89f, 0.63f) : new Color(1f, 0.25f, 0.3f);
 #if UNITY_ANDROID && !UNITY_EDITOR
                 if (!ok) Handheld.Vibrate();

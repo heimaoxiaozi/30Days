@@ -104,6 +104,7 @@ namespace ThirtyNights
             safe.SetParent(canvasGo.transform, false);
 
             // 内容栏：手机上铺满，平板上居中一栏
+            Sfx.Init(gameObject);
             root = new GameObject("Root", typeof(RectTransform)).GetComponent<RectTransform>();
             root.SetParent(safe, false);
             var colBg = NewImage("ColumnBg", root, Bg);
@@ -288,6 +289,8 @@ namespace ThirtyNights
             if (p.Choices.Any(c => c.Card != null)) CardHeader("三 支 香 · 选 一 个 权 柄");
             foreach (var c in p.Choices) { if (c.Card != null) AbilityCard(c); else ChoiceButton(c); }
 
+            PageSfx(p);
+
             // 有判定：先播命运条动画
             if (p.Roll != null && p != lastRolled) { lastRolled = p; PlayRoll(p.Roll); }
 
@@ -303,7 +306,36 @@ namespace ThirtyNights
             }
         }
 
-        Page lastRolled;
+        Page lastRolled, lastSfx;
+
+        /// <summary>每个新页面配一个声音；雨和心跳按情况开关。</summary>
+        void PageSfx(Page p)
+        {
+            var s = gm.S;
+            if (s != null) Sfx.SetRain(s.Raining);
+            string t = p.Title ?? "", b = p.Body ?? "";
+            bool fight = t.StartsWith("对峙 ·") && t.Contains("回合");
+            Sfx.SetHeart(fight || t == "有人找上门" || (s != null && s.search >= 85f));
+            if (p == lastSfx) return;
+            lastSfx = p;
+            if (t.EndsWith("广播")) { Sfx.Play("broadcast", 0.8f); Sfx.Play("vibrate", 0.6f); }
+            else if (t == "有人找上门") Sfx.Play("knock_door");
+            else if (t == "……") Sfx.Play(b.Contains("门") || b.Contains("脚步") ? "knock_metal" : "breath", 0.8f);
+            else if (t == "幻觉") Sfx.Play("drone");
+            else if (t.Contains("来电")) Sfx.Play("phone_ring", 0.7f);
+            else if (t.Contains("存活奖励") || t.Contains("预付款")) Sfx.Play("vibrate", 0.7f);
+            else if (t.Contains("魂灯") || t.Contains("一切结束")) { Sfx.Play("fall"); Sfx.Play("drone", 0.7f); }
+            else if (t.Contains("鬼之权柄") || t.Contains("觉醒")) Sfx.Play("windchime", 0.6f);
+            else if (fight || t.StartsWith("对峙 ·"))
+            {
+                if (b.Contains("抓起")) Sfx.Play("wood_break");
+                if (b.Contains("伤势 +")) { Sfx.Play("hit_dull"); Sfx.Play("grunt", 0.6f); }
+                else if (b.Contains("打中") || b.Contains("砸过去") || b.Contains("推开")) Sfx.Play("hit_sharp");
+                if (t.Contains("赢了")) Sfx.Play("fall", 0.7f);
+            }
+            else if (s != null && s.place == "阿嫲的香烛店") Sfx.Play("windchime", 0.5f);
+            if (b.Contains("镜") && b.Contains("碎")) Sfx.Play("glass", 0.7f);
+        }
 
         void PlayRoll(RollInfo r)
         {
@@ -505,6 +537,7 @@ namespace ThirtyNights
             Body($"<b>数据问题（{Rules.DataIssues.Count}）</b>\n" +
                  (Rules.DataIssues.Count == 0 ? "目前没有。" : string.Join("\n", Rules.DataIssues.Take(40))));
             if (GameData.LoadErrors.Count > 0) Body("<color=#E57373>读表错误：\n" + string.Join("\n", GameData.LoadErrors) + "</color>");
+            ChoiceButton(new Choice($"声音：{(Sfx.On ? "开" : "关")}", () => { Sfx.On = !Sfx.On; Render(); }, "点一下切换"));
             ChoiceButton(new Choice("删除存档，重新开始", gm.Restart));
         }
 
@@ -625,7 +658,7 @@ namespace ThirtyNights
             var a = c.Card; var rc = RarityColor(a.Rarity); string rh = "#" + ColorUtility.ToHtmlStringRGB(rc);
             var img = NewImage("AbilityCard", content, new Color32(0x17, 0x11, 0x14, 255));
             var b = img.gameObject.AddComponent<Button>(); b.targetGraphic = img;
-            b.onClick.AddListener(() => c.Act?.Invoke());
+            b.onClick.AddListener(() => { Sfx.Play("switch", 0.6f); c.Act?.Invoke(); });
             var cb = b.colors; cb.highlightedColor = new Color(1.2f, 1.2f, 1.2f); cb.pressedColor = new Color(1.5f, 1.1f, 1.1f); b.colors = cb;
             var ol = img.gameObject.AddComponent<Outline>(); ol.effectColor = rc; ol.effectDistance = new Vector2(3, -3);
             var ol2 = img.gameObject.AddComponent<Outline>(); ol2.effectColor = new Color(rc.r, rc.g, rc.b, 0.35f); ol2.effectDistance = new Vector2(7, -7);
@@ -694,6 +727,7 @@ namespace ThirtyNights
             var img = NewImage("Button", parent, Btn);
             var b = img.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
+            b.onClick.AddListener(() => Sfx.Play("click", 0.5f));
             b.onClick.AddListener(onClick);
             var t = NewText("Label", img.transform, size, TextMain, TextAnchor.MiddleCenter);
             t.text = label;
