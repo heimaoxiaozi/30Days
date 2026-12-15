@@ -120,6 +120,16 @@ namespace ThirtyNights
             if (foeText != null) Foes = JsonUtility.FromJson<FoeFile>(foeText.text).foes.ToList();
             else LoadErrors.Add("缺少 Data/foes_kl.json");
 
+            // 融合权柄：也是一个权柄，效果是同时发动两个来源权柄
+            foreach (var f in Fusions)
+            {
+                var a = Abilities.FirstOrDefault(x => x.Name == f.A); var b = Abilities.FirstOrDefault(x => x.Name == f.B);
+                if (a == null || b == null) { LoadErrors.Add($"融合 {f.Id}：找不到【{f.A}】或【{f.B}】"); continue; }
+                int Cost(string c) { var m = System.Text.RegularExpressions.Regex.Match(c ?? "", @"(\d+)"); return m.Success ? int.Parse(m.Groups[1].Value) : 2; }
+                Abilities.Add(new AbilityDef { Id = f.Id, Name = f.Result, Rarity = f.Rarity, Type = a.Type, Region = a.Region,
+                    Effect = $"{f.Mechanic}（同时发动【{f.A}】和【{f.B}】的效果）", Weakness = f.Weakness,
+                    GhostCost = $"+{Mathf.Max(Cost(a.GhostCost), Cost(b.GhostCost)) + 1}%", Uses = a.Uses, Up1 = "", Up2 = "" });
+            }
             Debug.Log($"[三十夜] 地点 {Places.Count} 个");
             Debug.Log($"[三十夜] 读入 权柄 {Abilities.Count}、融合 {Fusions.Count}、事件 {Events.Count}、剧情场景 {Scenes.Count}");
             foreach (var err in LoadErrors) Debug.LogWarning("[三十夜] " + err);

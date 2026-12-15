@@ -450,6 +450,10 @@ namespace ThirtyNights
                     Resolve(opt, pl.id, action);
                 }, cost));
             }
+            bool fuseShop = pl.id == "降头小店" && S.flags.Contains("找到降头师") && (S.hour >= 20 || S.hour < 4);
+            bool fuseHouse = pl.id == "阿嫲的香烛店" && S.flags.Contains("进过规约屋") && S.hour >= 2 && S.hour < 4;
+            if (fuseShop || fuseHouse)
+                p.Choices.Add(new Choice(fuseShop ? "请老板帮你融合权柄" : "在规约屋的柜台上融合权柄", () => Show(FusionPage()), "把两个权柄合成一个，腾出一个栏位") { Style = "ability" });
             AddLookAndTrend(p, "从这里看一眼外面");
             if (pl.sleepRisk >= 0)
             {
@@ -698,7 +702,8 @@ namespace ThirtyNights
             Advance(1); S.hideStreak = 0;
             var pool = GameData.Events.Where(e => e.Pool != "情报" && e.Pool != "主线" && Rules.EventAvailable(e, S)).ToList();
             // 第一幕专属事件优先一点
-            var act = pool.Where(e => e.Pool == "第一幕").ToList();
+            string actPool = S.Act switch { 1 => "第一幕", 2 => "第二幕", 3 => "第三幕", _ => "第四幕" };
+            var act = pool.Where(e => e.Pool == actPool).ToList();
             var pick = (act.Count > 0 && rng.NextDouble() < 0.6) ? act[rng.Next(act.Count)]
                      : pool.Count > 0 ? pool[rng.Next(pool.Count)] : null;
             if (pick == null)
@@ -1064,21 +1069,65 @@ namespace ThirtyNights
         Page DrawPage()
         {
             int maxRank = S.Act - 1;
-            var pool = GameData.Abilities.Where(a => a.RarityRank <= maxRank && !S.abilities.Contains(a.Id)).ToList();
+            var pool = GameData.Abilities.Where(a => !a.Id.StartsWith("fusion_") && a.RarityRank <= maxRank && !S.abilities.Contains(a.Id)).ToList();
             var picks = pool.OrderBy(_ => rng.Next()).Take(3).ToList();
+            // 保底：每一幕第一次觉醒，三支香里一定有一支是这一幕新开放的稀有度
+            string actKey = "保底:" + S.Act;
+            if (maxRank > 0 && !S.flags.Contains(actKey))
+            {
+                S.flags.Add(actKey);
+                if (!picks.Any(a => a.RarityRank == maxRank))
+                {
+                    var top = pool.Where(a => a.RarityRank == maxRank).OrderBy(_ => rng.Next()).FirstOrDefault();
+                    if (top != null) { if (picks.Count >= 3) picks[2] = top; else picks.Add(top); }
+                }
+            }
             bool firstDraw = S.drawnNights.Count == 0;
             bool slept = S.awakeHours < 0.01f && S.hour > 0.3f; // 睡过了零点
             S.drawnNights.Add(S.night);
             var p = new Page { Title = $"第 {S.night} 夜 0:00 · 鬼之权柄", Blocking = true,
                 Body = (slept ? "你在梦里回到了阿嫲的香烛店。" : "零点整，你眼前一黑。再睁开眼，你站在阿嫲的香烛店里。") +
                        (firstDraw ? "\n阿嫲坐在柜台后面，替你点了三支香。「挑一支吧，阿彬。烧完了，就是你的。」"
-                                  : "\n你闻到香灰的味道。三支香在你面前烧着。") };
+                        : S.flags.Contains("进过规约屋") ? "\n柜台后面坐的不是阿嫲，是那个赤脚的小男孩。他替你点了三支香，小声说：「阿嫲叫我给你的。」"
+                        : S.flags.Contains("降头契纸") ? "\n阿嫲坐在柜台后面，不敢看你。你现在知道，这些香是用什么换来的了。"
+                        : "\n你闻到香灰的味道。三支香在你面前烧着。") +
+                       (maxRank >= 3 ? "\n其中一支香是黑色的，烟往下流。" : "") };
             foreach (var a in picks)
             {
                 var ab = a;
                 p.Choices.Add(new Choice(ab.Name, () => TakeAbility(ab)) { Card = ab });
             }
             if (picks.Count == 0) p.Choices.Add(new Choice("（权柄池是空的）", Next));
+            return p;
+        }
+
+        Page FusionPage()
+        {
+            var have = S.abilities.Select(GameData.Ability).Where(x => x != null).ToList();
+            var names = have.Select(x => x.Name).ToList();
+            var ready = GameData.Fusions.Where(f => names.Contains(f.A) && names.Contains(f.B)).ToList();
+            var half = GameData.Fusions.Where(f => names.Contains(f.A) ^ names.Contains(f.B)).ToList();
+            var p = new Page { Title = "融合", Blocking = true,
+                Body = ready.Count > 0 ? "两个权柄可以合成一个，腾出一个栏位。融合要花时间，鬼化也会上升。"
+                                       : "你身上的权柄，没有能合在一起的。" +
+                    (half.Count > 0 ? "\n\n可以留意的配方：\n" + string.Join("\n", half.Take(4).Select(f => $"【{f.A}】＋【{f.B}】＝【{f.Result}】")) : "") };
+            foreach (var f in ready)
+            {
+                var fd = f;
+                float hrs = 2f; var mh = System.Text.RegularExpressions.Regex.Match(f.Time ?? "", @"(\d+(\.\d+)?)"); if (mh.Success) hrs = float.Parse(mh.Groups[1].Value);
+                int cost = 4; var mc = System.Text.RegularExpressions.Regex.Match(f.GhostCost ?? "", @"(\d+)"); if (mc.Success) cost = int.Parse(mc.Groups[1].Value);
+                p.Choices.Add(new Choice($"【{f.A}】＋【{f.B}】＝【{f.Result}】", () =>
+                {
+                    Advance(hrs); S.ghost = Mathf.Min(100, S.ghost + cost);
+                    var ia = have.First(x => x.Name == fd.A).Id; var ib = have.First(x => x.Name == fd.B).Id;
+                    int idx = S.abilities.IndexOf(ia); S.abilities.Remove(ib); S.abilities[S.abilities.IndexOf(ia)] = fd.Id;
+                    S.Log($"融合：{fd.A}＋{fd.B}＝{fd.Result}");
+                    nextCast = new CastInfo { name = fd.Result, type = GameData.Ability(fd.Id)?.Type ?? "叙事", rarity = fd.Rarity, effect = fd.Mechanic, lowSanity = S.sanity < 30 };
+                    Done("融合", $"两支香烧成了一支。你得到了【{fd.Result}】。\n\n{fd.Mechanic}\n弱点：{fd.Weakness}",
+                        new List<string> { $"鬼化 +{cost}%", $"过了 {hrs:0.#} 小时", "空出一个权柄栏位" });
+                }, $"花 {hrs:0.#} 小时 · 鬼化 +{cost}% · {f.Mechanic}"));
+            }
+            p.Choices.Add(new Choice("算了", Hub));
             return p;
         }
 
@@ -1147,7 +1196,16 @@ namespace ThirtyNights
             S.ghost = Mathf.Min(100, S.ghost + cost);
             Advance(0.25f);
             var ch = new List<string> { $"鬼化 +{cost}%" };
-            string extra = ApplyAbility(a, ch, out bool openMove);
+            string extra; bool openMove;
+            var fu = GameData.Fusions.FirstOrDefault(f => f.Id == a.Id);
+            if (fu != null)
+            {
+                var pa = GameData.Abilities.FirstOrDefault(x => x.Name == fu.A); var pb = GameData.Abilities.FirstOrDefault(x => x.Name == fu.B);
+                string e1 = pa != null ? ApplyAbility(pa, ch, out bool m1) : ""; string e2 = pb != null ? ApplyAbility(pb, ch, out bool m2) : "";
+                m1 = false; openMove = false;
+                extra = string.Join("\n", new[] { e1, e2 }.Where(x => !string.IsNullOrEmpty(x)));
+            }
+            else extra = ApplyAbility(a, ch, out openMove);
             nextCast = new CastInfo { name = a.Name, type = a.Type, rarity = a.Rarity, effect = a.Effect, lowSanity = S.sanity < 30 };
             S.Log($"使用 {a.Name}");
             if (openMove) { S.Save(); Show(AbilityMovePage(a)); return; }
