@@ -242,7 +242,7 @@ namespace ThirtyNights
             }
             else
             {
-                S.exposure = Mathf.Min(100, S.exposure + 10); ch.Add("暴露 +10");
+                S.GainExposure(10); ch.Add("暴露 +10");
                 body = "帖子发出去不到十分钟，就有人回：「这个号昨天才注册，IP 在" + S.district + "。」\n有人截了图，标题是：「他自己在带风向。」";
             }
             Done("带风向", body, ch);

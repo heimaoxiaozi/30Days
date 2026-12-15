@@ -211,7 +211,7 @@ namespace ThirtyNights
             if (head.Contains("进入「逃」"))
             { type = "逃"; p = s.chaseBonus + 55 + (s.stamina - 50) * 0.3f - s.wounds * 10 - heat * 0.2f; }
             else if (head.Contains("进入「藏」"))
-            { type = "藏"; p = s.chaseBonus + 65 - s.exposure * 0.3f - heat * 0.2f + (string.IsNullOrEmpty(s.place) ? 0 : 10); }
+            { type = "藏"; p = s.chaseBonus + 65 - s.EffExposure * 0.3f - heat * 0.2f + (string.IsNullOrEmpty(s.place) ? 0 : 10); }
             else
             {
                 var m = CheckRx.Match(head);
@@ -220,12 +220,12 @@ namespace ThirtyNights
                 switch (type)
                 {
                     case "体力": p = 40 + s.stamina * 0.4f - s.wounds * 10; break;
-                    case "伪装": p = (s.Raining || s.weather == "雾" ? 10 : 0) + 75 - s.exposure * 0.5f - heat * 0.2f + (hasGearDisguise ? 15 : 0); break;
+                    case "伪装": p = (s.Raining || s.weather == "雾" ? 10 : 0) + 75 - s.EffExposure * 0.5f - heat * 0.2f + (hasGearDisguise ? 15 : 0); break;
                     case "说服": p = 50 + (s.sanity - 50) * 0.3f - s.sin * 3; break;
                     case "理智": p = 30 + s.sanity * 0.55f; break;
                     case "投掷": p = 45 + (s.stamina - 50) * 0.2f - s.wounds * 8; break;
-                    case "风险": p = 70 - heat * 0.3f - s.exposure * 0.2f; break;
-                    default:     p = 60 - s.exposure * 0.2f - s.wounds * 8; break;
+                    case "风险": p = 70 - heat * 0.3f - s.EffExposure * 0.2f; break;
+                    default:     p = 60 - s.EffExposure * 0.2f - s.wounds * 8; break;
                 }
             }
             if (s.awakeHours > 24) p -= 10; // 超过 24 小时没睡
@@ -303,8 +303,8 @@ namespace ThirtyNights
                     case "伤势": s.wounds = Mathf.Clamp(s.wounds + v, 0, 4); break;
                     case "令吉":
                     s.ringgit = System.Math.Max(0, s.ringgit + v);
-                    if (v <= -50 && s.payouts > 0) { s.exposure = System.Math.Min(100, s.exposure + 3); dirty = true; }
-                    if (v <= -1000 && s.payouts > 0) { s.exposure = System.Math.Min(100, s.exposure + 5); foreach (var d in GameData.Districts) s.AddHeat(d, 3); bigDirty = true; }
+                    if (v <= -50 && s.payouts > 0) { s.GainExposure(3); dirty = true; }
+                    if (v <= -1000 && s.payouts > 0) { s.GainExposure(5); foreach (var d in GameData.Districts) s.AddHeat(d, 3); bigDirty = true; }
                     break;
                     case "热度": s.AddHeat(s.district, v); break;
                     case "所有区热度": foreach (var d in GameData.Districts) s.AddHeat(d, v); break;
@@ -314,7 +314,7 @@ namespace ThirtyNights
                     case "暴露":
                         // 事件表用 ±1 这种「级」，剧本用 ±10 这种「点」。试玩版：小数字按一级 = 15 点
                         if (Mathf.Abs(v) <= 3) { Issue($"{sourceId}：暴露用了「级」({v})，剧本用「点」，两种写法要统一"); v *= 15; }
-                        s.exposure = Mathf.Clamp(s.exposure + v, 0, 100); break;
+                        if (v > 0) v = s.GainExposure(v); else s.exposure = Mathf.Clamp(s.exposure + v, 0, 100); break;
                     case "苏棠亲密度": s.AddIntimacy("苏棠", v); break;
                     case "陈砚亲密度": s.AddIntimacy("陈砚", v); break;
                     case "林知微信任": s.AddIntimacy("林知微", v); break;

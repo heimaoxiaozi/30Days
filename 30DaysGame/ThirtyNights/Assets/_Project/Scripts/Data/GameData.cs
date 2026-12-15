@@ -147,6 +147,19 @@ namespace ThirtyNights
         public static PlaceDef Place(string id) => Places.FirstOrDefault(p => p.id == id);
         public static FoeDef Foe(string id) => Foes.FirstOrDefault(f => f.id == id);
         public static bool IsFar(string d) => d == "巴生港" || d == "甲洞森林";
+
+        // ---------------- 远行（跨州） ----------------
+        public static readonly (string name, string state, float hours, string note)[] Outstations =
+        {
+            ("云顶高原", "彭亨州", 2f, "山上常年起雾，广播在山上不太准"),
+            ("马六甲", "马六甲州", 3f, "鸡场街、三宝山。阿嫲年轻时去过的地方"),
+            ("怡保", "霹雳州", 3f, "旧街场、金宝的旧锡矿。人少，吃得便宜，比较少人管闲事"),
+            ("新山", "柔佛州", 4f, "看得到新加坡，过不去。码头有人做偷渡"),
+            ("槟城", "槟城州", 5f, "乔治市的老巷子。网吧多，删照片比较有效"),
+        };
+        public static bool IsOutstation(string d) => Outstations.Any(o => o.name == d);
+        public static string StateOf(string d) { foreach (var o in Outstations) if (o.name == d) return o.state; return "吉隆坡"; }
+        static float OutHours(string d) { foreach (var o in Outstations) if (o.name == d) return o.hours; return 0; }
         static readonly string[][] Adjacent =
         {
             new[] { "茨厂街", "KLCC·武吉免登" }, new[] { "茨厂街", "秋杰路" }, new[] { "茨厂街", "Bangsar South" },
@@ -156,6 +169,8 @@ namespace ThirtyNights
         public static float TravelHours(string a, string b)
         {
             if (a == b) return 0;
+            if (IsOutstation(a) && IsOutstation(b)) return OutHours(a) + OutHours(b);
+            if (IsOutstation(a) || IsOutstation(b)) return OutHours(a) + OutHours(b);
             if (IsFar(a) || IsFar(b)) return 1.5f;
             return Adjacent.Any(p => (p[0] == a && p[1] == b) || (p[0] == b && p[1] == a)) ? 0.5f : 1f;
         }

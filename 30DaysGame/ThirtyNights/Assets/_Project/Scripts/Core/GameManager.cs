@@ -286,6 +286,10 @@ namespace ThirtyNights
                 if (S.hour >= 24f)
                 {
                     S.hour -= 24f; S.night++;
+                    // 新的热搜盖过了你：暴露淡一点（今天又被拍到很多次就淡得少）
+                    int fade = S.exposureGainToday >= 10 ? 3 : 8;
+                    if (S.exposure > 0) { S.exposure = Mathf.Max(0, S.exposure - fade); S.Log($"新的一天，网上的注意力转走了一点。暴露 -{fade}"); }
+                    S.exposureGainToday = 0;
                     QueueSurvivalPayout();
                     if (S.night >= 4) S.flags.Remove("公司门禁"); // HR 第 3 夜后停卡
                     S.Log($"第 {S.night} 夜开始。");
@@ -327,6 +331,8 @@ namespace ThirtyNights
                 // 一直待在同一区：每多一次连续广播，多 +5（大家开始确定你就在这里）
                 int add = 10 + S.exposure / 4 + S.broadcastStreak * 5;
                 add = Mathf.RoundToInt(add * PoolHeatMultiplier); // 估值越高，热度涨得越快
+                if (d == "云顶高原") add /= 2;                   // 山上起雾，广播不准
+                else if (GameData.IsOutstation(d)) add = add * 3 / 4; // 外州：只报到州，大家找不准
                 S.AddHeat(d, add);
                 if (d == S.district) AddSearch(15f + S.GetHeat(d) / 4f);
                 bool first = !S.flags.Contains("第一次广播");
@@ -334,8 +340,10 @@ namespace ThirtyNights
                 S.SetUse("trend", -1); S.SetUse("look", -1);
                 S.Log($"{hourMark}:00 广播：{d}");
                 if (S.admitPending) return AdmitPage(hourMark, d, add);
+                bool fog = d == "云顶高原";
+                string where = GameData.IsOutstation(d) ? GameData.StateOf(d) + (fog ? "（信号不稳）" : "") : d;
                 var p = new Page { Title = $"{hourMark}:00 广播", Blocking = true,
-                    Body = $"所有手机同时震动。\n\n【终夜通告】候选人马影彬目前位于：{d}。\n\n<color=#FF5A6A><b>{d} 热度 +{add}</b></color><color=#9AA5B1>（现在 {S.GetHeat(d)}）</color>" +
+                    Body = $"所有手机同时震动。\n\n【终夜通告】候选人马影彬目前位于：{where}。\n\n<color=#FF5A6A><b>{d} 热度 +{add}</b></color><color=#9AA5B1>（现在 {S.GetHeat(d)}）</color>" +
                         (S.broadcastStreak > 0 ? $"\n<color=#FFC857>你已经连续 {S.broadcastStreak + 1} 次被广播在 {d}。越来越多人确定你就在这一区。</color>" : "") };
                 if (first) p.Body += "\n\n<color=#E8C07D>每天 6:00、12:00、18:00 会公开你所在的区。0:00 到 6:00 通告会暗下来，像在休息，没有人知道为什么。\n摄像头和人脸识别认不出你的脸，追你的人只能靠眼睛和手机。</color>";
                 var a115 = GameData.Event("A115");
@@ -400,7 +408,7 @@ namespace ThirtyNights
             {
                 Advance(1f);
                 S.sanity = Mathf.Max(0, S.sanity - 5);
-                S.exposure = Mathf.Min(100, S.exposure + 10);
+                S.GainExposure(10);
                 S.AddHeat(S.district, 5);
                 S.Log("幻觉：" + f.label);
                 Done("幻觉", f.truth + "\n\n<color=#9AA5B1>你太久没睡了。你看到的东西，不一定是真的。</color>",
@@ -462,6 +470,15 @@ namespace ThirtyNights
                     MarkUsed(key);
                     Resolve(opt, pl.id, action);
                 }, cost));
+            }
+            if (S.gear.Contains("旧手提电脑"))
+            {
+                int lw = CooldownLeft("takedown", 24 * 60); int amt = S.district == "槟城" ? 20 : 12;
+                p.Choices.Add(new Choice("用旧电脑举报下架你的照片", () =>
+                {
+                    Advance(1f); MarkUsed("takedown"); S.exposure = Mathf.Max(0, S.exposure - amt);
+                    Done("举报下架", "你写了一个小脚本，把网上有你正脸的帖子一条一条举报成「侵犯隐私」。平台删得很慢，可是删了。" + (amt > 12 ? "\n槟城这间网吧的网络快很多，旁边的人也在做差不多的事。" : ""), new List<string> { "1 小时", $"暴露 -{amt}" });
+                }, lw > 0 ? $"刚做过（{FormatWait(lw)}后再来）" : $"花 1 小时 · 暴露 -{amt} · 每天一次") { Enabled = lw == 0 });
             }
             bool fuseShop = pl.id == "降头小店" && S.flags.Contains("找到降头师") && (S.hour >= 20 || S.hour < 4);
             bool fuseHouse = pl.id == "阿嫲的香烛店" && S.flags.Contains("进过规约屋") && S.hour >= 2 && S.hour < 4;
@@ -612,7 +629,7 @@ namespace ThirtyNights
             {
                 Advance(0.25f); passed += 0.25f;
                 // 安全的室内（可以安心睡的地方）休息：每小时理智 +2
-                if (!street && Mathf.Abs(passed % 1f) < 0.01f) { var spl = GameData.Place(S.place); if (spl != null && spl.sleepRisk >= 0 && spl.sleepRisk <= 0.1f && S.sanity < 100) { S.sanity = Mathf.Min(100, S.sanity + 2); } }
+                if (!street && Mathf.Abs(passed % 1f) < 0.01f) { var spl = GameData.Place(S.place); if (spl != null && spl.sleepRisk >= 0 && spl.sleepRisk <= 0.1f) { if (S.sanity < 100) S.sanity = Mathf.Min(100, S.sanity + 2); if (Mathf.Abs(passed % 3f) < 0.01f) S.exposure = Mathf.Max(0, S.exposure - 2); } }
                 if (smart)
                 {
                     if (!intel0 && IntelNow() != null) { why = "今晚的情报出现了：" + IntelTeaser(IntelNow().Id); break; }
@@ -620,7 +637,7 @@ namespace ThirtyNights
                     if (sanity0 > 20 && S.sanity <= 20) { why = "<color=#E57373>你的理智快撑不住了。</color>"; break; }
                     if (stamina0 > 15 && S.stamina <= 15) { why = "<color=#E57373>你的体力快没了。</color>"; break; }
                 }
-                if (street && Mathf.Abs(passed % 1f) < 0.01f) { S.exposure = Mathf.Min(100, S.exposure + 1); expo++; }
+                if (street && Mathf.Abs(passed % 1f) < 0.01f) { S.GainExposure(1); expo++; }
                 if (stop != null && stop()) break;
                 if (SomethingHappens()) { interrupted = true; break; }
                 // 每小时检查一次打扰（和平常一样，热度越高越容易）
@@ -721,7 +738,7 @@ namespace ThirtyNights
             }
             else if (rng.NextDouble() < 0.35)
             {
-                S.exposure = Mathf.Min(100, S.exposure + 10); ch.Add("暴露 +10");
+                S.GainExposure(10); ch.Add("暴露 +10");
                 text = "你在同一个角落待太久了。一个收垃圾的 Uncle 第三次经过，停下来多看了你一眼，然后拿出手机。";
             }
             else text = "你继续躲着。什么都没有改变，只有时间过去了。";
@@ -766,7 +783,7 @@ namespace ThirtyNights
                      : pool.Count > 0 ? pool[rng.Next(pool.Count)] : null;
             if (pick == null)
             {
-                S.exposure = Mathf.Min(100, S.exposure + 2);
+                S.GainExposure(2);
                 Done("四处走动", "你走了一个小时。路上有人多看了你两眼，但什么都没发生。", new List<string> { "暴露 +2" });
                 return;
             }
@@ -822,6 +839,66 @@ namespace ThirtyNights
                 return;
             }
             Done("睡觉", restless ? $"你睡了 {hours} 小时，每隔一阵就被楼下的声音吵醒。" : $"你睡了 {hours} 小时。梦里什么都没有。", ch);
+        }
+
+        /// <summary>地图上点一个地方：同在吉隆坡就搭 Grab；跨州就选交通方式。</summary>
+        public void TravelTo(string d)
+        {
+            if (Current != null && Current.Blocking) return;
+            if (GameData.IsOutstation(d) || GameData.IsOutstation(S.district)) { Show(LongTripPage(d)); return; }
+            MoveTo(d);
+        }
+
+        Page LongTripPage(string d)
+        {
+            float h = GameData.TravelHours(S.district, d);
+            bool home = !GameData.IsOutstation(d);
+            string note = home ? "回吉隆坡。" : GameData.Outstations.First(o => o.name == d).note + "。";
+            var p = new Page { Title = $"去{d}", Blocking = true,
+                Body = $"从 {S.district} 到 {d}，路上大约 {GameData.TravelText(h)}。{note}\n\n<color=#8B93A3>通告不准你出国，可是在马来西亚境内，你想去哪里都可以。到了外州，广播只会报你在哪一个州；认得你的人也少一些。</color>" };
+            int bus = Mathf.RoundToInt(10 * h), grab = Mathf.RoundToInt(45 * h);
+            int busRisk = Mathf.Clamp(S.exposure - 40, 0, 60);
+            p.Choices.Add(new Choice("搭长途巴士", () => LongTrip(d, h, "bus", bus), $"{GameData.TravelText(h)} · 令吉 -{bus} · 车站有人认出你的机会 {busRisk}%") { Enabled = S.ringgit >= bus });
+            p.Choices.Add(new Choice("叫长途 Grab", () => LongTrip(d, h, "grab", grab), $"{GameData.TravelText(h)} · 令吉 -{grab} · 最安全") { Enabled = S.ringgit >= grab });
+            p.Choices.Add(new Choice("偷一辆车，走乡道", () => LongTrip(d, h + 2f, "car", 0), $"{GameData.TravelText(h + 2f)} · 罪孽 +1 · 不经过收费站，可能遇到路障"));
+            p.Choices.Add(new Choice("给钱，藏在货车后面", () => LongTrip(d, h + 1f, "lorry", 60), $"{GameData.TravelText(h + 1f)} · 令吉 -60 · 司机可能会报警") { Enabled = S.ringgit >= 60 });
+            p.Choices.Add(new Choice("算了", Hub));
+            return p;
+        }
+
+        void LongTrip(string d, float hrs, string how, int cost)
+        {
+            S.ringgit = Mathf.Max(0, S.ringgit - cost);
+            Advance(hrs);
+            string from = S.district;
+            S.district = d; S.place = ""; S.hideStreak = 0; S.moves.Add(S.AbsHour);
+            S.stamina = Mathf.Max(0, S.stamina - Mathf.RoundToInt(hrs * 2));
+            S.search = Mathf.Max(5f, S.GetHeat(d) / 4f);
+            var ch = new List<string> { GameData.TravelText(hrs), $"体力 -{Mathf.RoundToInt(hrs * 2)}" };
+            if (cost > 0) ch.Add($"令吉 -{cost}");
+            string body;
+            switch (how)
+            {
+                case "bus":
+                    bool seen = rng.Next(100) < Mathf.Clamp(S.exposure - 40, 0, 60);
+                    nextRoll = new RollInfo { chance = 100 - Mathf.Clamp(S.exposure - 40, 0, 60), ok = !seen, what = "不被认出", fast = true };
+                    if (seen) { S.GainExposure(15); S.AddHeat(d, 15); ch.Add("暴露 +15"); ch.Add($"{d} 热度 +15"); body = $"巴士站的安检员看了你的脸三秒，没有拦你，却拿出了手机。你一路戴着口罩假装睡觉。下车的时候，{d} 的车站已经有人在等。"; }
+                    else body = "巴士很旧，冷气很冷。你坐在最后一排，旁边的阿伯一路在睡。没有人看你一眼。";
+                    break;
+                case "grab": body = "司机是一个话不多的马来大叔，一路放着电台的老歌。他从头到尾没有看后视镜。"; break;
+                case "car":
+                    S.sin++; ch.Add("罪孽 +1");
+                    if (rng.NextDouble() < 0.15) { pending.Enqueue(ChasePage); body = "你撬开一辆停在组屋楼下的旧车，沿着乡道开。快到的时候，前面有一个路障。你掉头，后面的车灯跟了上来。"; }
+                    else body = "你撬开一辆停在组屋楼下的旧车，沿着乡道开，经过一片又一片油棕园。天上只有月亮。到了以后，你把车丢在一个废弃的加油站。";
+                    break;
+                default:
+                    if (rng.NextDouble() < 0.2) { S.GainExposure(15); S.AddHeat(d, 20); ch.Add("暴露 +15"); ch.Add($"{d} 热度 +20"); body = "货车开到一半停了下来。你听见司机在前面讲电话，声音压得很低。你从后门跳下车，自己走完最后一段路。"; }
+                    else body = "你缩在一堆榴莲箱子后面，一路颠到天亮。司机收了钱，一句话都没问。";
+                    break;
+            }
+            if (GameData.IsOutstation(d) && !S.flags.Contains("到过:" + d)) { S.flags.Add("到过:" + d); body += $"\n\n这是你第一次在通告之后离开吉隆坡。手机上的广播，以后只会写「{GameData.StateOf(d)}」。"; }
+            S.Log($"远行：从 {from} 到 {d}");
+            Done($"到了{d}", body, ch);
         }
 
         public void MoveTo(string d)
@@ -974,9 +1051,9 @@ namespace ThirtyNights
             float hrs = 2f + rng.Next(3);
             Advance(hrs);
             var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList();
-            string to = near[rng.Next(near.Count)];
+            string to = GameData.IsOutstation(S.district) ? S.district : near[rng.Next(near.Count)];
             S.district = to; S.place = "";
-            S.sanity = 30; S.ghost = Mathf.Min(100, S.ghost + 8); S.exposure = Mathf.Min(100, S.exposure + 15);
+            S.sanity = 30; S.ghost = Mathf.Min(100, S.ghost + 8); S.GainExposure(15);
             var ch = new List<string> { $"过了 {GameData.TravelText(hrs)}", "到了 " + to, "理智回到 30", "鬼化 +8%", "暴露 +15" };
             bool hurt = rng.NextDouble() < 0.3;
             if (hurt) { S.sin++; ch.Add("罪孽 +1"); }
@@ -1120,8 +1197,8 @@ namespace ThirtyNights
                 string to = r.MoveTo;
                 if (to == "别区")
                 {
-                    var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList();
-                    to = near[rng.Next(near.Count)];
+                    if (GameData.IsOutstation(S.district)) to = S.district; // 在外州：只是换一条街
+                    else { var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList(); to = near[rng.Next(near.Count)]; }
                 }
                 if (to != S.district) { S.district = to; S.place = ""; r.Changes.Add("到了 " + to); }
             }
@@ -1249,7 +1326,7 @@ namespace ThirtyNights
                 foreach (var d in GameData.Districts) S.AddHeat(d, 5);
                 S.AddHeat(S.district, 5);
                 S.pool += 500000;
-                S.exposure = Mathf.Min(100, S.exposure + 5);
+                S.GainExposure(5);
                 S.Log($"全城通告：候选人得到第 {n} 个权柄");
                 string talk = n == 1 ? "热搜在问：「权柄是什么？」「他会变得更难杀吗？」"
                             : n <= 3 ? "论坛有人开了赌盘，赌他下一个权柄是什么。拾骨人的悬赏金额又涨了。"

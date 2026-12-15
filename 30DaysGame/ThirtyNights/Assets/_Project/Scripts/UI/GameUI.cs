@@ -782,7 +782,7 @@ namespace ThirtyNights
         void RenderMap()
         {
             var s = gm.S;
-            Title("地图 · 吉隆坡");
+            Title(GameData.IsOutstation(s.district) ? $"地图 · 你在{s.district}" : "地图 · 吉隆坡");
             Body("搭 Grab：隔壁区 30 分钟，其他区 1 小时，巴生港和甲洞森林 1.5 小时。热度高的区，广播后容易被找上门。\n" +
                  $"<color=#E8C07D>全城最低热度 {s.HeatFloor}：通告让所有人都在找你，再怎么躲也降不到这以下。越到后面、估值越高，底线越高。</color>");
             foreach (var d in GameData.Districts)
@@ -791,9 +791,18 @@ namespace ThirtyNights
                 bool here = d == s.district;
                 float th = here ? 0 : gm.GrabHours(d);
                 string dot = here ? $"<color={AccentHex}>●</color>" : $"<color={OffHex}>○</color>";
-                var c = new Choice($"{dot}  {d}", () => gm.MoveTo(dd),
-                    $"热度 {GameManager.HeatWord(h)} · {h}　" + (here ? "你在这里" : $"搭 Grab {GameData.TravelText(th)}")) { Enabled = !here };
+                bool fromOut = GameData.IsOutstation(s.district);
+                var c = new Choice($"{dot}  {d}", () => gm.TravelTo(dd),
+                    $"热度 {GameManager.HeatWord(h)} · {h}　" + (here ? "你在这里" : fromOut ? $"回吉隆坡 · 约 {GameData.TravelText(GameData.TravelHours(s.district, d))}" : $"搭 Grab {GameData.TravelText(th)}")) { Enabled = !here };
                 ChoiceButton(c);
+            }
+            CardHeader("远 行 · 跨 州");
+            foreach (var o in GameData.Outstations)
+            {
+                string dd = o.name; int h = s.GetHeat(dd); bool here = dd == s.district;
+                string dot = here ? $"<color={AccentHex}>●</color>" : $"<color={OffHex}>○</color>";
+                ChoiceButton(new Choice($"{dot}  {o.name}（{o.state}）", () => gm.TravelTo(dd),
+                    here ? "你在这里" : $"约 {GameData.TravelText(GameData.TravelHours(s.district, dd))} · {o.note}") { Enabled = !here });
             }
         }
 

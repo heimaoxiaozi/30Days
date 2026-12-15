@@ -333,7 +333,7 @@ namespace ThirtyNights
                     F.log.Add("他大喊：「这里！他在这里！」巷口又跑来两个人。气势 +2　热度 +5");
                     break;
                 case "拍摄":
-                    S.exposure = Mathf.Min(100, S.exposure + 8);
+                    S.GainExposure(8);
                     F.log.Add("他一直在拍。你的脸会出现在今晚的热搜上。暴露 +8");
                     break;
                 case "铜钱阵":
@@ -343,7 +343,7 @@ namespace ThirtyNights
                     F.dogNext = true; F.log.Add("狼狗冲过来咬住你的裤脚，死不放口。下一回合逃跑 -30%");
                     break;
                 case "打赏刷屏":
-                    F.will += 1; S.exposure = Mathf.Min(100, S.exposure + 5); S.AddHeat(S.district, 3);
+                    F.will += 1; S.GainExposure(5); S.AddHeat(S.district, 3);
                     F.log.Add("「兄弟们，刷起来！」礼物一个接一个，他越喊越兴奋。气势 +1　暴露 +5　热度 +3");
                     break;
                 case "麻袋":
@@ -447,7 +447,7 @@ namespace ThirtyNights
                 body += f.foe.win;
                 if (f.foe.innocent && f.foe.witnessed)
                 {
-                    S.sin++; S.publicHarm++; S.exposure = Mathf.Min(100, S.exposure + 10); S.AddHeat(S.district, 5);
+                    S.sin++; S.publicHarm++; S.GainExposure(10); S.AddHeat(S.district, 5);
                     ch.Add("暴露 +10"); ch.Add("热度 +5");
                     body += "\n\n<color=#E57373>他只是普通人。有人拍下了你打人的画面。</color>";
                 }
@@ -479,7 +479,7 @@ namespace ThirtyNights
                 if (!string.IsNullOrEmpty(o.MoveTo))
                 {
                     string to = o.MoveTo;
-                    if (to == "别区") { var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList(); to = near[rng.Next(near.Count)]; }
+                    if (to == "别区") { if (GameData.IsOutstation(S.district)) to = S.district; else { var near = GameData.Districts.Where(d => d != S.district && !GameData.IsFar(d)).ToList(); to = near[rng.Next(near.Count)]; } }
                     S.district = to; S.place = ""; ch.Add("到了 " + to);
                 }
             }

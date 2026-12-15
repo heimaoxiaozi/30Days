@@ -33,7 +33,17 @@ namespace ThirtyNights
         public bool ShieldOn => AbsHour < shieldUntil;
         public float search;            // 这一区的搜查进度 0–100，满了就有人找上门
         public bool searchTriggered;
-        public List<float> moves = new List<float>(); // 最近几次移动的时间（跑来跑去会累）
+        public List<float> moves = new List<float>();
+        public int exposureGainToday;   // 今天暴露涨了多少（0:00 淡化时用）
+        /// <summary>暴露上升：戴着帽子口罩只涨一半。回传实际涨了多少。</summary>
+        public int GainExposure(int v)
+        {
+            if (v <= 0) { exposure = Math.Max(0, exposure + v); return v; }
+            if (gear.Contains("鸭舌帽和口罩")) v = (v + 1) / 2;
+            exposure = Math.Min(100, exposure + v); exposureGainToday += v; return v;
+        }
+        /// <summary>在外州：认得你的人少，暴露对判定的影响减半。</summary>
+        public int EffExposure => GameData.IsOutstation(district) ? exposure / 2 : exposure; // 最近几次移动的时间（跑来跑去会累）
         // 官方提早承认：第 3 夜起，闹得太大就会提早
         public bool admitted; public int admitNight; public bool admitPending;
         public float exposedHours; public int publicHarm; public bool filmedAbility;
