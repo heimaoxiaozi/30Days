@@ -121,6 +121,7 @@ namespace ThirtyNights
             else sb.Append(IntentHint.TryGetValue(F.intent, out var h) ? h : "他盯着你。");
 
             var p = new Page { Title = $"对峙 · {F.foe.name} · 第 {F.round} 回合", Blocking = true, Body = sb.ToString() };
+            if (F.round == 1 && F.foe.id == "chen") { p.Image = "char_uncle_chen"; p.Portrait = true; }
 
             // 先放权柄（不算这一回合的动作）
             if (F.abilitiesUsed < MaxFightAbilities)

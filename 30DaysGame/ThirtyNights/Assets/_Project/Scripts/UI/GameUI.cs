@@ -38,6 +38,44 @@ namespace ThirtyNights
         Text hudTop, hudPlace, hudStats, toast;
         RectTransform hudRect, barRect, scrollRect;
         Image flashOverlay;
+        RawImage titleBg;
+        static readonly System.Collections.Generic.Dictionary<string, Texture2D> imgCache = new System.Collections.Generic.Dictionary<string, Texture2D>();
+        static Texture2D gradTex;
+
+        static Texture2D LoadImg(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            if (!imgCache.TryGetValue(name, out var t)) { t = Resources.Load<Texture2D>("Images/" + name); imgCache[name] = t; }
+            return t;
+        }
+
+        /// <summary>页面顶部的图：地点是一条横幅，人物立绘高一点；下面渐变融进背景。</summary>
+        void HeaderImage(string name, bool portrait)
+        {
+            var tex = LoadImg(name); if (tex == null) return;
+            float w = Mathf.Max(600f, content.rect.width > 10 ? content.rect.width : 984f);
+            float h = portrait ? 860f : 560f;
+            var holder = new GameObject("HeaderImage", typeof(RectTransform), typeof(LayoutElement));
+            holder.transform.SetParent(content, false);
+            var le = holder.GetComponent<LayoutElement>(); le.minHeight = h; le.preferredHeight = h;
+            var raw = new GameObject("Img", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            raw.transform.SetParent(holder.transform, false); Stretch(raw.rectTransform);
+            raw.texture = tex; raw.raycastTarget = false;
+            float imgAspect = (float)tex.width / tex.height, boxAspect = w / h;
+            float uvH = Mathf.Min(1f, imgAspect / boxAspect);
+            float y0 = portrait ? Mathf.Clamp01(0.92f - uvH) : Mathf.Clamp01(0.5f - uvH / 2f); // 立绘偏上（脸），地点取中间
+            raw.uvRect = new Rect(0, y0, 1, uvH);
+            if (gradTex == null)
+            {
+                gradTex = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int i = 0; i < 64; i++) { float a = Mathf.Clamp01(1f - i / 40f); gradTex.SetPixel(0, i, new Color(Bg.r, Bg.g, Bg.b, a * a)); }
+                gradTex.Apply();
+            }
+            var g = new GameObject("Fade", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            g.transform.SetParent(holder.transform, false); Stretch(g.rectTransform); g.texture = gradTex; g.raycastTarget = false;
+            var cg = holder.AddComponent<CanvasGroup>();
+            var fi = holder.AddComponent<FadeIn>(); fi.group = cg; fi.time = 0.5f;
+        }
         Page lastFlashed;
         Image[] tabBars;
         RectTransform content;
@@ -109,6 +147,10 @@ namespace ThirtyNights
             root.SetParent(safe, false);
             var colBg = NewImage("ColumnBg", root, Bg);
             Stretch(colBg.rectTransform);
+            // 标题画面的背景大图
+            titleBg = new GameObject("TitleBg", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            titleBg.transform.SetParent(root, false); Stretch(titleBg.rectTransform);
+            titleBg.raycastTarget = false; titleBg.color = new Color(1, 1, 1, 0.55f); titleBg.enabled = false;
             ApplyResponsive();
 
             // 顶部状态栏
@@ -217,6 +259,8 @@ namespace ThirtyNights
             barRect.gameObject.SetActive(!title);
             scrollRect.offsetMin = new Vector2(0, title ? 0 : 170);
             scrollRect.offsetMax = new Vector2(0, title ? 0 : -210);
+            titleBg.enabled = title;
+            if (title && titleBg.texture == null) titleBg.texture = LoadImg("title_main");
             if (title) { RenderTitle(gm.Current); Canvas.ForceUpdateCanvases(); scroll.verticalNormalizedPosition = 1f; return; }
 
             if (s != null)
@@ -265,6 +309,7 @@ namespace ThirtyNights
             bool hasNotice = p.Body != null && (p.Body.Contains("【终夜通告】") || p.Body.Contains("【特别事务署公告】"));
             if (!hasNotice && gm.S != null && gm.S.doneScenes.Contains("prologue"))
                 Notice($"【终夜通告】马影彬将于下一个月圆之夜化为厉鬼。在此之前，杀死他的人，将继承他的一切。\n继承物估值：{gm.S.PoolText}", pinned: true);
+            if (!string.IsNullOrEmpty(p.Image)) HeaderImage(p.Image, p.Portrait);
             if (!string.IsNullOrEmpty(p.Title)) Title(p.Title);
 
             // 正文：一般段落照常显示，「【终夜通告】」「【特别事务署公告】」开头的行做成通告框
@@ -530,6 +575,7 @@ namespace ThirtyNights
         void RenderBag()
         {
             var s = gm.S;
+            HeaderImage("char_protagonist", true);
             Title("背包");
             Body("装备：" + string.Join("、", s.gear));
             Body($"罪孽 {s.sin}（正式版里玩家看不到）　连续没睡 {s.awakeHours:0} 小时　死亡 {s.deaths} 次\n" +

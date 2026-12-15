@@ -19,6 +19,8 @@ namespace ThirtyNights
         public string Title; public string Body; public List<Choice> Choices = new List<Choice>();
         public bool Blocking; // 必须先处理（剧情、事件、广播、抽权柄）
         public RollInfo Roll;  // 有判定：先播「命运条」动画再显示结果
+        public string Image;   // 页面顶部的图（Resources/Images 里的文件名）
+        public bool Portrait;  // true = 人物立绘，显示得高一点
     }
 
     /// <summary>一次判定的结果，给画面播动画用。</summary>
@@ -77,6 +79,39 @@ namespace ThirtyNights
         }
 
         public string Toast;
+
+        // ---------------- 图片 ----------------
+        // 每个地点一张、每个人物一张，不拿同一张图到处用；还没有图的地方就不放图。
+
+        (string, bool) HubImage()
+        {
+            switch (S.place)
+            {
+                case "公司": return ("loc_office", false);
+                case "阿嫲的香烛店": return ("loc_grandma_shop", false);
+                case "自己的房间": return ("loc_my_room", false);
+                case "24 小时 Mamak 档": return ("loc_mamak", false);
+                case "苏棠家": return PlaceCond("苏棠在家") ? ("char_sutang", true) : ("loc_sutang_home", false);
+                case "": case null:
+                    return S.district switch
+                    {
+                        "茨厂街" => ("loc_chinatown", false),
+                        "秋杰路" => ("loc_chowkit", false),
+                        "KLCC·武吉免登" => ("loc_klcc", false),
+                        _ => (null, false),
+                    };
+            }
+            return (null, false);
+        }
+
+        static (string, bool) SceneImage(string id) => id switch
+        {
+            "pro1" => ("loc_office", false),
+            "n1_home" => ("char_uncle_chen", true),
+            "n1_knock" => (null, false),
+            "n7_takeover" => ("char_chenyan", true),
+            _ => (null, false),
+        };
 
         /// <summary>估值越高，广播带来的热度越多：每 RM 500 万 +100%。</summary>
         public float PoolHeatMultiplier => 1f + (float)(S.pool / 5000000.0);
@@ -281,6 +316,7 @@ namespace ThirtyNights
             var place = string.IsNullOrEmpty(S.place) ? null : GameData.Place(S.place);
             if (!string.IsNullOrEmpty(S.place) && place == null) S.place = "";
             var page = place != null ? PlacePage(place, status) : StreetPage(status);
+            (page.Image, page.Portrait) = HubImage();
             if (Hallucinating) AddHallucination(page, place != null);
             return page;
         }
@@ -751,6 +787,7 @@ namespace ThirtyNights
             // 标题上的时间用现在的时间（剧情可能比预定时间晚一点才发生）
             string title = System.Text.RegularExpressions.Regex.Replace(sc.title ?? "", @"^第\s*\d+\s*夜\s*\d{1,2}:\d{2}", $"第 {S.night} 夜 {S.Clock.TrimStart('0').PadLeft(4, '0')}");
             var p = new Page { Title = title, Body = Rules.FillSlots(text, S), Blocking = true };
+            (p.Image, p.Portrait) = SceneImage(sc.id);
             foreach (var raw in opts)
             {
                 string o = raw;
