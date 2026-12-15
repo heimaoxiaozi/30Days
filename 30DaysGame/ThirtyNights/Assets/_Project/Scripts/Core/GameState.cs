@@ -137,7 +137,12 @@ namespace ThirtyNights
             {
                 string json = PlayerPrefs.GetString(SaveKey, "");
                 if (string.IsNullOrEmpty(json) && File.Exists(SavePath)) json = File.ReadAllText(SavePath);
-                return string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<GameState>(json);
+                if (string.IsNullOrEmpty(json)) return null;
+                var st = JsonUtility.FromJson<GameState>(json);
+                // 旧存档：外州改成按州分区以后，旧的地名换成新的
+                switch (st.district) { case "马六甲": st.district = "马六甲古城"; break; case "新山": st.district = "新山市区"; break; case "槟城": st.district = "乔治市"; break; }
+                if (GameData.Place(st.place ?? "") != null && GameData.Place(st.place).district != st.district) st.place = "";
+                return st;
             }
             catch { return null; }
         }
