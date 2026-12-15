@@ -249,14 +249,7 @@ namespace ThirtyNights
             for (int i = 0; i < pts.Length; i++)
             {
                 var p = pts[i];
-                if (s.safes.Contains(i))
-                {
-                    var pillar = Glow(dynRoot, p + new Vector3(0, 0.9f, 0), 1f, new Color(0.7f, 0.4f, 1f, 0.55f), glowTex, false);
-                    pillar.localScale = new Vector3(0.7f, 2f, 1f); pillar.gameObject.AddComponent<FaceCam>().cam = Cam.transform;
-                    Glow(dynRoot, p + new Vector3(0, 0.14f, 0), 1.4f, new Color(0.7f, 0.4f, 1f, 0.8f));
-                    Prim(PrimitiveType.Cube, dynRoot, p + new Vector3(0, 0.32f, 0), new Vector3(0.3f, 0.28f, 0.3f), new Color(0.55f, 0.35f, 0.85f));
-                    Prim(PrimitiveType.Cube, dynRoot, p + new Vector3(0, 0.5f, 0), new Vector3(0.34f, 0.05f, 0.34f), new Color(0.75f, 0.55f, 1f));
-                }
+                if (s.safes.Contains(i)) House(dynRoot, p);
                 if (s.qnodes.Contains(i))
                 {
                     var q = Prim(PrimitiveType.Cube, dynRoot, p + new Vector3(0, 0.55f, 0), new Vector3(0.22f, 0.22f, 0.22f), new Color(1f, 0.8f, 0.3f)).transform;
@@ -290,6 +283,7 @@ namespace ThirtyNights
             // 棋子（持久的，走路时平滑移动）
             var alive = new HashSet<string>();
             SetPawn("me", pts[s.node], new Color(0.3f, 0.95f, 0.85f), 2.0f, alive, true);
+            if (s.ghost >= 15) SetPawn("echo", pts[s.node] + new Vector3(-0.12f, 0, 0.12f), new Color(0.3f, 0.95f, 0.85f), 2.0f, alive, true, null, true);
             for (int i = 0; i < s.hunters.Count; i++)
             {
                 var h = s.hunters[i]; if (!gm.Visible(h)) continue;
@@ -304,36 +298,189 @@ namespace ThirtyNights
             if (snap) foreach (var kv in pawns) kv.Value.localPosition = pawnTarget[kv.Key];
         }
 
-        void SetPawn(string key, Vector3 pos, Color col, float size, HashSet<string> alive, bool player, Hunter h = null)
+        void SetPawn(string key, Vector3 pos, Color col, float size, HashSet<string> alive, bool player, Hunter h = null, bool echo = false)
         {
             alive.Add(key);
-            string sig = key + col.ToString() + size;
+            string sig = key + col.ToString() + size + (h != null && h.alert) + (h != null ? h.stun : 0);
             if (pawns.TryGetValue(key, out var tr) && tr.name != sig) { Destroy(tr.gameObject); pawns.Remove(key); }
             if (!pawns.ContainsKey(key))
             {
-                var t0 = Pawn(root, pos, col, size, player, h); t0.name = sig;
+                var t0 = Pawn(root, pos, col, size, player, h, echo); t0.name = sig;
                 pawns[key] = t0;
             }
             pawnTarget[key] = pos;
         }
 
-        Transform Pawn(Transform parent, Vector3 pos, Color col, float size, bool player = false, Hunter h = null)
+        static readonly Dictionary<string, GameObject> modelCache = new Dictionary<string, GameObject>();
+        static Texture2D colormap;
+
+        static string ModelFor(bool player, Hunter h)
+        {
+            if (player || h == null) return "character-male-f";
+            switch (h.type)
+            {
+                case "streamer": return "character-male-e";
+                case "agent": return "character-male-c";
+                case "pozhazu": return "character-soldier";
+                case "laogui": return "character-male-b";
+                default: return "character-male-g";
+            }
+        }
+
+        static Color TintFor(bool player, Hunter h, bool echo)
+        {
+            if (echo) return new Color(0.15f, 0.75f, 0.7f);
+            if (player) return Color.white;
+            if (h == null) return new Color(1f, 0.95f, 0.8f);
+            if (h.stun > 0) return new Color(0.45f, 0.45f, 0.5f);
+            switch (h.type)
+            {
+                case "bounty": return new Color(0.85f, 0.68f, 0.52f);
+                case "agent": return new Color(0.8f, 0.85f, 1f);
+                case "pozhazu": return new Color(0.26f, 0.26f, 0.3f);
+                case "laogui": return new Color(0.62f, 0.5f, 0.45f);
+                default: return Color.white;
+            }
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            foreach (Transform c in t) { var r = FindDeep(c, name); if (r != null) return r; }
+            return null;
+        }
+
+        void SetLayer(GameObject go) { go.layer = Layer; foreach (Transform c in go.transform) SetLayer(c.gameObject); }
+
+        /// <summary>人物棋子：Kenney 的人物模型 + 各自的道具；没有模型时退回简单的方块小人。</summary>
+        Transform Pawn(Transform parent, Vector3 pos, Color col, float size, bool player = false, Hunter h = null, bool echo = false)
         {
             var go = new GameObject("Pawn"); go.layer = Layer; go.transform.SetParent(parent, false); go.transform.localPosition = pos;
             var tr = go.transform;
-            Glow(tr, new Vector3(0, 0.02f, 0), 0.8f * size, new Color(0, 0, 0, 0.9f), shadowTex);
-            Glow(tr, new Vector3(0, 0.15f, 0), 1.3f * size, new Color(col.r, col.g, col.b, player ? 0.75f : 0.55f));
-            var dark = col * 0.55f; dark.a = 1;
-            Prim(PrimitiveType.Cylinder, tr, new Vector3(0, 0.08f * size, 0), new Vector3(0.36f, 0.06f, 0.36f) * size, dark);
-            if (h != null && h.type == "agent")
-                Prim(PrimitiveType.Cube, tr, new Vector3(0, 0.34f * size, 0), new Vector3(0.22f, 0.4f, 0.16f) * size, col);
-            else Prim(PrimitiveType.Cylinder, tr, new Vector3(0, 0.32f * size, 0), new Vector3(0.18f, 0.2f, 0.18f) * size, col);
-            Prim(PrimitiveType.Sphere, tr, new Vector3(0, 0.62f * size, 0), Vector3.one * 0.2f * size, col * 1.1f);
-            if (h != null && h.type == "streamer") Prim(PrimitiveType.Cube, tr, new Vector3(0.14f, 0.7f, 0) * size, new Vector3(0.05f, 0.09f, 0.02f) * size, new Color(0.9f, 0.95f, 1f));
-            if (h != null && h.type == "laogui") Prim(PrimitiveType.Cube, tr, new Vector3(0, 0.76f, 0) * size, new Vector3(0.26f, 0.05f, 0.26f) * size, new Color(0.15f, 0.12f, 0.1f));
-            if (h != null && h.alert) Prim(PrimitiveType.Cube, tr, new Vector3(0, 0.95f, 0) * size, new Vector3(0.05f, 0.16f, 0.05f) * size, new Color(1f, 0.25f, 0.3f));
-            if (player) { var halo = Glow(tr, new Vector3(0, 0.4f, 0), 1.6f, new Color(0.3f, 1f, 0.9f, 0.35f), glowTex, false); halo.gameObject.AddComponent<FaceCam>().cam = Cam.transform; }
+            Glow(tr, new Vector3(0, 0.02f, 0), 0.8f * size, new Color(0, 0, 0, echo ? 0.3f : 0.9f), shadowTex);
+            if (!echo) Glow(tr, new Vector3(0, 0.15f, 0), 1.2f * size, new Color(col.r, col.g, col.b, player ? 0.7f : 0.5f));
+
+            string id = ModelFor(player, h);
+            if (!modelCache.TryGetValue(id, out var prefab)) { prefab = Resources.Load<GameObject>("Models/" + id); modelCache[id] = prefab; }
+            if (colormap == null) colormap = Resources.Load<Texture2D>("Models/Textures/colormap");
+            var rig = go.AddComponent<PawnRig>();
+            float height = 0.78f * size * (h != null && h.type == "laogui" ? 1.15f : 1f);
+
+            if (prefab != null)
+            {
+                var body = Instantiate(prefab, tr);
+                body.name = "Body"; SetLayer(body);
+                body.transform.localPosition = Vector3.zero; body.transform.localRotation = Quaternion.Euler(0, 180f, 0);
+                var tint = TintFor(player, h, echo);
+                var mpb = new MaterialPropertyBlock();
+                mpb.SetColor("_BaseColor", tint); mpb.SetColor("_Color", tint);
+                if (colormap != null) { mpb.SetTexture("_BaseMap", colormap); mpb.SetTexture("_MainTex", colormap); }
+                mpb.SetVector("_BaseMap_ST", new Vector4(1, 1, 0, 0)); mpb.SetVector("_MainTex_ST", new Vector4(1, 1, 0, 0));
+                float top = 0f;
+                foreach (var r in body.GetComponentsInChildren<Renderer>())
+                {
+                    var mats = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
+                    for (int k = 0; k < mats.Length; k++) mats[k] = opaque;
+                    r.sharedMaterials = mats; r.SetPropertyBlock(mpb);
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
+                    if (r is SkinnedMeshRenderer sk && sk.sharedMesh != null) top = Mathf.Max(top, sk.sharedMesh.bounds.max.y * sk.transform.lossyScale.y);
+                    else if (r.GetComponent<MeshFilter>() is MeshFilter mf && mf.sharedMesh != null) top = Mathf.Max(top, mf.sharedMesh.bounds.max.y * r.transform.lossyScale.y);
+                }
+                float k0 = top > 0.0001f ? height / top : 1f;
+                if (k0 > 0.001f && k0 < 1000f) body.transform.localScale *= k0;
+                rig.body = body.transform;
+                rig.anim = body.GetComponent<Animation>(); if (rig.anim == null) rig.anim = body.GetComponentInChildren<Animation>();
+                if (rig.anim != null) { foreach (AnimationState st in rig.anim) st.wrapMode = WrapMode.Loop; if (rig.anim.GetClip("idle") != null) rig.anim.Play("idle"); }
+
+                // 各自的道具：挂在右手上，跟着动作一起动
+                var hand = FindDeep(body.transform, "arm-right");
+                var head = FindDeep(body.transform, "head");
+                if (!echo) Props(hand, head, body.transform, player, h, height);
+            }
+            else
+            {
+                var dark = col * 0.55f; dark.a = 1;
+                var body = new GameObject("Body").transform; body.SetParent(tr, false); body.gameObject.layer = Layer;
+                Prim(PrimitiveType.Cylinder, body, new Vector3(0, 0.32f * size, 0), new Vector3(0.18f, 0.2f, 0.18f) * size, col);
+                Prim(PrimitiveType.Sphere, body, new Vector3(0, 0.62f * size, 0), Vector3.one * 0.2f * size, col);
+                rig.body = body;
+            }
+
+            if (h != null && h.alert && h.stun == 0)
+            {
+                Prim(PrimitiveType.Cube, tr, new Vector3(0, height + 0.22f, 0), new Vector3(0.07f, 0.2f, 0.07f), new Color(1f, 0.2f, 0.28f));
+                Prim(PrimitiveType.Cube, tr, new Vector3(0, height + 0.05f, 0), new Vector3(0.07f, 0.07f, 0.07f), new Color(1f, 0.2f, 0.28f));
+                Glow(tr, new Vector3(0, height + 0.15f, 0), 0.6f, new Color(1f, 0.2f, 0.28f, 0.6f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            }
+            if (player && !echo) { var halo = Glow(tr, new Vector3(0, height * 0.5f, 0), 1.4f, new Color(0.3f, 1f, 0.9f, 0.25f), glowTex, false); halo.gameObject.AddComponent<FaceCam>().cam = Cam.transform; }
             return tr;
+        }
+
+        /// <summary>道具。尺寸都按模型的世界大小（棋子大约 1.5 高）。</summary>
+        void Props(Transform hand, Transform head, Transform body, bool player, Hunter h, float height)
+        {
+            Transform P(Transform parent, PrimitiveType t, Vector3 lp, Vector3 ls, Color c)
+            {
+                if (parent == null) return null;
+                var g = Prim(t, parent, Vector3.zero, Vector3.one, c).transform;
+                g.position = parent.position + parent.rotation * lp; g.rotation = parent.rotation;
+                var ps = parent.lossyScale; g.localScale = new Vector3(ls.x / Mathf.Max(0.0001f, ps.x), ls.y / Mathf.Max(0.0001f, ps.y), ls.z / Mathf.Max(0.0001f, ps.z));
+                return g;
+            }
+            float u = height / 1.5f; // 1.5 高的棋子是基准
+            if (player)
+            {
+                P(hand, PrimitiveType.Cube, new Vector3(0, -0.2f, 0.12f) * u, new Vector3(0.1f, 0.18f, 0.03f) * u, new Color(0.55f, 1f, 0.95f));
+                return;
+            }
+            if (h == null) return;
+            switch (h.type)
+            {
+                case "bounty":
+                    P(hand, PrimitiveType.Cylinder, new Vector3(0, -0.1f, 0.1f) * u, new Vector3(0.04f, 0.55f, 0.04f) * u, new Color(0.85f, 0.8f, 0.7f));
+                    P(hand, PrimitiveType.Cube, new Vector3(0, 0.42f, 0.22f) * u, new Vector3(0.04f, 0.04f, 0.2f) * u, new Color(0.85f, 0.8f, 0.7f));
+                    if (head != null) P(head.parent, PrimitiveType.Sphere, new Vector3(0, 0.35f, -0.28f) * u, new Vector3(0.42f, 0.42f, 0.3f) * u, new Color(0.55f, 0.42f, 0.28f));
+                    break;
+                case "streamer":
+                    P(hand, PrimitiveType.Cylinder, new Vector3(0, 0.2f, 0.1f) * u, new Vector3(0.025f, 0.45f, 0.025f) * u, new Color(0.7f, 0.7f, 0.75f));
+                    P(hand, PrimitiveType.Cube, new Vector3(0, 0.68f, 0.12f) * u, new Vector3(0.14f, 0.2f, 0.03f) * u, new Color(0.9f, 0.95f, 1f));
+                    var ring = Glow(hand, Vector3.zero, 0.5f * u, new Color(1f, 0.85f, 0.45f, 0.9f), ringTex, false);
+                    ring.position = hand.position + hand.rotation * (new Vector3(0, 0.68f, 0.14f) * u); ring.gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                    break;
+                case "agent":
+                    P(hand, PrimitiveType.Cylinder, new Vector3(0, -0.2f, 0.12f) * u, new Vector3(0.05f, 0.1f, 0.05f) * u, new Color(0.9f, 0.9f, 0.85f));
+                    var beam = Glow(body.parent, Vector3.zero, 1f, new Color(1f, 0.9f, 0.55f, 0.35f), glowTex, true);
+                    beam.localScale = new Vector3(0.7f, 1.8f, 1f) * u;
+                    beam.position = body.position + body.forward * 1.0f * u + Vector3.up * 0.04f;
+                    beam.rotation = Quaternion.LookRotation(body.forward) * Quaternion.Euler(90, 0, 0);
+                    beam.SetParent(body, true);
+                    break;
+                case "pozhazu":
+                    if (head != null) P(head, PrimitiveType.Cube, new Vector3(0, 0.12f, 0.22f) * u, new Vector3(0.3f, 0.06f, 0.04f) * u, new Color(1f, 0.15f, 0.2f));
+                    if (head != null) for (int k = 0; k < 5; k++) P(head.parent, PrimitiveType.Cylinder, new Vector3(-0.16f + k * 0.08f, 0.32f - Mathf.Abs(k - 2) * 0.04f, 0.17f) * u, new Vector3(0.06f, 0.01f, 0.06f) * u, new Color(1f, 0.8f, 0.3f));
+                    break;
+                case "laogui":
+                    if (head != null) { P(head, PrimitiveType.Cylinder, new Vector3(0, 0.3f, 0) * u, new Vector3(0.62f, 0.02f, 0.62f) * u, new Color(0.12f, 0.1f, 0.08f)); P(head, PrimitiveType.Cylinder, new Vector3(0, 0.38f, 0) * u, new Vector3(0.34f, 0.1f, 0.34f) * u, new Color(0.12f, 0.1f, 0.08f)); }
+                    if (head != null) P(head, PrimitiveType.Cube, new Vector3(0.1f, 0.05f, 0.24f) * u, new Vector3(0.03f, 0.03f, 0.12f) * u, new Color(1f, 0.3f, 0.2f));
+                    break;
+            }
+        }
+
+        /// <summary>安全屋：一间老店屋，斜屋顶、红招牌、亮着的窗、紫色的门。</summary>
+        void House(Transform parent, Vector3 p)
+        {
+            Glow(parent, p + new Vector3(0, 0.14f, 0), 1.6f, new Color(0.7f, 0.4f, 1f, 0.7f));
+            var col = new Color(0.42f, 0.36f, 0.52f);
+            Prim(PrimitiveType.Cube, parent, p + new Vector3(0, 0.38f, 0), new Vector3(0.62f, 0.5f, 0.5f), col);
+            var roof = Prim(PrimitiveType.Cube, parent, p + new Vector3(0, 0.63f, 0), new Vector3(0.48f, 0.48f, 0.56f), new Color(0.55f, 0.3f, 0.75f)).transform;
+            roof.localRotation = Quaternion.Euler(0, 0, 45); roof.localScale = new Vector3(0.36f, 0.36f, 0.56f);
+            Prim(PrimitiveType.Cube, parent, p + new Vector3(0, 0.52f, -0.26f), new Vector3(0.36f, 0.08f, 0.02f), new Color(1f, 0.25f, 0.3f));
+            Prim(PrimitiveType.Cube, parent, p + new Vector3(-0.18f, 0.36f, -0.26f), new Vector3(0.12f, 0.1f, 0.02f), new Color(1f, 0.85f, 0.5f));
+            Prim(PrimitiveType.Cube, parent, p + new Vector3(0.18f, 0.36f, -0.26f), new Vector3(0.12f, 0.1f, 0.02f), new Color(1f, 0.85f, 0.5f));
+            Prim(PrimitiveType.Cube, parent, p + new Vector3(0, 0.25f, -0.26f), new Vector3(0.14f, 0.24f, 0.02f), new Color(0.75f, 0.45f, 1f));
+            var beacon = Glow(parent, p + new Vector3(0, 1.1f, 0), 1f, new Color(0.7f, 0.4f, 1f, 0.3f), glowTex, false);
+            beacon.localScale = new Vector3(0.5f, 1.6f, 1f); beacon.gameObject.AddComponent<FaceCam>().cam = Cam.transform;
         }
 
         void Update()
@@ -345,9 +492,10 @@ namespace ThirtyNights
                 if (pawnTarget.TryGetValue(kv.Key, out var target))
                 {
                     var cur = kv.Value.localPosition;
-                    var nx = Vector3.MoveTowards(cur, target, Time.deltaTime * 6f);
-                    float hop = (cur - target).magnitude > 0.05f ? Mathf.Abs(Mathf.Sin(t * 14f)) * 0.08f : 0f;
-                    kv.Value.localPosition = new Vector3(nx.x, hop, nx.z);
+                    float spd = kv.Key == "echo" ? 1.6f : 3.2f;
+                    kv.Value.localPosition = Vector3.MoveTowards(new Vector3(cur.x, 0, cur.z), target, Time.deltaTime * spd);
+                    var rig = kv.Value.GetComponent<PawnRig>();
+                    if (rig != null) rig.Tick(target - new Vector3(cur.x, 0, cur.z));
                 }
             foreach (var tr in spinners) if (tr != null) tr.localRotation = Quaternion.Euler(45, t * 90f, 45);
             foreach (var (tr, ph) in pulses)
@@ -383,6 +531,25 @@ namespace ThirtyNights
     }
 
     public class PulseBase : MonoBehaviour { public float k; }
+
+    /// <summary>人物棋子：走路时播 walk、面向前进方向；停下来播 idle、慢慢转回来面对镜头。</summary>
+    public class PawnRig : MonoBehaviour
+    {
+        public Animation anim; public Transform body; string playing;
+        public void Tick(Vector3 delta)
+        {
+            bool moving = delta.sqrMagnitude > 0.0004f;
+            string want = moving ? "walk" : "idle";
+            if (anim != null && playing != want && anim.GetClip(want) != null)
+            {
+                anim[want].wrapMode = WrapMode.Loop; anim.CrossFade(want, 0.15f); playing = want;
+            }
+            if (body == null) return;
+            var face = moving ? Quaternion.LookRotation(new Vector3(delta.x, 0, delta.z).normalized) : Quaternion.Euler(0, 180f, 0);
+            body.localRotation = Quaternion.Slerp(body.localRotation, face, Time.deltaTime * (moving ? 12f : 3f));
+            if (anim == null) body.localPosition = new Vector3(0, moving ? Mathf.Abs(Mathf.Sin(Time.time * 14f)) * 0.08f : 0f, 0);
+        }
+    }
 
     /// <summary>永远面对镜头的光柱。</summary>
     public class FaceCam : MonoBehaviour
