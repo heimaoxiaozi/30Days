@@ -149,8 +149,40 @@ namespace ThirtyNights
             Prim(PrimitiveType.Cube, staticRoot, new Vector3(0, -0.06f, 0), new Vector3(Scale * 1.6f, 0.1f, Scale * 1.6f), new Color(0.7f, 0.75f, 0.9f), groundTex, new Vector2(8, 8));
 
             var pts = m.nodes.Select(World).ToArray();
-            // 路：扁平的长方块
-            foreach (var e in m.edges) Road(staticRoot, pts[e[0]], pts[e[1]], 0.16f, new Color(0.20f, 0.22f, 0.28f), 0.005f);
+            // 路：Kenney City Kit 的马路，一段一段铺过去；地点底下是十字路口
+            var rndL = new System.Random(m.id.GetHashCode() + 7);
+            var roadTint = new Color(0.62f, 0.64f, 0.78f);
+            foreach (var e in m.edges)
+            {
+                Vector3 a = pts[e[0]], b = pts[e[1]]; var dir = (b - a).normalized; float len = (b - a).magnitude;
+                int n = Mathf.Max(1, Mathf.RoundToInt(len / 0.7f)); float seg = len / n;
+                bool ok = true;
+                for (int k = 0; k < n && ok; k++)
+                    ok = CityModel("road-straight", staticRoot, a + dir * (seg * (k + 0.5f)), Quaternion.FromToRotation(Vector3.right, dir), new Vector3(seg * 1.02f, 1f, 0.55f), roadTint) != null;
+                if (!ok) Road(staticRoot, a, b, 0.16f, new Color(0.20f, 0.22f, 0.28f), 0.005f);
+                // 路灯：每条路中间一支，灯下有一圈暖光
+                if (rndL.NextDouble() < 0.75 && len > 1.2f)
+                {
+                    var perp = Vector3.Cross(Vector3.up, dir).normalized * (rndL.NextDouble() < 0.5 ? 1f : -1f);
+                    var lp = (a + b) / 2 + perp * 0.36f;
+                    if (CityModel("light-curved", staticRoot, lp, Quaternion.LookRotation(perp), Vector3.one * 1.4f, new Color(0.7f, 0.72f, 0.85f)) != null)
+                    {
+                        var head = lp - perp * 0.26f + Vector3.up * 0.9f;
+                        Glow(staticRoot, head, 0.5f, new Color(1f, 0.8f, 0.45f, 0.9f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                        Glow(staticRoot, lp - perp * 0.3f + Vector3.up * 0.025f, 1.0f, new Color(1f, 0.75f, 0.4f, 0.35f));
+                    }
+                }
+            }
+            for (int i = 0; i < pts.Length; i++)
+            {
+                CityModel("road-crossroad", staticRoot, pts[i] + new Vector3(0, 0.002f, 0), Quaternion.identity, new Vector3(0.8f, 1f, 0.8f), roadTint);
+                double r = rndL.NextDouble();
+                var side = new Vector3(0.5f, 0, -0.45f);
+                if (r < 0.18) CityModel("traffic-light", staticRoot, pts[i] + side, Quaternion.Euler(0, 200, 0), Vector3.one * 1.5f, new Color(0.8f, 0.8f, 0.9f));
+                else if (r < 0.32) CityModel("dumpster", staticRoot, pts[i] + new Vector3(-0.55f, 0, 0.45f), Quaternion.Euler(0, rndL.Next(360), 0), Vector3.one * 1.3f, new Color(0.7f, 0.75f, 0.8f));
+                else if (r < 0.42) { CityModel("construction-cone", staticRoot, pts[i] + new Vector3(0.5f, 0, 0.42f), Quaternion.identity, Vector3.one * 1.6f, Color.white); CityModel("construction-barrier", staticRoot, pts[i] + new Vector3(0.62f, 0, 0.25f), Quaternion.Euler(0, 70, 0), Vector3.one * 1.3f, Color.white); }
+                else if (r < 0.5) CityModel("electricity-pole", staticRoot, pts[i] + new Vector3(-0.55f, 0, -0.4f), Quaternion.Euler(0, 30, 0), Vector3.one * 1.5f, new Color(0.7f, 0.65f, 0.6f));
+            }
 
             // 大楼：避开地点和路，随机高低
             var rnd = new System.Random(m.id.GetHashCode());
@@ -159,7 +191,7 @@ namespace ThirtyNights
             {
                 var p = new Vector3((float)(rnd.NextDouble() - 0.5) * Scale * 1.5f, 0, (float)(rnd.NextDouble() - 0.5) * Scale * 1.5f);
                 float w = 0.35f + (float)rnd.NextDouble() * 0.5f, d = 0.35f + (float)rnd.NextDouble() * 0.5f;
-                float clear = Mathf.Max(w, d) * 0.7f + 0.35f;
+                float clear = Mathf.Max(w, d) * 0.7f + 0.55f;
                 if (pts.Any(q => (q - p).magnitude < clear + 0.25f)) continue;
                 if (m.edges.Any(e => DistSeg(p, pts[e[0]], pts[e[1]]) < clear)) continue;
                 float edgeFade = Mathf.Clamp01(1.4f - new Vector2(p.x, p.z).magnitude / (Scale * 0.55f));
@@ -191,6 +223,31 @@ namespace ThirtyNights
                 if (n.kind == "station") Prim(PrimitiveType.Cube, staticRoot, pts[i] + new Vector3(0.38f, 0.3f, 0.2f), new Vector3(0.08f, 0.6f, 0.08f), new Color(0.35f, 0.7f, 1f));
             }
             FrameCamera();
+        }
+
+        static Texture2D cityTex;
+        /// <summary>放一个 Kenney 城市模型（换成不受光材质、加颜色）。没有这个模型时回传 null。</summary>
+        GameObject CityModel(string name, Transform parent, Vector3 pos, Quaternion rot, Vector3 scale, Color tint)
+        {
+            string key = "City/" + name;
+            if (!modelCache.TryGetValue(key, out var pf)) { pf = Resources.Load<GameObject>("Models/City/" + name); modelCache[key] = pf; }
+            if (pf == null) return null;
+            if (cityTex == null) cityTex = Resources.Load<Texture2D>("Models/City/Textures/colormap");
+            var go = Instantiate(pf, parent); SetLayer(go);
+            go.transform.localPosition = pos; go.transform.localRotation = rot;
+            go.transform.localScale = Vector3.Scale(go.transform.localScale, scale);
+            var mpb = new MaterialPropertyBlock();
+            mpb.SetColor("_BaseColor", tint); mpb.SetColor("_Color", tint);
+            if (cityTex != null) { mpb.SetTexture("_BaseMap", cityTex); mpb.SetTexture("_MainTex", cityTex); }
+            mpb.SetVector("_BaseMap_ST", new Vector4(1, 1, 0, 0)); mpb.SetVector("_MainTex_ST", new Vector4(1, 1, 0, 0));
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                var mats = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
+                for (int k = 0; k < mats.Length; k++) mats[k] = opaque;
+                r.sharedMaterials = mats; r.SetPropertyBlock(mpb);
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            return go;
         }
 
         static float DistSeg(Vector3 p, Vector3 a, Vector3 b)
