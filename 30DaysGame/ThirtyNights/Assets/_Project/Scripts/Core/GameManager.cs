@@ -124,6 +124,7 @@ namespace ThirtyNights
             if (S.ended) return;
             if (S.wounds >= 4) { LoseLamp("伤得太重，你倒在地上。"); return; }
             if (S.sanity <= 0) { S.sanity = 30; LoseLamp("理智归零。你在街上大笑，然后什么都不记得了。"); return; }
+            CheckObjectives();
             if (pending.Count > 0) { Show(pending.Dequeue()()); return; }
 
             if (NeedDraw()) { Show(DrawPage()); return; }
@@ -198,6 +199,7 @@ namespace ThirtyNights
                 // 继承物估值：每小时约 +RM 1 万，鬼化越高涨越快
                 S.pool += 10000.0 * step * (1.0 + S.ghost / 50.0);
                 TickWeather(step);
+                TickSearch(step);
                 foreach (int b in new[] { 6, 12, 18 })
                     if (before < b && S.hour >= b) QueueBroadcast(b);
                 if (S.hour >= 24f)
@@ -245,6 +247,7 @@ namespace ThirtyNights
                 int add = 10 + S.exposure / 4 + S.broadcastStreak * 5;
                 add = Mathf.RoundToInt(add * PoolHeatMultiplier); // 估值越高，热度涨得越快
                 S.AddHeat(d, add);
+                if (d == S.district) AddSearch(15f + S.GetHeat(d) / 4f);
                 bool first = !S.flags.Contains("第一次广播");
                 if (first) S.flags.Add("第一次广播");
                 S.SetUse("trend", -1); S.SetUse("look", -1);
@@ -256,8 +259,7 @@ namespace ThirtyNights
                 var a115 = GameData.Event("A115");
                 if (first && a115 != null && !S.seenEvents.Contains("A115"))
                     p.Choices.Add(new Choice("继续", () => Show(EventPage(a115))));
-                else if (S.GetHeat(d) >= 50)
-                    p.Choices.Add(new Choice("继续", () => Show(ChasePage())));
+                // 被找上门统一由「搜查进度」决定：广播在你这一区，搜查会大涨
                 else p.Choices.Add(new Choice("继续", Next));
                 return p;
             });
@@ -268,7 +270,9 @@ namespace ThirtyNights
         Page HubPage()
         {
             int heat = S.GetHeat(S.district);
-            string status = $"第 {S.night} 夜 · {S.Clock}　距离月圆还有 {30 - S.night} 夜\n" +
+            string status = (ObjectiveLine().Length > 0 ? ObjectiveLine() + "\n\n" : "") +
+                            $"第 {S.night} 夜 · {S.Clock}　距离月圆还有 {30 - S.night} 夜\n" +
+                            SearchBar() + "<color=#8B93A3>（满了就会有人找上门。换区、躲藏、锁门、用权柄可以压低）</color>\n" +
                             $"这一区的热度：{HeatWord(heat)}（{heat}）\n" +
                             (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。{SleepDebtLine()}</color>\n" : "") +
                             (S.hour < 6 ? "<color=#9AA5B1>静默期：现在不会广播你的位置。</color>\n" : "") +
@@ -326,7 +330,7 @@ namespace ThirtyNights
             int[] hideGain = { 5, 3, 1, 0 };
             int gain = hideGain[Mathf.Min(S.hideStreak, hideGain.Length - 1)];
             p.Choices.Add(new Choice("找个角落躲起来", Hide,
-                gain > 0 ? $"花 30 分钟 · 暴露 -{gain}" : "花 30 分钟 · 躲太久了，已经没有用，还可能被注意到"));
+                gain > 0 ? "花 30 分钟" : "花 30 分钟 · 躲太久了，已经没有用"));
 
             // 这一区可以去的地方
             foreach (var pl in GameData.Places.Where(x => x.district == S.district))
@@ -353,6 +357,7 @@ namespace ThirtyNights
                 if (!PlaceCond(a.cond)) continue; // 例如苏棠不在家时，不会出现「和她聊天」
                 string key = $"pl:{pl.id}:{i}";
                 string opt = a.text;
+                if (!Rules.Requirement(ref opt, S)) continue;
                 var (label, hours) = Rules.Preview(opt);
                 var (action, cost) = Rules.SplitLabel(label, hours, S, opt);
                 if (!InWindow(a.time)) { p.Choices.Add(new Choice(action, null, $"现在不行（{a.time}）") { Enabled = false }); continue; }
@@ -370,6 +375,19 @@ namespace ThirtyNights
             AddLookAndTrend(p, "从这里看一眼外面");
             if (pl.sleepRisk >= 0)
             {
+                // 据点防守
+                int lockWait = CooldownLeft("lock:" + pl.id, 180);
+                p.Choices.Add(new Choice("锁门、拉上窗帘", () =>
+                {
+                    Advance(0.25f); MarkUsed("lock:" + pl.id); AddSearch(-15f);
+                    Done("锁门", "你把门锁上，拉好窗帘，关掉不需要的灯。从外面看，这里像没有人住。", new List<string> { "搜查 -15%" });
+                }, lockWait > 0 ? $"刚锁过（{FormatWait(lockWait)}后再来）" : "花 15 分钟") { Enabled = lockWait == 0 });
+                bool trapped = S.AbsHour < S.fortifiedUntil;
+                p.Choices.Add(new Choice("在门后设一条绊线", () =>
+                {
+                    Advance(0.5f); S.fortifiedUntil = S.AbsHour + 6f; S.chaseBonus = Mathf.Max(S.chaseBonus, 15);
+                    Done("绊线", "你把晾衣绳绑在门把和柜脚之间，再挂上两个空罐头。有人推门，你会先听见。", new List<string> { "6 小时内搜查涨得慢", "下次被找上门逃、藏 +15%" });
+                }, trapped ? "已经设好了" : "花 30 分钟") { Enabled = !trapped });
                 bool needRoom = pl.id == "廉价旅社" && !S.flags.Contains("旅社房间");
                 p.Choices.Add(new Choice("等一阵……", () => Show(WaitMenu()), "一次跳过一段时间，路上有事会停下来"));
                 p.Choices.Add(new Choice("在这里睡", () => Show(SleepMenu(pl.sleepRisk, pl.id)),
@@ -520,8 +538,8 @@ namespace ThirtyNights
             string text;
             if (gain > 0)
             {
-                S.exposure = Mathf.Max(0, S.exposure - gain); S.AddHeat(S.district, -gain);
-                ch.Add($"暴露 -{gain}"); ch.Add($"热度 -{gain}");
+                S.exposure = Mathf.Max(0, S.exposure - gain); S.AddHeat(S.district, -gain); AddSearch(-gain * 3);
+                ch.Add($"暴露 -{gain}"); ch.Add($"热度 -{gain}"); ch.Add($"搜查 -{gain * 3}%");
                 text = S.hideStreak == 1 ? "你在一条后巷的冷气机后面坐了半个小时。" : "你还躲在同一个地方。外面的声音听起来没那么近了，但也没走远。";
             }
             else if (rng.NextDouble() < 0.35)
@@ -628,6 +646,7 @@ namespace ThirtyNights
             Advance(h);
             string from = S.district;
             S.district = d; S.place = ""; S.hideStreak = 0;
+            S.search = Mathf.Max(5f, S.GetHeat(d) / 3f); // 新的一区，追兵要重新找
             S.Log($"从 {from} 到 {d}");
             Done("移动", $"你搭 Grab 从 {from} 到了 {d}，一路低着头。", new List<string> { GameData.TravelText(h) });
         }
@@ -665,35 +684,40 @@ namespace ThirtyNights
 
         // ---------------- 打扰 ----------------
 
+        // 打扰：街上和屋里各一组，看过的先不重复
+        static readonly (string body, string a, string b)[] InterruptsIndoor =
+        {
+            ("门外有脚步声，在门口停了一下。\n然后又走了。", "屏住呼吸，等它走远（15 分钟）→ 脚步声下了楼。你数到一百，才敢动。理智 -2", "从门缝往外看（15 分钟）→ 走廊没有人。楼梯上留着一个湿的脚印，脚尖朝着你的门。理智 -3"),
+            ("手机震了一下。陌生号码：\n「我知道你在哪。」", "回：「你是谁？」（15 分钟）→ 对方已读。没有回。暴露 +5", "封锁这个号码（15 分钟）→ 一分钟后，另一个陌生号码：「封锁没有用的。」理智 -2"),
+            ("灯闪了两下，灭了。\n整栋楼一片黑。楼下有人在喊：「TNB 又跳电了！」", "等电来（30 分钟）→ 黑暗里，你一直觉得有人站在你旁边。电来的时候，旁边什么都没有。理智 -2", "趁黑换个位置（15 分钟）→ 没有人看得见你。搜查 -10"),
+            ("有人在楼下用扩音器喊：「马影彬！出来！我们知道你在这一栋！」", "关灯，躲到厕所（30 分钟）→ 喊了二十分钟，他们走了。可是你听见有人在拍照。搜查 +10", "从窗缝看是谁（15 分钟）→ 是几个中学生，举着手机在直播。其中一个，抬头看了你的窗口。暴露 +5"),
+            ("隔壁传来电视的声音。新闻在播你的照片。\n墙很薄，你听得见隔壁的人在说：「这个人……是不是很像楼上那个？」", "把电视声音盖过去，假装在家看球赛（15 分钟）→ 隔壁安静了。过了很久，有人关上了门。理智 -2", "收拾东西，准备随时走（15 分钟）→ 你把背包放在门口。今晚你大概睡不好了。搜查 -5"),
+            ("门缝底下，有人塞进来一张纸。\n上面只写了一句：「天亮前离开。」", "照做，准备离开（15 分钟）→ 你不知道是谁写的。字迹很工整，像在写报告。搜查 -15", "把纸烧掉，留下来（15 分钟）→ 你告诉自己，这只是恶作剧。理智 -3"),
+            ("外卖员按了门铃：「你的外卖。」\n你没有叫外卖。", "不开门，从猫眼看（15 分钟）→ 门外的外卖员一直没走，站了五分钟，才慢慢下楼。他没有拿外卖袋。理智 -3", "隔着门说「放门口就好」（15 分钟）→ 他笑了一声：「好啊，马先生。」暴露 +5 搜查 +10"),
+        };
+        static readonly (string body, string a, string b)[] InterruptsStreet =
+        {
+            ("后面有人一直跟着你。\n你快，他也快。你停，他也停。", "加快脚步，转进小巷（15 分钟 · 进入「逃」）→ 成功：脚步声没有跟进来。 失败：他追上来，撞了你一下就跑了。你回头的时候，他已经在拍你的背影。暴露 +5", "停下来，回头看（15 分钟）→ 没有人。只有一只猫，蹲在你刚才走过的地方。理智 -3"),
+            ("整排店屋的灯同时灭了。\n远处有人在喊：「TNB 又跳电了！」", "等电来（30 分钟）→ 黑暗里，有人从你身边擦过，在你耳边说了一句：「找到你了。」电来的时候，旁边什么都没有。理智 -3", "趁黑换个位置（15 分钟）→ 没有人看得见你。这是今晚第一次，你觉得自己是安全的。搜查 -15"),
+            ("一辆 Grab 在你身边停下，车窗摇下来：「Bro，要去哪？」\n你没有叫车。", "摇头走开（15 分钟）→ 车跟了你半条街，才开走。理智 -2", "看一眼司机（15 分钟）→ 司机的手机架上，是你的照片。他笑了笑，踩油门走了。暴露 +5 搜查 +10"),
+            ("一个小孩拉住你的衣角：「叔叔，你是不是电视上那个人？」\n他妈妈在不远处打电话，还没注意到。", "蹲下来，跟他说「不是哦」（15 分钟）→ 小孩点点头，跑回妈妈身边。妈妈抬头看了你一眼。暴露 +5", "甩开他，快步走开（15 分钟）→ 小孩哭了。好几个人转过头来看。暴露 +10"),
+            ("街上突然一阵骚动，有人在喊：「抓贼啊！」\n所有人都往另一边看。", "趁乱走开（15 分钟）→ 没有人有空看你的脸。搜查 -15", "站着看热闹（30 分钟）→ 被抓的是个瘦小的少年。他被按在地上的时候，一直在喊：「我以为是他！我以为是他！」理智 -3"),
+            ("路边的电视墙同时切换了画面。\n每一块屏幕上，都是你的脸，下面一行字：「继承物估值还在上升」。", "拉低帽子，继续走（15 分钟）→ 你走过去的时候，屏幕上你的眼睛好像跟着你转。理智 -3", "绕路，避开电视墙（30 分钟）→ 你多走了半个小时。搜查 -5"),
+            ("一个拿着纸箱的 Aunty 拦住你：「靓仔，买张护身符？挡鬼的，也挡人。」", "买一张（15 分钟 · 令吉 -20）→ 「戴着，今晚有人找你，会找错门。」搜查 -10", "摇头走开（15 分钟）→ 她在你背后小声说：「你会回来买的。」理智 -2"),
+        };
+        readonly List<string> recentInterrupts = new List<string>();
+
         Page InterruptPage()
         {
             bool indoor = !string.IsNullOrEmpty(S.place);
-            int pick = rng.Next(3);
-            var p = new Page { Title = "……", Blocking = true };
-            if (pick == 0 && indoor)
-            {
-                p.Body = "门外有脚步声，在门口停了一下。\n然后又走了。";
-                p.Choices.Add(OptionChoice("interrupt", "屏住呼吸，等它走远（15 分钟 · 理智 -2）→ 脚步声下了楼。你数到一百，才敢动。"));
-                p.Choices.Add(OptionChoice("interrupt", "从门缝往外看（15 分钟 · 理智 -3）→ 走廊没有人。楼梯上留着一个湿的脚印，脚尖朝着你的门。"));
-            }
-            else if (pick == 0)
-            {
-                p.Body = "后面有人一直跟着你。\n你快，他也快。你停，他也停。";
-                p.Choices.Add(OptionChoice("interrupt", "加快脚步，转进小巷（15 分钟 · 进入「逃」）→ 成功：脚步声没有跟进来。 失败：他追上来，撞了你一下就跑了。你回头的时候，他已经在拍你的背影。暴露 +5"));
-                p.Choices.Add(OptionChoice("interrupt", "停下来，回头看（15 分钟 · 理智 -3）→ 没有人。只有一只猫，蹲在你刚才走过的地方。"));
-            }
-            else if (pick == 1)
-            {
-                p.Body = "手机震了一下。陌生号码：\n「我知道你在哪。」";
-                p.Choices.Add(OptionChoice("interrupt", "回：「你是谁？」（15 分钟 · 暴露 +5）→ 对方已读。没有回。"));
-                p.Choices.Add(OptionChoice("interrupt", "封锁这个号码（15 分钟 · 理智 -2）→ 一分钟后，另一个陌生号码：「封锁没有用的。」"));
-            }
-            else
-            {
-                p.Body = indoor ? "灯闪了两下，灭了。\n整栋楼一片黑。楼下有人在喊：「TNB 又跳电了！」" : "整排店屋的灯同时灭了。\n远处有人在喊：「TNB 又跳电了！」";
-                p.Choices.Add(OptionChoice("interrupt", "等电来（30 分钟 · 理智 -2）→ 黑暗里，你一直觉得有人站在你旁边。电来的时候，旁边什么都没有。"));
-                p.Choices.Add(OptionChoice("interrupt", "趁黑换个位置（15 分钟 · 暴露 -5）→ 没有人看得见你。这是今晚第一次，你觉得自己是安全的。"));
-            }
+            var pool = indoor ? InterruptsIndoor : InterruptsStreet;
+            var fresh = pool.Where(x => !recentInterrupts.Contains(x.body)).ToList();
+            if (fresh.Count == 0) { recentInterrupts.RemoveAll(b => pool.Any(x => x.body == b)); fresh = pool.ToList(); }
+            var it = fresh[rng.Next(fresh.Count)];
+            recentInterrupts.Add(it.body);
+            var p = new Page { Title = "……", Blocking = true, Body = it.body };
+            p.Choices.Add(OptionChoice("interrupt", it.a));
+            p.Choices.Add(OptionChoice("interrupt", it.b));
             return p;
         }
 

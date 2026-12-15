@@ -37,7 +37,7 @@ namespace ThirtyNights
         }
 
         static readonly Regex HoursRx = new Regex(@"(\d+(?:\.\d+)?)\s*(小时|分钟)");
-        static readonly Regex StatRx = new Regex(@"(苏棠亲密度|支持者信任|亲密度|理智|体力|鬼化|暴露|罪孽|伤势|令吉|热度|信任)\s*([+\-－]\s*\d+)\s*(%?)");
+        static readonly Regex StatRx = new Regex(@"(苏棠亲密度|支持者信任|亲密度|理智|体力|鬼化|暴露|罪孽|伤势|令吉|热度|搜查|信任)\s*([+\-－]\s*\d+)\s*(%?)");
 
         /// <summary>只读按钮上的字和耗时，不改数值。</summary>
         public static (string label, float hours) Preview(string option)
@@ -68,7 +68,7 @@ namespace ThirtyNights
             return label;
         }
 
-        static readonly Regex HiddenEffectRx = new Regex(@"^(苏棠|支持者)?(理智|体力|罪孽|伤势|热度|暴露|亲密度|信任)\s*[+\-－]");
+        static readonly Regex HiddenEffectRx = new Regex(@"^(苏棠|支持者)?(理智|体力|罪孽|伤势|热度|搜查|暴露|亲密度|信任)\s*[+\-－]");
 
         static (string action, string cost) SplitLabelInner(string head, float hours)
         {
@@ -300,6 +300,7 @@ namespace ThirtyNights
                     if (v <= -1000 && s.payouts > 0) { s.exposure = System.Math.Min(100, s.exposure + 5); foreach (var d in GameData.Districts) s.AddHeat(d, 3); bigDirty = true; }
                     break;
                     case "热度": s.AddHeat(s.district, v); break;
+                    case "搜查": s.search = Mathf.Clamp(s.search + v, 0f, 100f); break;
                     case "暴露" when v > 0 && s.ShieldOn:
                         o.Changes.Add("暴露没有上升（权柄）"); continue;
                     case "暴露":
@@ -314,7 +315,7 @@ namespace ThirtyNights
                         if (who == "其他") Issue($"{sourceId}：「{key}」没写是谁的");
                         s.AddIntimacy(who, v); break;
                 }
-                o.Changes.Add($"{key} {(v >= 0 ? "+" : "")}{v}{m.Groups[3].Value}");
+                o.Changes.Add($"{key} {(v >= 0 ? "+" : "")}{v}{(key == "搜查" ? "%" : m.Groups[3].Value)}");
             }
             if (dirty) o.Changes.Add("脏钱留下转账记录：暴露 +3");
             if (bigDirty) o.Changes.Add("大额转账被全城盯上：暴露 +5，所有区热度 +3");
@@ -362,6 +363,7 @@ namespace ThirtyNights
             if ((m = Regex.Match(c, @"(\S+?)亲密度\s*[≥>=]+\s*(\d+)")).Success) return s.GetIntimacy(m.Groups[1].Value) >= int.Parse(m.Groups[2].Value);
             if ((m = Regex.Match(c, @"连续\s*(\d+)\s*小时未睡")).Success) return s.awakeHours >= int.Parse(m.Groups[1].Value);
             if ((m = Regex.Match(c, @"([AG]\d+)\s*后")).Success) return s.seenEvents.Contains(m.Groups[1].Value);
+            if ((m = Regex.Match(c, @"标记「([^」]+)」")).Success) return s.flags.Contains(m.Groups[1].Value);
             if (c.Contains("第一次广播后")) return s.flags.Contains("第一次广播");
             if (c.Contains("已解锁支持者")) return s.flags.Contains("支持者");
             Issue($"{id}：看不懂条件「{c}」，当作不满足");

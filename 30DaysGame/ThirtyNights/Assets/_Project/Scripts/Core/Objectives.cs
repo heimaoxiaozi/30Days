@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace ThirtyNights
+{
+    /// <summary>
+    /// 每夜的主线目标，和「搜查进度」：你待在一区越久，追兵越接近，满了就有人找上门。
+    /// </summary>
+    public partial class GameManager
+    {
+        class Objective
+        {
+            public int night; public string title, hint, doneText, failText;
+            public Func<GameState, bool> done;
+            public Action<GameState, List<string>> reward, fail;
+        }
+
+        static readonly Objective[] Objectives =
+        {
+            new Objective { night = 1, title = "活到天亮", hint = "撑到 6:00。找一个能睡的地方，或者一直走。",
+                done = s => s.night > 1 || s.hour >= 6,
+                doneText = "天亮了。你活过了第一夜。\n街上的人开始上班，好像什么都没发生。可是每一部手机的最上面，通告还在。",
+                reward = (s, ch) => { s.sanity = Mathf.Min(100, s.sanity + 10); ch.Add("理智 +10"); } },
+            new Objective { night = 2, title = "回阿嫲的香烛店，弄清那通来电", hint = "香烛店在茨厂街。铁闸锁着，也许可以从后门进去。",
+                done = s => s.flags.Contains("来电真相"),
+                doneText = "你知道了那通电话是从哪里打来的。阿嫲的账本在你手上，撕掉的那几页，写着一个你没听过的名字。",
+                reward = (s, ch) => { s.sanity = Mathf.Min(100, s.sanity + 10); ch.Add("理智 +10"); ch.Add("得到阿嫲的账本"); },
+                failText = "你没有回香烛店。整晚，你的手机每隔一小时就响一次，来电显示：阿嫲香烛店。",
+                fail = (s, ch) => { s.sanity = Mathf.Max(0, s.sanity - 10); ch.Add("理智 -10"); } },
+            new Objective { night = 3, title = "拿回你的手提电脑", hint = "阿慧说今晚十点，帮你把电脑从公司拿下来。",
+                done = s => s.gear.Contains("旧手提电脑"),
+                doneText = "电脑回到你手上了。里面有你自己写的工具，可以查转账、追踪推送，也可以把网上你的照片一张张举报下架。",
+                reward = (s, ch) => { foreach (var d in GameData.Districts) s.AddHeat(d, -10); ch.Add("所有区热度 -10"); },
+                failText = "IT 收走了你的电脑。你写过的那些工具，现在在别人手上。",
+                fail = (s, ch) => { s.exposure = Mathf.Min(100, s.exposure + 10); ch.Add("暴露 +10"); } },
+            new Objective { night = 4, title = "查出是谁收买了你身边的人", hint = "茶室的 Uncle 什么都知道。有电脑的话，也可以查转账。",
+                done = s => s.flags.Contains("便衣线索"),
+                doneText = "收买阿慧的，不是黑道，也不是拾骨人。是一个没挂名牌的女人，开一辆黑色的车。她要的不是你的命。她要你活着。",
+                reward = (s, ch) => { s.exposure = Mathf.Max(0, s.exposure - 15); ch.Add("暴露 -15"); },
+                failText = "你一直不知道是谁在背后看着你。第二天，又有一个认识的人，突然不回你消息了。",
+                fail = (s, ch) => { s.exposure = Mathf.Min(100, s.exposure + 10); ch.Add("暴露 +10"); } },
+            new Objective { night = 5, title = "躲过直播围猎，不熄一盏魂灯", hint = "今晚八点，猎鬼阿杰会开直播，带着几百个人去广播的那一区。",
+                done = s => s.night > 5 && s.lamps >= s.objLamps,
+                doneText = "直播结束了。你还活着，魂灯一盏都没熄。支持者网友在留言区刷屏，有人偷偷给你转了钱。",
+                reward = (s, ch) => { s.ringgit += 1000; ch.Add("令吉 +1000"); },
+                failText = "你熬过了今晚，可是付出了代价。",
+                fail = (s, ch) => { } },
+            new Objective { night = 6, title = "找到降头师，问清血契", hint = "Chow Kit（秋杰路）有一间降头小店。",
+                done = s => s.flags.Contains("找到降头师"),
+                doneText = "老板说的话，你一个字都忘不了：「三代的约，到期就要收。你阿嫲押的，不是钱。」他塞给你一串红线：「戴着，鬼化会慢一点。」",
+                reward = (s, ch) => { s.ghost = Mathf.Max(0, s.ghost - 5); ch.Add("鬼化 -5%"); },
+                failText = "你没有找到降头师。夜里，你的手指尖开始发冷，指甲变成了灰色。",
+                fail = (s, ch) => { s.ghost = Mathf.Min(100, s.ghost + 5); ch.Add("鬼化 +5%"); } },
+            new Objective { night = 7, title = "把苏棠救出来", hint = "苏棠被特别事务署带走了。",
+                done = s => s.flags.Contains("救出苏棠"),
+                doneText = "苏棠坐在你旁边，一直没说话。过了很久，她才把头靠在你肩上。",
+                reward = (s, ch) => { s.AddIntimacy("苏棠", 20); ch.Add("苏棠亲密度 +20"); } },
+        };
+
+        Objective CurrentObjective => Objectives.FirstOrDefault(o => o.night == S.night);
+
+        public string ObjectiveLine()
+        {
+            var o = CurrentObjective; if (o == null) return "";
+            bool ok = S.flags.Contains("目标完成:" + o.night);
+            return ok ? $"<color=#5EE3A1>今晚目标（已完成）：{o.title}</color>"
+                      : $"<color=#FF6A6A><b>今晚目标：{o.title}</b></color>\n<color=#C9CED8>{o.hint}</color>";
+        }
+
+        /// <summary>每次回到流程时检查：目标完成就给奖励；过了零点没完成就算失败。</summary>
+        void CheckObjectives()
+        {
+            foreach (var o in Objectives)
+            {
+                string key = "目标完成:" + o.night, failKey = "目标失败:" + o.night;
+                if (S.flags.Contains(key) || S.flags.Contains(failKey)) continue;
+                if (o.night > S.night) continue;
+                if (o.done(S))
+                {
+                    S.flags.Add(key);
+                    var ch = new List<string>(); o.reward?.Invoke(S, ch);
+                    S.Log($"目标完成：{o.title}");
+                    var oo = o;
+                    pending.Enqueue(() =>
+                    {
+                        var p = new Page { Title = $"目标完成 · {oo.title}", Blocking = true, Body = oo.doneText + "\n\n<color=#5EE3A1>" + string.Join("　", ch) + "</color>" };
+                        p.Choices.Add(new Choice("继续", Next)); return p;
+                    });
+                }
+                else if (S.night > o.night)
+                {
+                    S.flags.Add(failKey);
+                    var ch = new List<string>(); o.fail?.Invoke(S, ch);
+                    S.Log($"目标失败：{o.title}");
+                    if (string.IsNullOrEmpty(o.failText)) continue;
+                    var oo = o;
+                    pending.Enqueue(() =>
+                    {
+                        var p = new Page { Title = $"没有做到 · {oo.title}", Blocking = true, Body = oo.failText + (ch.Count > 0 ? "\n\n<color=#E57373>" + string.Join("　", ch) + "</color>" : "") };
+                        p.Choices.Add(new Choice("继续", Next)); return p;
+                    });
+                }
+            }
+            if (S.objNight != S.night) { S.objNight = S.night; S.objLamps = S.lamps; }
+        }
+
+        // ---------------- 搜查进度 ----------------
+
+        /// <summary>每过 15 分钟：你待着的这一区，追兵离你更近一点。</summary>
+        void TickSearch(float step)
+        {
+            if (S.AbsHour < S.scoutUntil) return; // 看穿期间，你总是先一步避开
+            float rate = 2f + S.GetHeat(S.district) / 8f;          // 每小时
+            if (!string.IsNullOrEmpty(S.place)) rate *= 0.6f;       // 在屋里比较难找
+            if (S.AbsHour < S.fortifiedUntil) rate *= 0.4f;         // 锁了门、设了绊线
+            if (S.night == 1) rate *= 0.6f;                         // 第一夜大家还在笑
+            if (S.hour < 6) rate *= 0.7f;                           // 静默期
+            S.search = Mathf.Min(100f, S.search + rate * step);
+            if (S.search >= 100f && !S.searchTriggered)
+            {
+                S.searchTriggered = true;
+                Toast = "有人找到这里来了。";
+                pending.Enqueue(() => { S.search = 35f; S.searchTriggered = false; return ChasePage(); });
+            }
+        }
+
+        public void AddSearch(float v) => S.search = Mathf.Clamp(S.search + v, 0f, 100f);
+
+        public string SearchShort()
+        {
+            int v = Mathf.RoundToInt(S.search);
+            string col = v >= 75 ? "#FF3B4E" : v >= 45 ? "#FFC857" : "#8BC34A";
+            return $"<color={col}>搜查 {v}%</color>";
+        }
+
+        public string SearchBar()
+        {
+            int v = Mathf.RoundToInt(S.search);
+            int filled = Mathf.Clamp(v / 10, 0, 10);
+            string col = v >= 75 ? "#FF3B4E" : v >= 45 ? "#FFC857" : "#8BC34A";
+            return $"<color={col}>搜查 {new string('▮', filled)}{new string('▯', 10 - filled)} {v}%</color>";
+        }
+    }
+}

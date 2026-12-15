@@ -153,16 +153,16 @@ namespace ThirtyNights
                     extra = ScoutReport(a);
                     break;
                 case "隐匿":
-                    S.exposure = Mathf.Max(0, S.exposure - 10); S.shieldUntil = Mathf.Max(S.shieldUntil, now + 2f);
-                    ch.Add("暴露 -10"); ch.Add("2 小时内暴露不会上升");
+                    S.exposure = Mathf.Max(0, S.exposure - 10); S.shieldUntil = Mathf.Max(S.shieldUntil, now + 2f); AddSearch(-20f);
+                    ch.Add("暴露 -10"); ch.Add("2 小时内暴露不会上升"); ch.Add("搜查 -20%");
                     break;
                 case "位移":
-                    S.AddHeat(S.district, -15); S.chaseBonus = Mathf.Max(S.chaseBonus, 15);
-                    ch.Add("热度 -15"); ch.Add("下次被找上门逃、藏 +15%");
+                    S.AddHeat(S.district, -15); S.chaseBonus = Mathf.Max(S.chaseBonus, 15); AddSearch(-20f);
+                    ch.Add("热度 -15"); ch.Add("下次被找上门逃、藏 +15%"); ch.Add("搜查 -20%");
                     break;
                 case "干扰控制":
-                    S.AddHeat(S.district, -8); S.chaseBonus = Mathf.Max(S.chaseBonus, 20);
-                    ch.Add("热度 -8"); ch.Add("下次被找上门逃、藏 +20%");
+                    S.AddHeat(S.district, -8); S.chaseBonus = Mathf.Max(S.chaseBonus, 20); AddSearch(-20f);
+                    ch.Add("热度 -8"); ch.Add("下次被找上门逃、藏 +20%"); ch.Add("搜查 -20%");
                     break;
                 default: // 其他叙事
                     S.AddHeat(S.district, -10); S.sanity = Mathf.Min(100, S.sanity + 3);

@@ -31,6 +31,10 @@ namespace ThirtyNights
         public bool Raining => weather == "阵雨" || weather == "雷雨";
         public bool Wet => Raining || rainAgo < 3f;
         public bool ShieldOn => AbsHour < shieldUntil;
+        public float search;            // 这一区的搜查进度 0–100，满了就有人找上门
+        public bool searchTriggered;
+        public float fortifiedUntil;    // 锁门、设绊线：搜查涨得慢
+        public int objNight, objLamps = 3; // 每夜目标用：这一夜开始时有几盏魂灯
         public int abilityNotices;    // 全城通告过几次「得到权柄」
         public int broadcastStreak;   // 同一区连续被广播几次
         public string sleepPlace = ""; public int sleepStreak; // 同一个地方连续睡几次  // 最近一次广播公布的区
