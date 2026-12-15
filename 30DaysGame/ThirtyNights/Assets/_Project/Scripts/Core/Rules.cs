@@ -68,6 +68,8 @@ namespace ThirtyNights
             return label;
         }
 
+        static readonly Regex HiddenEffectRx = new Regex(@"^(苏棠|支持者)?(理智|体力|罪孽|伤势|热度|暴露|亲密度|信任)\s*[+\-－]");
+
         static (string action, string cost) SplitLabelInner(string head, float hours)
         {
             var m = ParenRx.Match(head);
@@ -80,6 +82,8 @@ namespace ThirtyNights
                     if (t.Length == 0 || t == "无" || HoursRx.IsMatch(t)) continue;
                     t = Clean(t);
                     if (t.Length == 0) continue;
+                    // 不剧透结果：理智、体力、热度、暴露、亲密度这些变化，按下去之后才知道
+                    if (HiddenEffectRx.IsMatch(t)) continue;
                     parts.Add(t);
                 }
             string time = hours <= 0 ? "马上" : hours < 1 ? $"花 {hours * 60:0} 分钟" : $"花 {hours:0.#} 小时";
