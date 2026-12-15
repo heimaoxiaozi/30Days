@@ -53,10 +53,12 @@ namespace ThirtyNights
                 reward = (s, ch) => { s.ghost = Mathf.Max(0, s.ghost - 5); ch.Add("鬼化 -5%"); },
                 failText = "你没有找到降头师。夜里，你的手指尖开始发冷，指甲变成了灰色。",
                 fail = (s, ch) => { s.ghost = Mathf.Min(100, s.ghost + 5); ch.Add("鬼化 +5%"); } },
-            new Objective { night = 7, title = "把苏棠救出来", hint = "苏棠被特别事务署带走了。地点：KLCC·武吉免登的特别事务署大楼；有阿嫲的账本的话，也可以打给陈砚谈条件。",
+            new Objective { night = 7, title = "把苏棠救出来", hint = "地点：KLCC·武吉免登 →「特别事务署大楼」。20:00 后可以从后门闯；拿到今晚情报的线索会有更好的办法。第一章在今晚 24:00 结束。",
                 done = s => s.flags.Contains("救出苏棠"),
                 doneText = "苏棠坐在你旁边，一直没说话。过了很久，她才把头靠在你肩上。",
-                reward = (s, ch) => { s.AddIntimacy("苏棠", 20); ch.Add("苏棠亲密度 +20"); } },
+                reward = (s, ch) => { s.AddIntimacy("苏棠", 20); ch.Add("苏棠亲密度 +20"); },
+                failText = "24:00 到了。苏棠还在那栋灰色大楼里。",
+                fail = (s, ch) => { s.sanity = Mathf.Max(0, s.sanity - 10); ch.Add("理智 -10"); } },
         };
 
         Objective CurrentObjective => Objectives.FirstOrDefault(o => o.night == S.night);

@@ -48,7 +48,7 @@ namespace ThirtyNights
             GameData.Load();
             var saved = GameState.LoadOrNull();
             var p = new Page { Title = "三十夜", Blocking = true,
-                Body = "终夜通告 · 吉隆坡\n\n试玩版：序章到第 7 夜。\n\n每个选择都会花掉游戏里的时间。一天 24 小时，6:00、12:00、18:00 会广播你在哪个区；不睡觉太久会掉体力和理智。\n\n每次选择后自动存档，不能回档。" };
+                Body = "终夜通告 · 吉隆坡\n\n第一章：序章到第 7 夜。\n\n每个选择都会花掉游戏里的时间。一天 24 小时，6:00、12:00、18:00 会广播你在哪个区；不睡觉太久会掉体力和理智。\n\n每次选择后自动存档，不能回档。" };
             if (saved != null && !saved.ended)
                 p.Choices.Add(new Choice("继续", () => { S = saved; Hub(); }, $"第 {saved.night} 夜 {saved.Clock} · {saved.district}{(string.IsNullOrEmpty(saved.place) ? "" : " · " + saved.place)}"));
             p.Choices.Add(new Choice("新的一局", NewGame));
@@ -190,6 +190,7 @@ namespace ThirtyNights
             if (S.wounds >= 4) { LoseLamp("伤得太重，你倒在地上。"); return; }
             if (S.sanity <= 0) { S.sanity = 30; LoseLamp("理智归零。你在街上大笑，然后什么都不记得了。"); return; }
             CheckObjectives();
+            if (S.night >= 8 && pending.Count == 0) { ChapterEnd(); return; }
             if (pending.Count > 0) { Show(pending.Dequeue()()); return; }
 
             if (NeedDraw()) { Show(DrawPage()); return; }
@@ -602,9 +603,12 @@ namespace ThirtyNights
         {
             if (string.IsNullOrEmpty(c)) return true;
             bool working = S.night != 1 && (S.hour >= 22 || S.hour < 6);
-            bool detained = S.night >= 7;
+            bool detained = S.night >= 7 && !S.flags.Contains("救出苏棠");
+            if (c.Contains("&")) return c.Split('&').All(PlaceCond);
+            if (c.StartsWith("!")) return !PlaceCond(c.Substring(1));
             switch (c)
             {
+                case "营救苏棠": return S.flags.Contains("苏棠被带走") && !S.flags.Contains("救出苏棠") && !S.flags.Contains("放弃苏棠");
                 case "苏棠在家": return !working && !detained;
                 case "苏棠上班": return working || detained;
                 default: return S.flags.Contains(c);
@@ -929,7 +933,6 @@ namespace ThirtyNights
                         Rules.ApplyText(sc.after, S, sc.id + "/after");
                         body += "\n\n" + sc.after;
                     }
-                    if (sc.id == "n7_takeover") { EndDemo(body, r.Changes); return; }
                     if (sc.id == "n5_live")
                     {
                         var a112 = GameData.Event("A112");
@@ -1167,6 +1170,31 @@ namespace ThirtyNights
             var p = new Page { Title = "魂灯熄灭", Blocking = true,
                 Body = why + $"\n\n你在原地醒过来。身上的伤合上了一半。\n还剩 {S.lamps} 盏魂灯。" };
             p.Choices.Add(new Choice("继续", Next));
+            Show(p);
+        }
+
+        /// <summary>第 7 夜结束（第 8 夜 0:00）：第一章尾声。</summary>
+        void ChapterEnd()
+        {
+            S.ended = true; S.Save();
+            bool saved = S.flags.Contains("救出苏棠"), chen = S.flags.Contains("陈砚线"), gaveUp = S.flags.Contains("放弃苏棠");
+            string tail = saved && chen
+                ? "苏棠睡着了，头靠在 Grab 的车窗上。\n你的手机亮了一下，是陈砚：「账本上那个人，我找了十二年。从明天开始，我们各走各的路。可是方向一样。」"
+                : saved
+                ? "你们坐在一间 24 小时 Mamak 档的最里面。苏棠捧着一杯 Milo ais，一直没喝。\n「他们一直问我，你是不是早就知道。」她看着你：「你是吗？」\n你答不出来。"
+                : gaveUp
+                ? "你没有去。\n凌晨，苏棠发来一张照片：她家的门上，被人用红漆写了你的名字。下面一行字：「我自己出来了。」\n之后，她再也没有回你消息。"
+                : "天快黑的时候，苏棠被放了出来。她在特别事务署门口站了很久，打了一通电话给你。\n你看着屏幕上她的名字，一直响到停。";
+            var sb = new StringBuilder();
+            sb.Append(tail);
+            sb.Append("\n\n0:00。手机自己亮了。不是通告，是一条短信，来自一个没有显示的号码：\n「你不是第一个。第八夜，规约屋见。——阿七」\n\n窗外，月亮比昨晚又圆了一点。");
+            int clues = S.log.Count(l => l.Contains("线索"));
+            sb.Append($"\n\n<color=#9AA5B1>—— 第一章 完 ——\n活过 7 夜　死过 {S.deaths} 次　鬼化 {S.ghost:0}%　罪孽 {S.sin}\n遇到事件 {S.seenEvents.Count} 个　继承物估值 {S.PoolText}　令吉 {S.ringgit}\n苏棠亲密度 {S.GetIntimacy("苏棠")}" +
+                      (S.admitted ? $"　官方在第 {S.admitNight} 夜就承认了通告" : "") + "</color>");
+            sb.Append("\n\n<color=#E8C07D>第二章《规约屋》制作中。</color>");
+            S.Log("第一章结束。");
+            var p = new Page { Title = "第一章 · 尾声", Blocking = true, Body = sb.ToString() };
+            p.Choices.Add(new Choice("回到标题", Boot));
             Show(p);
         }
 
