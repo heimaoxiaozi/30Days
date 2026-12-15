@@ -216,9 +216,9 @@ namespace ThirtyNights
 
             // 提示：深色底的小框，浮在底部导航上面，不和按钮的字叠在一起
             toastBox = NewImage("ToastBox", root, new Color32(0x0C, 0x0E, 0x13, 0xF2));
-            var tb = toastBox.rectTransform;
-            tb.anchorMin = new Vector2(0, 0); tb.anchorMax = new Vector2(1, 0); tb.pivot = new Vector2(0.5f, 0);
-            tb.sizeDelta = new Vector2(-80, 0); tb.anchoredPosition = new Vector2(0, 190);
+            var tbr = toastBox.rectTransform;
+            tbr.anchorMin = new Vector2(0, 0); tbr.anchorMax = new Vector2(1, 0); tbr.pivot = new Vector2(0.5f, 0);
+            tbr.sizeDelta = new Vector2(-80, 0); tbr.anchoredPosition = new Vector2(0, 190);
             var tol = toastBox.gameObject.AddComponent<Outline>(); tol.effectColor = Accent; tol.effectDistance = new Vector2(2, -2);
             var tvl = toastBox.gameObject.AddComponent<VerticalLayoutGroup>(); tvl.padding = new RectOffset(30, 30, 20, 20); tvl.childControlHeight = true; tvl.childControlWidth = true;
             var tcf = toastBox.gameObject.AddComponent<ContentSizeFitter>(); tcf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
