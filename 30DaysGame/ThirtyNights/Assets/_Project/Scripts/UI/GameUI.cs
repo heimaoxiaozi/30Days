@@ -48,7 +48,7 @@ namespace ThirtyNights
         const float TabletAspect = 0.62f, ColumnWidth = 1200f;
         static readonly Dictionary<string, Texture2D> imgCache = new Dictionary<string, Texture2D>();
         static Texture2D gradTex;
-        Page lastPage; bool lastDanger;
+        Page lastPage, lastRendered; bool lastDanger;
 
         static Texture2D LoadImg(string name)
         {
@@ -202,7 +202,9 @@ namespace ThirtyNights
                 toast.text = Nb(gm.Toast); toastBox.gameObject.SetActive(true); toastBox.transform.SetAsLastSibling(); toastTime = Time.time + 3f; gm.Toast = null;
             }
             Canvas.ForceUpdateCanvases();
-            if (p != null || s == null || s.phase != "board") scroll.verticalNormalizedPosition = 1f;
+            scroll.StopMovement();
+            if (p != null || s == null || s.phase != "board" || p != lastRendered) scroll.verticalNormalizedPosition = 1f;
+            lastRendered = p;
         }
 
         void RenderTitle(Page p)
@@ -363,9 +365,9 @@ namespace ThirtyNights
                     row = rowGo.transform; inRow = 0;
                 }
                 var b = ChoiceButton(c, row, 36, 30); inRow++;
-                b.GetComponent<LayoutElement>().minHeight = 150;
+                var ble = b.GetComponent<LayoutElement>(); ble.minHeight = 150; ble.preferredWidth = 0; ble.flexibleWidth = 1;
             }
-            if (inRow == 1) { var sp = new GameObject("Pad", typeof(RectTransform), typeof(LayoutElement)); sp.transform.SetParent(row, false); }
+            if (inRow == 1) { var sp = new GameObject("Pad", typeof(RectTransform), typeof(LayoutElement)); sp.transform.SetParent(row, false); var sle = sp.GetComponent<LayoutElement>(); sle.preferredWidth = 0; sle.flexibleWidth = 1; }
             Body($"<color={DimHex}>点亮起来的地点走一步。灰色虚线是还在巡逻的猎人，红色箭头是已经发现你、正在追你的。紫色是安全屋，金色「？」会有事发生。</color>");
         }
 
