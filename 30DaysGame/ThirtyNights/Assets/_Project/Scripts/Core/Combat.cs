@@ -84,6 +84,7 @@ namespace ThirtyNights
             { recentFoes.Add("agent"); if (recentFoes.Count > 3) recentFoes.RemoveAt(0); return GameData.Foe("agent"); }
             var pool = GameData.Foes.Where(f => !string.IsNullOrEmpty(f.sets) && f.sets.Contains(set) && f.id != "bounty").ToList();
             if (S.place == "商场" || S.place == "特别事务署大楼") pool = pool.Where(f => f.id != "aunty").ToList();
+            pool = pool.Where(f => (f.id != "pozhazu" || S.night >= 16) && (f.id != "foreign" || S.night >= 24)).ToList();
             if (set == "W") pool = pool.Where(f => (f.id == "docker") == (S.district == "巴生港")).ToList();
             if (pool.Count == 0) pool = GameData.Foes.Where(f => f.id == "crowd").ToList();
             if (S.admitted && pool.Count > 1 && rng.NextDouble() < 0.4) pool = pool.Where(f => !f.innocent).DefaultIfEmpty(pool[0]).ToList(); // 民众被叫回家，普通人少了

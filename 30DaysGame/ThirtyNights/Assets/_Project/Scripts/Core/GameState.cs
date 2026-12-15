@@ -138,7 +138,7 @@ namespace ThirtyNights
         }
 
         /// <summary>备忘录：跨周目保留（见过的权柄、线索）。</summary>
-        [Serializable] public class Memo { public List<string> abilitiesSeen = new List<string>(); public int runs; }
+        [Serializable] public class Memo { public List<string> abilitiesSeen = new List<string>(); public int runs; public List<string> endings = new List<string>(); }
 
         public static Memo LoadMemo()
         {

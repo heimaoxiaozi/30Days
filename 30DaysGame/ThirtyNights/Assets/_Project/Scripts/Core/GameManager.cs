@@ -191,6 +191,8 @@ namespace ThirtyNights
             if (S.sanity <= 0) { S.sanity = 30; LoseLamp("理智归零。你在街上大笑，然后什么都不记得了。"); return; }
             CheckObjectives();
             if (S.night >= 8 && pending.Count == 0 && !S.flags.Contains("第七夜过去")) { Show(AfterNight7Page()); return; }
+            if (S.ghost >= 100f && pending.Count == 0) { Show(EndingPage("厉鬼降世")); return; }
+            if (S.night == 23 && S.hour >= 21f && pending.Count == 0 && !S.flags.Contains("背叛之夜")) { Show(BetrayalPage()); return; }
             if (S.night >= 30 && S.hour >= 19f && pending.Count == 0) { ChapterEnd(); return; }
             if (pending.Count > 0) { Show(pending.Dequeue()()); return; }
 
@@ -268,7 +270,7 @@ namespace ThirtyNights
                 TickWeather(step);
                 TickSearch(step);
                 TickAdmit(step);
-                foreach (int b in new[] { 6, 12, 18 })
+                foreach (int b in BroadcastHours())
                     if (before < b && S.hour >= b) QueueBroadcast(b);
                 if (S.hour >= 24f)
                 {
@@ -345,7 +347,7 @@ namespace ThirtyNights
                             SearchBar() + "\n<color=#8B93A3>满了就会有人找上门。换区、躲藏、锁门、用权柄可以压低。</color>\n" +
                             $"<color=#8B93A3>这一区的热度</color>　<color={hc}><b>{HeatWord(heat)} {heat}</b></color>\n" +
                             (S.awakeHours >= 6 ? $"<color=#E57373>你已经 {S.awakeHours:0.#} 小时没睡了。{SleepDebtLine()}</color>\n" : "") +
-                            (S.hour < 6 ? "<color=#7F9CC9>静默期：现在不会广播你的位置。</color>\n" : "") +
+                            (S.hour < 6 && S.night < 30 ? "<color=#7F9CC9>静默期：现在不会广播你的位置。</color>\n" : S.night >= 30 ? "<color=#FF5A6A>最后一夜：没有静默期，每 3 小时广播一次。</color>\n" : "") +
                             (IntelLine().Length > 0 ? IntelLine() + "\n" : "") +
                             (TipLine().Length > 0 ? TipLine() + "\n" : "") +
                             $"<color=#7FC8E8>天气 · {WeatherLine()}</color>\n" +
@@ -493,6 +495,14 @@ namespace ThirtyNights
 
         void EnterPlace(PlaceDef pl)
         {
+            if (pl.id == "自己的房间" && S.night >= 8 && !S.flags.Contains("撕开封条"))
+            {
+                var sp = new Page { Title = "封条", Blocking = true,
+                    Body = "你的房门上贴着两道交叉的封条，盖着特别事务署的章。门把手上缠着一圈红线，打了一个你没见过的结。\n楼下有人在看。" };
+                sp.Choices.Add(OptionChoice("seal", "撕开封条进去（15 分钟 · 暴露 +15）→ 封条撕开的声音，整条走廊都听得见。屋里被翻过，阿嫲的相簿不见了。标记「撕开封条」 进入「自己的房间」"));
+                sp.Choices.Add(new Choice("算了，离开", Hub));
+                Show(sp); return;
+            }
             Advance(0.25f); S.place = pl.id; S.hideStreak = 0;
             S.Log($"进入 {pl.id}");
             Hub();
@@ -607,6 +617,9 @@ namespace ThirtyNights
             bool detained = S.night == 7 && !S.flags.Contains("救出苏棠");
             if (c.Contains("&")) return c.Split('&').All(PlaceCond);
             if (c.StartsWith("!")) return !PlaceCond(c.Substring(1));
+            var nm = System.Text.RegularExpressions.Regex.Match(c, @"^夜(\d+)-(\d+)$");
+            if (nm.Success) return S.night >= int.Parse(nm.Groups[1].Value) && S.night <= int.Parse(nm.Groups[2].Value);
+            if (S.gear.Contains(c)) return true;
             switch (c)
             {
                 case "营救苏棠": return S.flags.Contains("苏棠被带走") && !S.flags.Contains("救出苏棠") && !S.flags.Contains("放弃苏棠");
@@ -683,7 +696,7 @@ namespace ThirtyNights
         void Wander()
         {
             Advance(1); S.hideStreak = 0;
-            var pool = GameData.Events.Where(e => e.Pool != "情报" && Rules.EventAvailable(e, S)).ToList();
+            var pool = GameData.Events.Where(e => e.Pool != "情报" && e.Pool != "主线" && Rules.EventAvailable(e, S)).ToList();
             // 第一幕专属事件优先一点
             var act = pool.Where(e => e.Pool == "第一幕").ToList();
             var pick = (act.Count > 0 && rng.NextDouble() < 0.6) ? act[rng.Next(act.Count)]
@@ -883,12 +896,15 @@ namespace ThirtyNights
             return p;
         }
 
+        /// <summary>第 30 夜没有静默期，每 3 小时广播一次。</summary>
+        int[] BroadcastHours() => S != null && S.night >= 30 ? new[] { 3, 6, 9, 12, 15, 18 } : new[] { 6, 12, 18 };
+
         /// <summary>下一次广播的时刻和还剩几分钟（状态栏倒数用）。</summary>
         public (int hour, int minutes) NextBroadcast()
         {
             if (S == null) return (6, 0);
             int now = Mathf.RoundToInt(S.hour * 60);
-            foreach (int b in new[] { 6, 12, 18 }) if (now < b * 60) return (b, b * 60 - now);
+            foreach (int b in BroadcastHours()) if (now < b * 60) return (b, b * 60 - now);
             return (6, 24 * 60 - now + 6 * 60);
         }
 
@@ -971,12 +987,12 @@ namespace ThirtyNights
                 t = Rules.FillSlots(t, S);
                 return System.Text.RegularExpressions.Regex.Replace(t, @"\{NPC\}", "陌生人");
             }
-            string title = e.Pool == "情报" ? "今晚情报" : e.Type switch
+            string title = e.Pool == "情报" ? "今晚情报" : e.Pool == "主线" ? "剧情" : e.Type switch
             {
                 "人际" => "有人找上你", "直播" => "镜头", "追兵" => "追兵", "民俗" => "怪事",
                 "环境" => "四周", "感情" => "消息", _ => "突发",
             };
-            var p = new Page { Title = $"{title} · {S.district}", Blocking = true,
+            var p = new Page { Title = $"{title} · {(e.Id == "S18" ? "马六甲" : S.district)}", Blocking = true,
                 Body = Fill(e.Scene) + (string.IsNullOrEmpty(e.Detail) ? "" : "\n\n" + Fill(e.Detail)) };
             foreach (var opt in e.Options)
             {
@@ -1028,6 +1044,11 @@ namespace ThirtyNights
             {
                 var foe = GameData.Foe(r.Fight);
                 pending.Enqueue(() => StartFightPage(foe));
+            }
+            if (!string.IsNullOrEmpty(r.Event) && GameData.Event(r.Event) != null)
+            {
+                var ev = GameData.Event(r.Event);
+                pending.Enqueue(() => EventPage(ev));
             }
             if (show) Done(Cut(action, 16), r.Text, r.Changes);
             return r;
@@ -1178,6 +1199,8 @@ namespace ThirtyNights
         Page AfterNight7Page()
         {
             S.flags.Add("第七夜过去");
+            if (S.flags.Contains("陈砚线")) S.AddIntimacy("陈砚", 20);
+            if (S.flags.Contains("救出苏棠")) S.AddIntimacy("苏棠", 10);
             bool saved = S.flags.Contains("救出苏棠"), chen = S.flags.Contains("陈砚线"), gaveUp = S.flags.Contains("放弃苏棠");
             string tail = saved && chen
                 ? "苏棠睡着了，头靠在 Grab 的车窗上。\n你的手机亮了一下，是陈砚：「账本上那个人，我找了十二年。从明天开始，我们各走各的路。可是方向一样。」"
@@ -1194,19 +1217,113 @@ namespace ThirtyNights
             return p;
         }
 
-        /// <summary>第 30 夜 19:00 月亮升起：第一章结束。</summary>
+        // ---------------- 第 23 夜：背叛 ----------------
+
+        Page BetrayalPage()
+        {
+            S.flags.Add("背叛之夜");
+            bool F(string f) => S.flags.Contains(f);
+            string body; var opts = new List<string>();
+            if (F("出卖阿七位置") && F("认识阿七"))
+            {
+                body = "九点十五分，楼下的狗突然全部叫了起来。你从窗口往下看：黑色战术服，胸前挂着铜钱。是破煞组。\n你的手机亮了一下，是阿七：「你发过我的位置。现在扯平了。」";
+                opts.Add("从后窗翻出去，回他：「扯平了。」（1 小时 · 进入「逃」）→ 成功：你在屋顶上跑了三条街。阿七回了一个字：「好。」阿七信任 +20 失败：你从雨棚上摔下来，还是逃掉了。伤势 +1 阿七信任 +10");
+                opts.Add("用权柄把破煞组引去阿七那里（30 分钟 · 鬼化 +5）→ 他们的脚步声转向了巴生港。半小时后，热搜：#阿七重伤。标记「伤害过同伴」 阿七信任 -50");
+                opts.Add("正面冲出去（15 分钟）→ 你一脚踹开门。对峙「pozhazu」");
+            }
+            else if (F("利用陈砚"))
+            {
+                body = "九点十五分，门被敲了三下。很轻，很有礼貌。\n带队的是陈砚。她站在门口，没有拔枪：「你偷看我手机那天，我就知道会有今天。」她身后的走廊站满了人。";
+                opts.Add("对她说：「你只是在做你的工作。」（30 分钟 · 判定：说服）→ 成功：她看了你很久，侧身让开了一条路：「三分钟。」陈砚亲密度 +15 失败：她闭上眼睛：「对不起。」她身后的人冲了进来。对峙「pozhazu」");
+                opts.Add("对她用权柄（15 分钟 · 鬼化 +8）→ 她倒在门口。你跨过她的身体的时候，她抓住了你的裤脚，又松开了。标记「伤害过同伴」 陈砚亲密度 -60");
+                opts.Add("从后窗走（1 小时 · 进入「逃」）→ 成功：你沿着排水管滑下去。她没有追。失败：你落地的时候扭到脚，还是跑掉了。伤势 +1");
+            }
+            else if (F("毁掉阵图"))
+            {
+                body = "九点十五分，你身边的灯一盏一盏熄掉。地上有人用红绳拉了一个圈，把你围在中间。\n是守夜会的人。领头的人说：「林小姐说，你毁了她十二年的心血。」";
+                opts.Add("打给林知微，跟她说你懂（30 分钟）→ 她在电话那头哭了：「我叫他们停。」红绳一根一根被收走。林知微信任 +20 搜查 -20");
+                opts.Add("用权柄扯断红绳（15 分钟 · 鬼化 +5）→ 红绳断开的时候，你听见一声惨叫。其中一个人是林知微，她的手臂上多了一道很深的口子。标记「伤害过同伴」 林知微信任 -40");
+                opts.Add("趁他们还没站好，冲出去（1 小时 · 进入「逃」）→ 成功：你撞开两个人，跑进了夜里。失败：红绳在你手臂上烫出一道印子，你还是跑掉了。伤势 +1");
+            }
+            else if (F("苏棠隐瞒") || F("出卖苏棠下落") || F("放弃苏棠") || (F("没付手术费") && S.GetIntimacy("苏棠") < 40))
+            {
+                body = "九点十五分，你听见楼梯上有很多脚步声。是老鬼的人。\n你的手机亮了一下，是苏棠：「对不起。我弟弟星期五要动手术。」";
+                opts.Add("回她：「去帮他动手术。」然后从后门走（1 小时 · 进入「逃」）→ 成功：你从后巷跑掉了。她没有再回你。苏棠亲密度 +15 标记「苏棠出卖了你」 失败：你被铁管打中了肩膀，还是跑掉了。伤势 +1 苏棠亲密度 +10 标记「苏棠出卖了你」");
+                opts.Add("先逃，然后去医院找她（2 小时 · 理智 -15）→ 你站在病房门口，看着她和她弟弟睡在一起。你最后什么都没做。可是她醒过来，看见了你的眼睛。苏棠亲密度 -40 标记「苏棠出卖了你」");
+                opts.Add("正面冲出去（15 分钟）→ 楼梯很窄，一次只能上来一个。对峙「bounty」 标记「苏棠出卖了你」");
+            }
+            else
+            {
+                body = "九点十五分，你身边的人还在。出卖你的，是一个你几乎忘了的人。\n阿慧在公司群组发了一个定位，附了一句：「对不起，我的房贷。」拾骨人已经在楼下。";
+                opts.Add("从后窗走（1 小时 · 进入「逃」）→ 成功：你在后巷甩掉了他们。失败：你被追了两条街，挨了几下才甩掉。伤势 +1");
+                opts.Add("正面冲出去（15 分钟）→ 对峙「bounty」");
+                opts.Add("回阿慧一句话（15 分钟 · 理智 +3）→ 你写：「我没有怪你。」然后你从后门走了。她没有回。");
+            }
+            if (F("今晚有人出卖你")) opts.Insert(0, "你早有准备：九点以前就换了地方（15 分钟 · 移动到别区）→ 他们扑了个空。你在另一区的街角，看着自己的手机慢慢暗下去。理智 +5");
+            var p = new Page { Title = "第 23 夜 · 背叛", Blocking = true, Body = body };
+            foreach (var o in opts) p.Choices.Add(OptionChoice("betray", o));
+            S.Log("第 23 夜：有人出卖了你。");
+            return p;
+        }
+
+        // ---------------- 第 30 夜：月圆 ----------------
+
+        /// <summary>第 30 夜 19:00 月亮升起：按你走过的路，给出能选的结局。</summary>
         void ChapterEnd()
         {
-            S.ended = true; S.Save();
-            var sb = new StringBuilder();
-            sb.Append("第 30 夜，19:00。月亮从双子塔后面升起来，又大又圆。\n所有手机同时震动，通告最后一次更新：\n【终夜通告】时间到。\n\n你的指尖先冷下去，然后是手臂，然后是心跳。你听见很多人在叫你的名字，近的，远的，三代以前的。\n你还活着。可是你已经不完全是你了。");
-            sb.Append($"\n\n<color=#9AA5B1>—— 第一章 完 ——\n活过 30 夜　死过 {S.deaths} 次　鬼化 {S.ghost:0}%　罪孽 {S.sin}\n遇到事件 {S.seenEvents.Count} 个　继承物估值 {S.PoolText}　令吉 {S.ringgit}\n苏棠亲密度 {S.GetIntimacy("苏棠")}" +
-                      (S.admitted ? $"　官方在第 {S.admitNight} 夜就承认了通告" : "") + "</color>");
-            sb.Append("\n\n<color=#E8C07D>第二章制作中。</color>");
-            S.Log("第一章结束。");
-            var p = new Page { Title = "第 30 夜 · 月圆", Blocking = true, Body = sb.ToString() };
-            p.Choices.Add(new Choice("回到标题", Boot));
+            S.Save();
+            bool F(string f) => S.flags.Contains(f);
+            int su = S.GetIntimacy("苏棠"), chen = S.GetIntimacy("陈砚");
+            var p = new Page { Title = "第 30 夜 · 月圆", Blocking = true,
+                Body = "19:00。月亮从双子塔后面升起来，又大又圆。整座城的人都在抬头。\n所有手机同时震动。通告最后一次更新：\n【终夜通告】时间到。\n\n你的指尖先冷下去。你知道，接下来的几分钟，是你最后一次能自己选。" };
+            bool rewrite = F("读完条文") && F("降头契纸") && F("马六甲账簿") && F("见到父亲") && S.GetIntimacy("林知微") >= 50;
+            if (rewrite) p.Choices.Add(new Choice("带着契纸和账簿，走进规约屋", () => Show(EndingPage(
+                !F("伤害过同伴") && !F("出卖阿七位置") && !F("杀了阿七") ? "终夜之后" : "规约改写")), "改写最后一条"));
+            if (F("父亲愿意代偿") && !F("人质死了")) p.Choices.Add(new Choice("让父亲替你", () => Show(EndingPage("父债子偿")), "血亲代偿"));
+            if (su >= 80 || chen >= 80)
+            {
+                string who = su >= chen ? "苏棠" : "陈砚";
+                p.Choices.Add(new Choice($"请{who}亲手结束这一切", () => Show(EndingPage("托付:" + who)), "在变成鬼之前"));
+                if (S.ghost >= 60) p.Choices.Add(new Choice($"握住{who}的手，不放", () => Show(EndingPage("红烛:" + who)), "一起走"));
+            }
+            if (F("和阿七结盟") && !F("杀了阿七")) p.Choices.Add(new Choice("去找阿七", () => Show(EndingPage("双生")), "两个变成一个"));
+            if (F("订好了船")) p.Choices.Add(new Choice("上船，离开这个国家", () => Show(EndingPage("渡海")), "违反条文"));
+            if (F("答应老鬼") && !F("老鬼了结")) p.Choices.Add(new Choice("让老鬼动手", () => Show(EndingPage("易主:老鬼")), "你答应过他"));
+            if (F("自首")) p.Choices.Add(new Choice("在特别事务署的白房间里，等陈砚进来", () => Show(EndingPage("易主:陈砚")), "你履行了交易"));
+            p.Choices.Add(new Choice("闭上眼睛，撑下去", () => Show(EndingPage(S.ghost < 50 && S.sanity > 40 ? "人形之鬼" : "厉鬼降世")),
+                $"鬼化 {S.ghost:0}% · 理智 {S.sanity}"));
             Show(p);
+        }
+
+        Page EndingPage(string key)
+        {
+            S.ended = true;
+            string who = key.Contains(":") ? key.Split(':')[1] : "";
+            string name = key.Split(':')[0];
+            string body = name switch
+            {
+                "人形之鬼" => "冷从指尖一直走到心口，然后停住了。\n你睁开眼睛。月亮还在，人群还在，你也还在。\n你的影子慢了半秒，你的手不再暖了，可是你记得你自己的名字，记得苏棠的电话，记得阿嫲店门口的风铃。\n通告从所有屏幕上消失了。第二天，热搜第一是：#他还活着吗。\n你还活着。只是不完全是人了。",
+                "厉鬼降世" => "冷一直往上爬，爬过心口，爬进眼睛。\n你听见很多人在叫你的名字，近的，远的，三代以前的。你想回答，可是你已经不记得哪一个才是你。\n那一夜，吉隆坡所有的灯同时熄灭了三分钟。\n灯再亮起来的时候，街上多了一样东西。它不会死，也不会停。",
+                "易主" when who == "老鬼" => "老鬼来得很准时。他手里拿着那串铜钱，跪在你面前，像在拜神。\n「谢谢你。」他说。\n最后一分钟，他动手了。\n你没有变成鬼。他也没有。规约屋里，「马」那个抽屉合上了，旁边多了一个新的抽屉，写着他的名字。\n第二年中元，所有屏幕亮起来，通告上是一张瘦高的中年男人的照片。\n你的家人每个月都收到一笔钱，一直到很多年以后。",
+                "易主" => "白房间里没有窗。陈砚进来的时候，没有带枪，只带了一把很旧的刀。\n「十二年前，我没有救到林知远。」她说：「今天，我也救不了你。」\n她的手在抖。你握住她的手，帮她稳住。\n第二年中元，通告上是陈砚的照片。特别事务署宣布，她「下落不明」。",
+                "托付" => $"你把刀交到{who}手里。\n「你答应过我的。」你说。\n{who}哭得说不出话。月亮升到最高的时候，她闭上眼睛。\n你没有变成鬼。你只是一个人，在一个很爱你的人怀里，安静地走了。\n第二年中元，通告亮起来，上面是{who}的名字。她没有逃。她说，这一次，轮到她了。",
+                "红烛" => $"你没有放开{who}的手。\n规约屋的门在你们面前打开，里面点满了红蜡烛，摆着两张椅子。\n「这样，你就不是一个人了。」她说。\n月亮升到最高的时候，屋里的蜡烛一起灭了。\n后来，茨厂街的人说，每年中秋，后巷那扇门会亮一整夜，门后有两个人在说话。",
+                "双生" => "阿七在码头等你。他的手很冷，和你一样冷。\n你们站在同一盏路灯下，影子慢慢叠在一起，分不出哪一个是谁。\n月亮升起来的时候，巴生港所有的船同时鸣笛。\n第二天，两条通告同时从屏幕上消失了。有人说，看见一个人走进海里，又走了出来。他的脸，一半像你，一半像阿七。",
+                "渡海" => "船在七点整开出码头。你站在船尾，看着吉隆坡的灯一点一点变小。\n过了国境线的那一刻，你的手机最后一次亮起来：\n【条文】候选人已违反条文。\n冷从你的脚底一下子冲上来。\n第三天，印尼的渔民在海上找到那艘船。船上的人都在，都坐着，都看着同一个方向。没有一个人还活着。",
+                "父债子偿" => "你在甲洞的工寮找到父亲的时候，他已经换上了一件很干净的衬衫。\n「阿彬，」他说，「这一次，让爸爸来。」\n月亮升起来的时候，冷没有落到你身上。它绕过你，落在他身上。\n你看着他的头发一根一根变黑，眼睛一点一点变冷。他最后对你笑了一下，走进了森林。\n你活下来了。每年中秋，甲洞森林的入口，都会有人看见一个很年轻的男人，站在那里，等一个人。",
+                "规约改写" => "规约屋的抽屉一个一个打开。你把契纸、账簿和你自己的名字，一起放在柜台上。\n那条被烧掉一半的条文，终于看得清了：「候选人于月圆之夜，亲笔改写此约者，约改。」\n你拿起笔。你写：「此约到此为止。」\n笔尖划破纸的那一刻，整间屋子都在震。\n你没有变成鬼。可是你写下的那一笔，用掉了你很多东西：你的影子，你一部分的记忆，还有以后每一个中元，你都会听见很多人在叫你。\n林知微站在门外，等你出来。",
+                "终夜之后" => "规约屋的抽屉一个一个打开。你把契纸、账簿和你自己的名字，一起放在柜台上。\n那个一直跟着你的小男孩站在柜台后面，第一次笑了：「你没有伤害过任何一个陪你走过来的人。阿嫲说，这样的人，可以改。」\n你写：「此约到此为止。所有被它收走的人，回家。」\n那一夜，甲洞的旧锡矿湖冒出很多泡泡。林知微在湖边，抱住了一个浑身湿透的年轻男人。\n小男孩牵着你的手，走到香烛店门口，松开，挥了挥手，不见了。\n天亮的时候，所有的屏幕都是黑的。\n三天后，你的手机亮了。是一条新的通告：「候选人马影彬，已获准进入。」",
+                _ => "",
+            };
+            string title = name == "易主" ? "易主" : name;
+            try { var memo = GameState.LoadMemo(); memo.runs++; if (!memo.endings.Contains(title)) memo.endings.Add(title); GameState.SaveMemo(memo); } catch { }
+            S.Log("结局：" + title);
+            S.Save();
+            body += $"\n\n<color=#9AA5B1>—— 结局：{title} ——\n活过 {Mathf.Min(S.night, 30)} 夜　死过 {S.deaths} 次　鬼化 {S.ghost:0}%　罪孽 {S.sin}\n遇到事件 {S.seenEvents.Count} 个　继承物估值 {S.PoolText}\n苏棠亲密度 {S.GetIntimacy("苏棠")}　陈砚亲密度 {S.GetIntimacy("陈砚")}　林知微信任 {S.GetIntimacy("林知微")}　阿七信任 {S.GetIntimacy("阿七")}</color>" +
+                    "\n\n<color=#E8C07D>—— 第一章 完 ——　第二章制作中。</color>";
+            var pg = new Page { Title = "结局 · " + title, Blocking = true, Body = body };
+            pg.Choices.Add(new Choice("回到标题", Boot));
+            return pg;
         }
 
         void EndDemo(string body, List<string> changes)

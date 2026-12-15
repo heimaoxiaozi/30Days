@@ -34,10 +34,11 @@ namespace ThirtyNights
             public float WaitUntil = -1; // 等到 HH:00
             public string Fight;      // 对峙「对手 id」
             public bool LeavePlace;   // 离开地点（回到街上）
+            public string Event;      // 剧情「事件 id」：接着发生的主线事件
         }
 
         static readonly Regex HoursRx = new Regex(@"(\d+(?:\.\d+)?)\s*(小时|分钟)");
-        static readonly Regex StatRx = new Regex(@"(所有区热度|苏棠亲密度|支持者信任|亲密度|理智|体力|鬼化|暴露|罪孽|伤势|令吉|热度|搜查|信任)\s*([+\-－]\s*\d+)\s*(%?)");
+        static readonly Regex StatRx = new Regex(@"(所有区热度|苏棠亲密度|陈砚亲密度|林知微信任|阿七信任|支持者信任|亲密度|理智|体力|鬼化|暴露|罪孽|伤势|令吉|热度|搜查|信任)\s*([+\-－]\s*\d+)\s*(%?)");
 
         /// <summary>只读按钮上的字和耗时，不改数值。</summary>
         public static (string label, float hours) Preview(string option)
@@ -189,6 +190,7 @@ namespace ThirtyNights
             foreach (Match f in UnflagRx.Matches(text)) s.flags.Remove(f.Groups[1].Value);
             if (text.Contains("离开地点")) o.LeavePlace = true;
             if ((m = FightRx.Match(text)).Success) o.Fight = m.Groups[1].Value;
+            if ((m = Regex.Match(text, @"剧情「([^」]+)」")).Success) o.Event = m.Groups[1].Value;
             if (text.Contains("留下你所有的令吉") && s.ringgit > 0) { o.Changes.Add($"令吉 -{s.ringgit}"); s.ringgit = 0; }
         }
 
@@ -240,8 +242,12 @@ namespace ThirtyNights
             if (m.Success)
             {
                 option = option.Substring(m.Length).Trim();
-                string need = m.Groups[1].Value;
-                if (!(s.flags.Contains(need) || s.gear.Contains(need))) return false;
+                foreach (var part in m.Groups[1].Value.Split('&'))
+                {
+                    bool neg = part.StartsWith("!"); string need = neg ? part.Substring(1) : part;
+                    bool has = s.flags.Contains(need) || s.gear.Contains(need);
+                    if (has == neg) return false;
+                }
             }
             string head = option.Split('→')[0];
             // 选项要用某个权柄（【断影】、【灭灯】或【杂讯】）：身上没有就不出现
@@ -262,7 +268,7 @@ namespace ThirtyNights
         static readonly Regex AbilityRx = new Regex(@"【([^】:]+)】");
         static readonly string[] NeededItems = { "干净手机", "旧手提电脑", "长铁钉", "外卖制服" };
 
-        static readonly Regex HideRx = new Regex(@"\s*(离开地点|对峙「[^」]*」|标记「[^」]*」|取消「[^」]*」|获得装备「[^」]*」|进入「(?!逃|藏)[^」]*」|移动到\s*(别区|Bangsar South|KLCC·武吉免登|茨厂街|秋杰路|巴生港|八打灵再也|甲洞森林)|等到\s*\d{1,2}:\d{2})");
+        static readonly Regex HideRx = new Regex(@"\s*(离开地点|剧情「[^」]*」|对峙「[^」]*」|标记「[^」]*」|取消「[^」]*」|获得装备「[^」]*」|进入「(?!逃|藏)[^」]*」|移动到\s*(别区|Bangsar South|KLCC·武吉免登|茨厂街|秋杰路|巴生港|八打灵再也|甲洞森林)|等到\s*\d{1,2}:\d{2})");
 
         /// <summary>给玩家看的文字：拿掉只给程序读的标记。</summary>
         public static string Clean(string text) => string.IsNullOrEmpty(text) ? text : HideRx.Replace(text, "").Replace(" ·  · ", " · ").Trim();
@@ -310,6 +316,9 @@ namespace ThirtyNights
                         if (Mathf.Abs(v) <= 3) { Issue($"{sourceId}：暴露用了「级」({v})，剧本用「点」，两种写法要统一"); v *= 15; }
                         s.exposure = Mathf.Clamp(s.exposure + v, 0, 100); break;
                     case "苏棠亲密度": s.AddIntimacy("苏棠", v); break;
+                    case "陈砚亲密度": s.AddIntimacy("陈砚", v); break;
+                    case "林知微信任": s.AddIntimacy("林知微", v); break;
+                    case "阿七信任": s.AddIntimacy("阿七", v); break;
                     case "支持者信任": s.AddIntimacy("支持者", v); break;
                     case "亲密度":
                     case "信任":
@@ -367,6 +376,7 @@ namespace ThirtyNights
             if ((m = Regex.Match(c, @"([AG]\d+)\s*后")).Success) return s.seenEvents.Contains(m.Groups[1].Value);
             if ((m = Regex.Match(c, @"标记「([^」]+)」")).Success) return s.flags.Contains(m.Groups[1].Value);
             if (c.Contains("第一次广播后")) return s.flags.Contains("第一次广播");
+            if (c.Contains("直播围猎后")) return s.doneScenes.Contains("n5_live");
             if (c.Contains("已解锁支持者")) return s.flags.Contains("支持者");
             Issue($"{id}：看不懂条件「{c}」，当作不满足");
             return false;
@@ -376,6 +386,8 @@ namespace ThirtyNights
         {
             if (string.IsNullOrEmpty(text)) return text;
             text = text.Replace("{区域}", s.district);
+            if (text.Contains("{人质}"))
+                text = text.Replace("{人质}", s.flags.Contains("放弃苏棠") || s.flags.Contains("苏棠出卖了你") ? "你的同事阿慧" : "苏棠");
             text = text.Replace("{广播区}", string.IsNullOrEmpty(s.lastBroadcast) ? s.district : s.lastBroadcast);
             if (text.Contains("{别区}"))
             {
