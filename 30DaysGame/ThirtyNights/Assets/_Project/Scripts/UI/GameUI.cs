@@ -49,6 +49,7 @@ namespace ThirtyNights
         static readonly Dictionary<string, Texture2D> imgCache = new Dictionary<string, Texture2D>();
         static Texture2D gradTex;
         Page lastPage, lastRendered; bool lastDanger;
+        RectTransform boardView; Board3D board3d; Canvas canvas;
 
         static Texture2D LoadImg(string name)
         {
@@ -92,7 +93,7 @@ namespace ThirtyNights
         {
             var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvasGo.transform.SetParent(transform, false);
-            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas = canvasGo.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1080, 1920);
@@ -137,6 +138,11 @@ namespace ThirtyNights
             vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
             content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             scroll.content = content;
+
+            boardView = new GameObject("BoardView", typeof(RectTransform)).GetComponent<RectTransform>();
+            boardView.SetParent(root, false); boardView.anchorMin = Vector2.zero; boardView.anchorMax = Vector2.one;
+            boardView.offsetMin = Vector2.zero; boardView.offsetMax = new Vector2(0, -200); boardView.gameObject.SetActive(false);
+            board3d = new GameObject("Board3DHost").AddComponent<Board3D>(); DontDestroyOnLoad(board3d.gameObject); board3d.Init();
 
             toastBox = NewImage("ToastBox", root, new Color32(0x0C, 0x0E, 0x13, 0xF2));
             var tbr = toastBox.rectTransform;
@@ -193,9 +199,13 @@ namespace ThirtyNights
                                 (s.phase == "board" && p == null ? $"　步数 <color=#E8EAEE>{s.steps}</color>" : "");
             }
 
+            bool boardMode = !title && p == null && s != null && s.phase == "board";
+            scrollRect.gameObject.SetActive(!boardMode);
+            boardView.gameObject.SetActive(boardMode);
+            if (board3d.Cam != null && !boardMode) board3d.Cam.enabled = false;
             if (title) RenderTitle(p);
             else if (p != null) RenderPage(p);
-            else if (s != null && s.phase == "board") RenderBoard();
+            else if (boardMode) RenderBoard3D();
 
             if (!string.IsNullOrEmpty(gm.Toast))
             {
@@ -235,140 +245,137 @@ namespace ThirtyNights
 
         // ---------------- 棋盘 ----------------
 
-        void RenderBoard()
+        // ---------------- 3D 棋盘页：上面立体沙盘，下面固定的操作区（整页不滑动） ----------------
+
+        void RenderBoard3D()
         {
+            foreach (Transform c in boardView) Destroy(c.gameObject);
             var s = gm.S; var m = gm.Map;
-            float W = content.rect.width > 10 ? content.rect.width - 88 : 992f;
-            float H = Mathf.Round(W * 1.12f);
-            const float pad = 70f;
-            float X(NodeDef n) => pad + n.x * (W - 2 * pad);
-            float Y(NodeDef n) => -(pad + n.y * (H - 2 * pad));
+            Canvas.ForceUpdateCanvases();
+            float dockH = 600f;
 
-            var boardImg = NewImage("Board", content, s.eye ? new Color32(0x2A, 0x08, 0x0E, 0xFF) : new Color32(0x0F, 0x12, 0x18, 0xFF));
-            var le = boardImg.gameObject.AddComponent<LayoutElement>(); le.minHeight = H; le.preferredHeight = H;
-            var board = boardImg.rectTransform;
-            var bol = boardImg.gameObject.AddComponent<Outline>(); bol.effectColor = s.eye ? Accent : Line; bol.effectDistance = new Vector2(2, -2);
+            // 立体沙盘
+            var rawGo = new GameObject("Board", typeof(RectTransform), typeof(RawImage));
+            rawGo.transform.SetParent(boardView, false);
+            var raw = rawGo.GetComponent<RawImage>(); var rr = raw.rectTransform;
+            rr.anchorMin = Vector2.zero; rr.anchorMax = Vector2.one; rr.offsetMin = new Vector2(0, dockH); rr.offsetMax = Vector2.zero;
+            Canvas.ForceUpdateCanvases();
+            float sf = canvas != null ? canvas.scaleFactor : 1f;
+            board3d.SetSize(Mathf.RoundToInt(rr.rect.width * sf), Mathf.RoundToInt(rr.rect.height * sf));
+            board3d.Refresh(gm);
+            raw.texture = board3d.RT;
+            var click = rawGo.AddComponent<BoardClick>(); click.ui = this;
 
-            // 路
-            foreach (var e in m.edges)
-            {
-                var a = m.Node(e[0]); var b = m.Node(e[1]);
-                int key = GameState.TrapKey(e[0], e[1]);
-                bool trap = s.traps.Contains(key) && !s.cut.Contains(key) && gm.TrapVisible(key);
-                bool cut = s.cut.Contains(key);
-                var col = trap ? Accent : cut ? new Color(0.3f, 0.3f, 0.35f, 0.5f) : new Color(0.55f, 0.6f, 0.7f, 0.35f);
-                Segment(board, new Vector2(X(a), Y(a)), new Vector2(X(b), Y(b)), trap ? 9 : 5, col, trap);
-            }
-            // 猎人的下一步
-            foreach (var h in s.hunters.Where(x => gm.Visible(x)))
-            {
-                if (h.next < 0 || h.next == h.at || h.stun > 0) continue;
-                var a = m.Node(h.at); var b = m.Node(h.next);
-                var pa = new Vector2(X(a), Y(a)); var pb = new Vector2(X(b), Y(b));
-                var mid = Vector2.Lerp(pa, pb, 0.55f);
-                var col = h.alert ? Accent : new Color(0.6f, 0.62f, 0.68f, 0.9f);
-                Segment(board, pa, mid, 10, col, !h.alert);
-                var dot = NewImage("ArrowDot", board, col); dot.sprite = FX.Circle; dot.raycastTarget = false; Abs(dot.rectTransform, mid, new Vector2(30, 30));
-            }
-
-            var dist = gm.Bfs(s.node, null);
+            // 地名（贴在立体沙盘上方）
             for (int i = 0; i < m.nodes.Length; i++)
             {
-                var n = m.Node(i); var pos = new Vector2(X(n), Y(n));
-                bool me = i == s.node, safeN = s.safes.Contains(i), q = s.qnodes.Contains(i);
-                bool can = gm.CanMoveTo(i);
-                Color col = me ? Teal : safeN ? Purple : q ? Gold : new Color(0.55f, 0.6f, 0.7f, 1f);
-                float size = me ? 96 : 70;
-                if (can)
-                {
-                    var ring = NewImage("Ring", board, new Color(1f, 0.78f, 0.34f, 0.85f)); ring.sprite = FX.Circle; Abs(ring.rectTransform, pos, new Vector2(size + 26, size + 26));
-                    ring.raycastTarget = false;
-                }
-                var dotImg = NewImage("Node", board, col); dotImg.sprite = FX.Circle; Abs(dotImg.rectTransform, pos, new Vector2(size, size));
-                if (can)
-                {
-                    int idx = i;
-                    var btn = dotImg.gameObject.AddComponent<Button>(); btn.targetGraphic = dotImg;
-                    btn.onClick.AddListener(() => { Sfx.Play("tap", 0.5f); gm.Tap(idx); });
-                    var hit = NewImage("Hit", dotImg.transform, new Color(0, 0, 0, 0.001f)); Abs(hit.rectTransform, new Vector2(size / 2, -size / 2), new Vector2(150, 150));
-                    hit.rectTransform.anchorMin = hit.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); hit.rectTransform.anchoredPosition = Vector2.zero;
-                    var hb = hit.gameObject.AddComponent<Button>(); hb.targetGraphic = hit; hb.onClick.AddListener(() => { Sfx.Play("tap", 0.5f); gm.Tap(idx); });
-                }
-                string mark = me ? "你" : safeN ? "安" : q ? "？" : n.kind == "station" ? "车" : n.kind == "cave" ? "洞" : n.kind == "border" ? "境" : "";
-                if (i == s.blocked) mark = "封";
-                if (i == s.decoy) mark = "纸";
-                if (mark != "")
-                {
-                    var mt = NewText("Mark", board, me ? 44 : 34, me || safeN || q ? new Color(0.05f, 0.06f, 0.08f) : TextMain, TextAnchor.MiddleCenter);
-                    mt.text = $"<b>{mark}</b>"; Abs(mt.rectTransform, pos, new Vector2(size, size));
-                }
-                var lb = NewText("Label", board, 28, me ? Teal : TextBody, TextAnchor.UpperCenter);
-                lb.text = s.sight && !me ? Garble(n.name, 0.6f) : Nb(n.name);
-                Abs(lb.rectTransform, pos + new Vector2(0, -size / 2 - 22), new Vector2(240, 40));
+                var v = board3d.Viewport(i);
+                bool me = i == s.node, can = gm.CanMoveTo(i);
+                var lb = NewText("Label", rr, me ? 30 : 26, me ? Teal : can ? Gold : new Color(0.78f, 0.82f, 0.9f, 0.9f), TextAnchor.UpperCenter);
+                string nm = s.sight && !me ? Garble(m.Node(i).name, 0.6f) : m.Node(i).name;
+                lb.text = me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm);
+                var sh = lb.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.9f); sh.effectDistance = new Vector2(2, -2);
+                var ol = lb.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(0, 0, 0, 0.75f); ol.effectDistance = new Vector2(1.5f, -1.5f);
+                var lr = lb.rectTransform; lr.anchorMin = lr.anchorMax = v; lr.pivot = new Vector2(0.5f, 1f);
+                lr.sizeDelta = new Vector2(260, 44); lr.anchoredPosition = new Vector2(0, -30);
             }
 
-            // 猎人
-            var stack = new Dictionary<int, int>();
-            foreach (var h in s.hunters.Where(x => gm.Visible(x)))
-            {
-                var n = m.Node(h.at);
-                stack.TryGetValue(h.at, out int k); stack[h.at] = k + 1;
-                var pos = new Vector2(X(n) + 44 + k * 30, Y(n) + 40);
-                Color hc = h.alert ? Accent : (Color)new Color32(0xE0, 0x7A, 0x5F, 0xFF);
-                if (h.stun > 0) hc = new Color(0.5f, 0.5f, 0.55f);
-                var tok = NewImage("Hunter", board, hc); tok.sprite = FX.Circle; tok.raycastTarget = false; Abs(tok.rectTransform, pos, new Vector2(62, 62));
-                var t = NewText("H", board, 32, Color.white, TextAnchor.MiddleCenter);
-                t.text = "<b>" + HunterGlyph(h) + "</b>"; Abs(t.rectTransform, pos, new Vector2(62, 62));
-            }
-
-            // 提示与警告
+            // 横幅：危险、选目标、瞬移、气息
+            string banner = null; Color bc = Accent;
             bool danger = gm.Danger;
+            if (danger) banner = "下一步会被抓！快走，或者用权柄";
+            else if (!string.IsNullOrEmpty(s.pendingCard)) { banner = $"点一个发光的地点使用「{GameData.Card(s.pendingCard).name}」· 再按一次取消"; bc = Gold; }
+            else if (s.teleport) { banner = "点任何一个没有猎人的地点，直接出现在那里"; bc = Purple; }
+            else { var hint = gm.Hint(); if (hint != null) { banner = hint; bc = new Color(0.85f, 0.7f, 0.35f); } }
+            if (banner != null)
+            {
+                var bImg = NewImage("Banner", boardView, new Color(bc.r * 0.25f, bc.g * 0.12f, bc.b * 0.12f, 0.92f));
+                var br = bImg.rectTransform; br.anchorMin = new Vector2(0, 1); br.anchorMax = new Vector2(1, 1); br.pivot = new Vector2(0.5f, 1);
+                br.sizeDelta = new Vector2(-48, 84); br.anchoredPosition = new Vector2(0, -16);
+                var bol = bImg.gameObject.AddComponent<Outline>(); bol.effectColor = bc; bol.effectDistance = new Vector2(2, -2);
+                var bt = NewText("BannerText", br, 32, Color.white, TextAnchor.MiddleCenter); bt.text = $"<b>{Nb(banner)}</b>"; Stretch(bt.rectTransform);
+                if (danger) { var pu = bImg.gameObject.AddComponent<Pulse>(); pu.target = bol; pu.color = Accent; pu.speed = 6f; }
+            }
             if (danger && !lastDanger) { FlashScreen(); Sfx.Play("heartbeat", 0.7f); }
             lastDanger = danger;
-            if (danger) Strong("下一步会被抓！快走，或者用权柄。");
-            if (!string.IsNullOrEmpty(s.pendingCard)) Strong($"点亮起来的地点使用「{GameData.Card(s.pendingCard).name}」。再按一次卡片可以取消。");
-            if (s.teleport) Strong("点任何一个没有猎人的地点，你会直接出现在那里。");
-            var hint = gm.Hint(); if (hint != null) Body($"<color={GoldHex}>{hint}</color>");
 
-            // 记录
-            var log = string.Join("\n", s.log.Skip(Mathf.Max(0, s.log.Count - 4)));
-            var logBox = NewImage("Log", content, new Color32(0x12, 0x15, 0x1B, 0xFF));
-            var lvl = logBox.gameObject.AddComponent<VerticalLayoutGroup>(); lvl.padding = new RectOffset(30, 30, 20, 22); lvl.childControlHeight = true; lvl.childControlWidth = true;
-            var lt = NewText("LogText", logBox.transform, 32, TextBody, TextAnchor.UpperLeft); lt.lineSpacing = 1.25f;
+            // 图例
+            var leg = NewText("Legend", boardView, 24, TextDim, TextAnchor.MiddleCenter);
+            leg.text = $"<color=#4FE0C8>●</color> 你　<color={GoldHex}>◎</color> 可以走　<color=#B36BFF>●</color> 安全屋　<color={GoldHex}>◆</color> 事件　<color={AccentHex}>●</color> 追你的猎人　<color=#C8C8D0>●</color> 巡逻";
+            var lgr = leg.rectTransform; lgr.anchorMin = new Vector2(0, 0); lgr.anchorMax = new Vector2(1, 0); lgr.pivot = new Vector2(0.5f, 0);
+            lgr.sizeDelta = new Vector2(0, 40); lgr.anchoredPosition = new Vector2(0, dockH + 8);
+
+            // 操作区
+            var dock = NewImage("Dock", boardView, Panel).rectTransform;
+            dock.anchorMin = Vector2.zero; dock.anchorMax = new Vector2(1, 0); dock.pivot = new Vector2(0.5f, 0); dock.sizeDelta = new Vector2(0, dockH);
+            var topLine = NewImage("Line", dock, Line).rectTransform; topLine.anchorMin = new Vector2(0, 1); topLine.anchorMax = Vector2.one; topLine.pivot = new Vector2(0.5f, 1); topLine.sizeDelta = new Vector2(0, 3);
+            var vl = dock.gameObject.AddComponent<VerticalLayoutGroup>(); vl.padding = new RectOffset(32, 32, 22, 26); vl.spacing = 16;
+            vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
+
+            // 记录：最新两行
+            var logBox = NewImage("Log", dock, new Color32(0x0B, 0x0D, 0x11, 0xFF));
+            logBox.gameObject.AddComponent<LayoutElement>().minHeight = 118;
+            var lvl = logBox.gameObject.AddComponent<VerticalLayoutGroup>(); lvl.padding = new RectOffset(24, 24, 14, 14); lvl.childControlHeight = true; lvl.childControlWidth = true;
+            var lt = NewText("LogText", logBox.transform, 28, TextBody, TextAnchor.UpperLeft); lt.lineSpacing = 1.2f;
+            var log = string.Join("\n", s.log.Skip(Mathf.Max(0, s.log.Count - 2)));
             lt.text = s.hearing ? Garble(log, 0.3f) : NbTags(log);
 
-            // 操作
-            var acts = new List<Choice>();
-            acts.Add(new Choice(s.eye ? "鬼眼开着" : "看一眼鬼眼", gm.ToggleEye, s.eye ? "走一步就会闭上" : $"鬼化 +{(m.id == "melaka" ? 2 : 4)}，附近的破煞组会察觉") { Enabled = !s.eye, Style = "eye" });
+            // 第一排：鬼眼 + 今晚带的权柄
+            var tools = new List<Choice>();
+            tools.Add(new Choice(s.eye ? "鬼眼 ◉" : "鬼眼", gm.ToggleEye, s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}") { Enabled = !s.eye, Style = "eye" });
             foreach (var id in s.loadout)
             {
                 var c = GameData.Card(id); if (c.passive) continue;
-                bool used = s.usedCards.Contains(id);
-                string cid = id;
-                acts.Add(new Choice((s.pendingCard == id ? "◆ " : "") + c.name, () => gm.UseCard(cid), used ? "今晚用过了" : c.desc) { Enabled = !used, Style = "card" });
+                bool used = s.usedCards.Contains(id); string cid = id;
+                tools.Add(new Choice(c.name, () => gm.UseCard(cid), used ? "已用" : s.pendingCard == id ? "选目标中" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "今晚一次") { Enabled = !used, Style = s.pendingCard == id ? "eye" : "card" });
             }
-            acts.Add(new Choice("献出听觉", () => gm.Sacrifice("hearing"), gm.SenseReady("hearing") ? "看见所有猎人 · 鬼化 +15" : $"第 {s.senseHearingUntil} 夜恢复") { Enabled = gm.SenseReady("hearing"), Style = "sense" });
-            acts.Add(new Choice("献出视觉", () => gm.Sacrifice("sight"), gm.SenseReady("sight") ? "瞬移一次 · 鬼化 +15" : $"第 {s.senseSightUntil} 夜恢复") { Enabled = gm.SenseReady("sight"), Style = "sense" });
-            acts.Add(new Choice("献出触觉", () => gm.Sacrifice("touch"), gm.SenseReady("touch") ? "下次偷袭必成 · 鬼化 +15" : $"第 {s.senseTouchUntil} 夜恢复") { Enabled = gm.SenseReady("touch"), Style = "sense" });
-            if (gm.CanTravel) acts.Add(new Choice("远行", gm.TravelMenu, "坐夜班巴士去别的州"));
-            acts.Add(new Choice("躲起来到天亮", gm.HideHere, "露宿：可能被找到"));
-            if (s.touch) acts = acts.OrderBy(_ => Random.value).ToList();
+            if (s.touch) tools = tools.OrderBy(_ => Random.value).ToList();
+            DockRow(dock, tools, 150);
 
-            Transform row = null; int inRow = 0;
-            foreach (var c in acts)
+            // 第二排：献祭、远行、躲到天亮
+            var row2 = new List<Choice>();
+            bool anySense = gm.SenseReady("hearing") || gm.SenseReady("sight") || gm.SenseReady("touch");
+            row2.Add(new Choice("献祭感官", gm.SacrificeMenu, anySense ? "鬼化+15" : "冷却中") { Enabled = anySense, Style = "sense" });
+            if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "去别的州"));
+            row2.Add(new Choice("躲到天亮", gm.HideHere, "露宿"));
+            DockRow(dock, row2, 130);
+
+            var passives = s.loadout.Where(x => GameData.Card(x).passive).Select(x => GameData.Card(x).name).ToList();
+            if (passives.Count > 0)
             {
-                if (row == null || inRow >= 2)
-                {
-                    var rowGo = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-                    rowGo.transform.SetParent(content, false);
-                    var hl = rowGo.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 16; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
-                    row = rowGo.transform; inRow = 0;
-                }
-                var b = ChoiceButton(c, row, 36, 30); inRow++;
-                var ble = b.GetComponent<LayoutElement>(); ble.minHeight = 150; ble.preferredWidth = 0; ble.flexibleWidth = 1;
+                var ps = NewText("Passive", dock, 24, TextDim, TextAnchor.MiddleLeft);
+                ps.text = Nb("随身：" + string.Join("、", passives));
             }
-            if (inRow == 1) { var sp = new GameObject("Pad", typeof(RectTransform), typeof(LayoutElement)); sp.transform.SetParent(row, false); var sle = sp.GetComponent<LayoutElement>(); sle.preferredWidth = 0; sle.flexibleWidth = 1; }
-            Body($"<color={DimHex}>点亮起来的地点走一步。灰色虚线是还在巡逻的猎人，红色箭头是已经发现你、正在追你的。紫色是安全屋，金色「？」会有事发生。</color>");
+        }
+
+        void DockRow(Transform parent, List<Choice> items, float h)
+        {
+            var rowGo = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            rowGo.transform.SetParent(parent, false);
+            rowGo.GetComponent<LayoutElement>().minHeight = h;
+            var hl = rowGo.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 14; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
+            foreach (var c in items)
+            {
+                Color edge = !c.Enabled ? BtnBorder : c.Style == "eye" ? Accent : c.Style == "card" ? Gold : c.Style == "sense" ? Purple : BtnBorder;
+                string tag = c.Sub == null ? "" : $"\n<size=24><color={(c.Enabled ? "#" + ColorUtility.ToHtmlStringRGB(edge) : OffHex)}>{Nb(c.Sub)}</color></size>";
+                var b = NewButton(rowGo.transform, (c.Enabled ? $"<b>{Nb(c.Label)}</b>" : $"<color={OffHex}>{Nb(c.Label)}</color>") + tag, 32, () => { if (c.Enabled) c.Act?.Invoke(); });
+                b.interactable = c.Enabled;
+                var img = b.GetComponent<Image>(); img.color = c.Enabled ? new Color32(0x1A, 0x1E, 0x28, 0xFF) : BtnOff;
+                var cb = b.colors; cb.disabledColor = Color.white; cb.pressedColor = new Color(1.4f, 1.1f, 1.1f); b.colors = cb;
+                var ol = b.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(edge.r, edge.g, edge.b, c.Enabled ? 0.9f : 0.4f); ol.effectDistance = new Vector2(2, -2);
+                var bar = NewImage("Accent", b.transform, c.Enabled ? edge : BtnBorder).rectTransform;
+                bar.anchorMin = new Vector2(0, 0); bar.anchorMax = new Vector2(1, 0); bar.pivot = new Vector2(0.5f, 0); bar.sizeDelta = new Vector2(0, 6);
+                var le = b.gameObject.AddComponent<LayoutElement>(); le.preferredWidth = 0; le.flexibleWidth = 1;
+                b.GetComponentInChildren<Text>().lineSpacing = 1.1f;
+            }
+        }
+
+        public void TapBoard(Vector2 viewport)
+        {
+            int i = board3d.Pick(viewport);
+            if (i < 0) return;
+            if (gm.CanMoveTo(i)) { Sfx.Play("tap", 0.5f); gm.Tap(i); }
+            else if (i != gm.S.node) { gm.Toast = $"{gm.Map.Node(i).name}太远了，一次只能走到相邻、发光的地点。"; Render(); }
         }
 
         static string HunterGlyph(Hunter h) => h.type switch { "streamer" => "直", "agent" => "官", "pozhazu" => "破", "laogui" => "老", _ => "猎" };
@@ -591,6 +598,19 @@ namespace ThirtyNights
             string h = new string('●', hits) + new string('○', Mathf.Max(0, info.need - hits));
             string m = new string('×', misses) + new string('·', Mathf.Max(0, info.misses - misses));
             counter.text = finished ? (hits >= info.need ? "<b>他走过去了……</b>" : "<b>被发现了！</b>") : $"<color=#3FD08A>{h}</color>　　<color=#FF3B4E>{m}</color>";
+        }
+    }
+
+    /// <summary>点立体沙盘：换算成画面上的位置，交给界面找最近的地点。</summary>
+    public class BoardClick : MonoBehaviour, IPointerClickHandler
+    {
+        public GameUI ui;
+        public void OnPointerClick(PointerEventData e)
+        {
+            var r = (RectTransform)transform;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(r, e.position, e.pressEventCamera, out var local)) return;
+            var rect = r.rect;
+            ui.TapBoard(new Vector2((local.x - rect.x) / rect.width, (local.y - rect.y) / rect.height));
         }
     }
 }
