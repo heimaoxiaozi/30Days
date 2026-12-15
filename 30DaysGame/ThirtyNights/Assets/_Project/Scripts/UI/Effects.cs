@@ -58,17 +58,40 @@ namespace ThirtyNights
     public class Typewriter : MonoBehaviour
     {
         public Text text; public string full; public float charsPerSecond = 28f, delay = 0.15f;
-        float t; int shown = -1;
-        void Start() { if (text != null) text.text = "<color=#00000000>" + full + "</color>"; }
+        float t; int shown = -1, visible = -1;
+        static readonly System.Text.RegularExpressions.Regex TagRx = new System.Text.RegularExpressions.Regex(@"</?(b|i|color|size)(=[^>]*)?>");
+        int Visible { get { if (visible < 0) visible = TagRx.Replace(full ?? "", "").Length; return visible; } }
+        void Start() { if (text != null) text.text = "<color=#00000000>" + TagRx.Replace(full ?? "", "") + "</color>"; }
+
+        /// <summary>显示前 n 个字：标签完整保留、没关的标签补上关闭，剩下的字（去掉标签）用透明色占位，排版不会跳。</summary>
+        string Cut(int n)
+        {
+            var sb = new System.Text.StringBuilder(); var open = new System.Collections.Generic.List<string>();
+            int i = 0, seen = 0;
+            while (i < full.Length && seen < n)
+            {
+                var m = TagRx.Match(full, i);
+                if (m.Success && m.Index == i)
+                {
+                    sb.Append(m.Value);
+                    if (m.Value.StartsWith("</")) { if (open.Count > 0) open.RemoveAt(open.Count - 1); }
+                    else open.Add(m.Groups[1].Value);
+                    i += m.Length; continue;
+                }
+                sb.Append(full[i]); i++; seen++;
+            }
+            for (int k = open.Count - 1; k >= 0; k--) sb.Append("</").Append(open[k]).Append(">");
+            return sb + "<color=#00000000>" + TagRx.Replace(full.Substring(i), "") + "</color>";
+        }
         void Update()
         {
             if (text == null || full == null) return;
             t += Time.unscaledDeltaTime;
-            int n = Mathf.Clamp(Mathf.FloorToInt((t - delay) * charsPerSecond), 0, full.Length);
+            int n = Mathf.Clamp(Mathf.FloorToInt((t - delay) * charsPerSecond), 0, Visible);
             if (n == shown) return;
             shown = n;
-            text.text = n >= full.Length ? full : full.Substring(0, n) + "<color=#00000000>" + full.Substring(n) + "</color>";
-            if (n >= full.Length) enabled = false;
+            text.text = n >= Visible ? full : Cut(n);
+            if (n >= Visible) enabled = false;
         }
     }
 
