@@ -301,6 +301,26 @@ namespace ThirtyNights
             }
             Canvas.ForceUpdateCanvases();
             scroll.verticalNormalizedPosition = 1f;
+            // 回到同一个地点（做完一个选项、按了继续）：直接跳到选项那里，不用再滑下去
+            var cur = gm.Current;
+            if (gm.CurrentTab == Tab.Story && cur != null && !cur.Blocking && choicesAnchor != null)
+            {
+                string key = cur.Title;
+                if (key == lastHubKey) { LayoutRebuilder.ForceRebuildLayoutImmediate(content); ScrollTo(choicesAnchor, 220f); }
+                lastHubKey = key;
+            }
+        }
+
+        RectTransform choicesAnchor; string lastHubKey;
+
+        /// <summary>把某个元素卷到画面上方（留一点空间给上面的文字）。</summary>
+        void ScrollTo(RectTransform target, float margin)
+        {
+            var viewport = scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform;
+            float contentH = content.rect.height, viewH = viewport.rect.height;
+            if (contentH <= viewH) return;
+            float y = -target.localPosition.y - target.rect.height * (1f - target.pivot.y) - margin;
+            scroll.verticalNormalizedPosition = Mathf.Clamp01(1f - y / (contentH - viewH));
         }
 
         void RenderPage(Page p)
@@ -330,6 +350,11 @@ namespace ThirtyNights
                 else block.Append(line).Append('\n');
             }
             if (block.ToString().Trim().Length > 0) Body(block.ToString().Trim('\n'));
+
+            // 选项开始的位置（回到同一个地点时直接跳到这里）
+            var anchorGo = new GameObject("ChoicesAnchor", typeof(RectTransform), typeof(LayoutElement));
+            anchorGo.transform.SetParent(content, false); anchorGo.GetComponent<LayoutElement>().minHeight = 1;
+            choicesAnchor = (RectTransform)anchorGo.transform;
 
             if (p.Choices.Any(c => c.Card != null)) CardHeader("三 支 香 · 选 一 个 权 柄");
             foreach (var c in p.Choices) { if (c.Card != null) AbilityCard(c); else ChoiceButton(c); }
