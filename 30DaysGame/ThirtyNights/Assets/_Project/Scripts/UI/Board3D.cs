@@ -368,7 +368,7 @@ namespace ThirtyNights
             bool snap = s.night != lastNight; lastNight = s.night;
             darkTier = gm.DarkTier; weather = s.weather ?? "";
             if (builtKey != gm.MapKey || staticRoot == null) { BuildStatic(m); builtKey = gm.MapKey; }
-            Clear(dynRoot); pulses.Clear(); spinners.Clear();
+            Clear(dynRoot); pulses.Clear(); spinners.Clear(); flows.Clear();
             var pts = m.nodes.Select(World).ToArray();
             bool eye = s.eye;
             Cam.backgroundColor = eye ? new Color(0.09f, 0.01f, 0.02f) : weather == "blackout" || darkTier == 2 ? new Color(0.012f, 0.014f, 0.025f) : new Color(0.025f, 0.03f, 0.05f);
@@ -444,12 +444,18 @@ namespace ThirtyNights
                 if (h.next < 0 || h.next == h.at || h.stun > 0) continue;
                 var a = pts[h.at]; var b = pts[h.next];
                 var col = h.alert ? new Color(1f, 0.2f, 0.28f) : new Color(0.75f, 0.75f, 0.8f);
-                for (int k = 1; k <= 3; k++)
+                // 会动的箭头：一个个「>」从猎人身上流向他下一步要去的地方
+                var rot = Quaternion.LookRotation((b - a).normalized);
+                for (int k = 0; k < 3; k++)
                 {
-                    var pos = Vector3.Lerp(a, b, 0.2f + k * 0.17f) + new Vector3(0, 0.06f, 0);
-                    var chev = Prim(PrimitiveType.Cube, dynRoot, pos, new Vector3(0.22f, 0.03f, 0.06f), col).transform;
-                    chev.localRotation = Quaternion.LookRotation((b - a).normalized) * Quaternion.Euler(0, 0, 0);
-                    pulses.Add((Glow(dynRoot, pos, 0.5f, new Color(col.r, col.g, col.b, 0.5f)), k * 0.5f));
+                    var arrow = new GameObject("Arrow").transform; arrow.SetParent(dynRoot, false); arrow.gameObject.layer = Layer; arrow.localRotation = rot;
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var arm = Prim(PrimitiveType.Cube, arrow, new Vector3(side * 0.07f, 0, -0.05f), new Vector3(0.05f, 0.03f, 0.2f), col).transform;
+                        arm.localRotation = Quaternion.Euler(0, -side * 40f, 0);
+                    }
+                    var gl = Glow(arrow, Vector3.zero, 0.5f, new Color(col.r, col.g, col.b, 0.55f)); gl.localRotation = Quaternion.Euler(90, 0, 0);
+                    flows.Add((arrow, a + new Vector3(0, 0.07f, 0), b + new Vector3(0, 0.07f, 0), k / 3f));
                 }
             }
 
@@ -713,6 +719,8 @@ namespace ThirtyNights
             pulses.Add((Glow(parent, p + new Vector3(-0.45f, 0.03f, 0.35f), 0.9f, new Color(1f, 0.4f, 0.1f, 0.5f)), 0.7f));
         }
 
+        readonly List<(Transform tr, Vector3 a, Vector3 b, float ph)> flows = new List<(Transform, Vector3, Vector3, float)>();
+
         // 雨和烟花
         Transform fxRoot; string fxKind = ""; readonly List<Transform> drops = new List<Transform>(); readonly List<(Transform tr, float t0)> bursts = new List<(Transform, float)>(); float nextBurst;
         void SetWeather(string w)
@@ -881,6 +889,13 @@ namespace ThirtyNights
             StageUpdate();
             if (Cam == null || !Cam.enabled) return;
             WeatherUpdate();
+            foreach (var (tr, fa, fb, ph) in flows)
+            {
+                if (tr == null) continue;
+                float f = Mathf.Repeat(t * 0.7f + ph, 1f);
+                tr.localPosition = Vector3.Lerp(fa, fb, 0.15f + f * 0.7f);
+                tr.localScale = Vector3.one * Mathf.Sin(f * Mathf.PI);   // 头尾淡出
+            }
             t += Time.deltaTime;
             Cam.transform.localPosition = camBase + new Vector3(Mathf.Sin(t * 0.25f) * 0.12f, Mathf.Sin(t * 0.33f) * 0.05f, 0);
             foreach (var kv in pawns)
