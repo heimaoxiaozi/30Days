@@ -400,11 +400,11 @@ namespace ThirtyNights
                 {
                     string why = gm.CardBlock(id); int left = gm.UsesLeft(id); int gh = gm.CardGhost(id);
                     tools.Add(new Choice(c.name + (s.Lv(id) > 0 ? $"+{s.Lv(id)}" : ""), () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : why ?? c.desc)
-                        { Enabled = s.pendingCard == id || gm.CardReady(id), Style = "card", Cost = left <= 0 ? "已用完" : s.pendingCard == id ? "选目标中" : why != null ? "不能用" : gh > 0 ? $"鬼化+{gh}" : $"剩 {left} 次" });
+                        { Enabled = s.pendingCard == id || gm.CardReady(id), Style = "card", Cost = "权柄·" + (left <= 0 ? "已用完" : s.pendingCard == id ? "选目标中" : why != null ? "不能用" : gh > 0 ? $"鬼化+{gh}" : $"剩 {left} 次") });
                     continue;
                 }
                 tools.Add(new Choice(c.name, () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : CardShort(id))
-                    { Enabled = !used, Style = "card", Cost = used ? "已用" : s.pendingCard == id ? "选目标中" : gm.IsItem(id) ? $"剩 {s.Charges(id)} 次" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次" });
+                    { Enabled = !used, Style = "card", Cost = gm.KindOf(id) + "·" + (used ? "已用" : s.pendingCard == id ? "选目标中" : gm.IsItem(id) ? $"剩 {s.Charges(id)} 次" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次") });
             }
             foreach (var gid in s.gear)
             {
@@ -430,7 +430,7 @@ namespace ThirtyNights
             if (passives.Count > 0)
             {
                 var ps = NewText("Passive", dock, 29, TextDim, TextAnchor.MiddleLeft);
-                ps.text = Nb("随身：" + string.Join("、", passives));
+                ps.text = Nb("随身道具：" + string.Join("、", passives));
             }
             var hereTags = m.nodes[s.node].tags;
             if (!string.IsNullOrEmpty(hereTags))

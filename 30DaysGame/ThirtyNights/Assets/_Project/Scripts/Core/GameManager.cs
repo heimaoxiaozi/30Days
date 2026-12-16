@@ -430,16 +430,7 @@ namespace ThirtyNights
             S = new GameState();
             foreach (var it in ItemIds) if (S.cards.Contains(it)) S.SetCharges(it, 3);
             Memo.checkpoint = ""; GameState.SaveMemo(Memo);
-            var legacy = Memo.cards.Where(c => Legacy.Contains(c) && !S.cards.Contains(c)).Distinct().ToList();
-            if (legacy.Count > 0 && !S.Has("legacyPicked"))
-            {
-                S.Flag("legacyPicked");
-                var lp = new Page { Title = "旧局留下的东西", Body = "上一次的你留下了一些东西。挑一样带进这一局（其他的要在这一局重新找）。" };
-                foreach (var c in legacy) { var cc = c; var cd = GameData.Card(c); lp.Choices.Add(new Choice(cd.name, () => { GainCard(cc); NewGameIntro(); }, cd.desc)); }
-                lp.Choices.Add(new Choice("什么都不带", NewGameIntro));
-                Show(lp); return;
-            }
-            NewGameIntro();
+            NewGameIntro();   // 每一局都从头开始：只有三样基本的东西
         }
 
         void NewGameIntro()
@@ -523,6 +514,8 @@ namespace ThirtyNights
         static readonly string[] ItemIds = { "decoy", "seal", "block", "bell" };   // 实体道具：有次数
         static readonly string[] Legacy = { "seal", "block", "bell", "bike", "copper" };
         public bool IsItem(string id) => ItemIds.Contains(id);
+        /// <summary>权柄（鬼的力量）还是道具（实体的东西）。</summary>
+        public string KindOf(string id) { var c = GameData.Card(id); return c == null ? "" : c.rarity == "装备" ? "装备" : c.pool || id == "glimpse" ? "权柄" : "道具"; }
         void UseCharge(string id)
         {
             if (!IsItem(id)) return;
@@ -2063,13 +2056,13 @@ namespace ThirtyNights
 
         void LoadoutPage()
         {
-            var p = new Page { Title = "明晚带什么", Body = $"最多带 3 样。被动的带着就有效，其他的每晚用一次。\n\n<color=#8B93A3>已选 {S.loadout.Count}/3</color>" };
+            var p = new Page { Title = "明晚带什么", Body = $"权柄和道具加起来，最多带 3 样。\n<color=#C9A0FF>【权柄】</color>是你身上鬼的力量，这一局一直都在，每晚按次数用。\n<color=#FFC857>【道具】</color>是实体的东西：被动的带着就有效；会用掉的有次数，用完就没了。\n\n<color=#8B93A3>已选 {S.loadout.Count}/3</color>" };
             foreach (var id in S.cards)
             {
                 var c = GameData.Card(id); bool on = S.loadout.Contains(id);
                 int lv = S.Lv(id); string lvT = lv > 0 ? $" +{lv}" : "";
                 string extra = c.pool ? $"\n<size=26>{(c.rarity == "" ? "" : c.rarity + " · ")}{(string.IsNullOrEmpty(c.tag) ? "" : "要站在" + GameData.TagName[c.tag] + " · ")}每晚 {CardUses(id)} 次{(CardGhost(id) > 0 ? " · 鬼化 +" + CardGhost(id) : "")}{(string.IsNullOrEmpty(c.weak) ? "" : "\n弱点：" + c.weak)}</size>" : "";
-                p.Choices.Add(new Choice((on ? "◆ " : "◇ ") + c.name + lvT, () =>
+                p.Choices.Add(new Choice((on ? "◆ " : "◇ ") + $"<color={(KindOf(id) == "权柄" ? "#C9A0FF" : "#FFC857")}>【{KindOf(id)}】</color>" + c.name + lvT, () =>
                 {
                     if (on) S.loadout.Remove(id); else if (S.loadout.Count < 3) S.loadout.Add(id); else Toast = "最多带 3 样，先放下一样。";
                     LoadoutPage();
