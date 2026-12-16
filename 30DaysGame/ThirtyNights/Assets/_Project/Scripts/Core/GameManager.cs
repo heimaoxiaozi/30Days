@@ -504,7 +504,7 @@ namespace ThirtyNights
                 p.Choices.Add(new Choice(name, () => { Current = null; Sacrifice(kind); }, ok ? what : $"第 {until} 夜才恢复") { Enabled = ok, Style = "sense" });
             }
             Add("hearing", "献出听觉", "今晚看得见所有猎人，包括藏起来的破煞组。代价：文字开始缺字。", S.senseHearingUntil);
-            Add("sight", "献出视觉", "马上瞬移到任何一个没有猎人的地点。代价：今晚地名看不清。", S.senseSightUntil);
+            Add("sight", "献出视觉", "马上瞬移到任何一个没有猎人的地点。代价：瞬移之后，今晚地名看不清。", S.senseSightUntil);
             Add("touch", "献出触觉", "下一次偷袭一定成功，就算他已经发现你。代价：按钮会乱跑。", S.senseTouchUntil);
             p.Choices.Add(new Choice("算了", () => { Current = null; Push(); }));
             Show(p);
@@ -651,7 +651,7 @@ namespace ThirtyNights
             switch (kind)
             {
                 case "hearing": S.hearing = true; S.senseHearingUntil = S.night + 5; Log("你献出了听觉。整个城市安静了……可是你「看得见」每个猎人的脚步。"); break;
-                case "sight": S.sight = true; S.teleport = true; S.senseSightUntil = S.night + 5; Log("你献出了视觉。眼前一片模糊——点任何一个地方，你会直接出现在那里。"); break;
+                case "sight": S.sight = true; S.teleport = true; S.senseSightUntil = S.night + 5; Log("你献出了视觉。趁还看得清，点一个地方——你会直接出现在那里。之后眼前就会模糊。"); break;
                 default: S.touch = true; S.touchCharge = true; S.senseTouchUntil = S.night + 5; Log("你献出了触觉。下一次偷袭一定成功，就算他已经发现了你。"); break;
             }
             Sfx("weird");

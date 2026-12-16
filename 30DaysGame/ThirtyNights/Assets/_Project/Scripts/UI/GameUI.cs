@@ -274,7 +274,7 @@ namespace ThirtyNights
                 var v = board3d.Viewport(i);
                 bool me = i == s.node, can = gm.CanMoveTo(i);
                 var lb = NewText("Label", rr, me ? 30 : 26, me ? Teal : can ? Gold : new Color(0.78f, 0.82f, 0.9f, 0.9f), TextAnchor.UpperCenter);
-                string nm = s.sight && !me ? Garble(m.Node(i).name, 0.6f) : m.Node(i).name;
+                string nm = s.sight && !s.teleport && !me ? Garble(m.Node(i).name, 0.6f) : m.Node(i).name;
                 lb.text = me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm);
                 string who = gm.PersonAt(i);
                 if (who != null) lb.text += $"\n<size=24><color=#FFB3C7>{Nb(gm.SceneAt(i) != null ? who + " 在等你" : gm.HavenName(i))}</color></size>";
