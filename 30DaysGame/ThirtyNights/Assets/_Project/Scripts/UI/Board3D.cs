@@ -617,6 +617,10 @@ namespace ThirtyNights
                 var col = h.stun > 0 ? new Color(0.5f, 0.5f, 0.55f) : h.alert ? new Color(1f, 0.2f, 0.28f) : new Color(0.95f, 0.5f, 0.35f);
                 if (h.type == "pozhazu") col = h.stun > 0 ? col : new Color(0.35f, 0.35f, 0.4f);
                 SetPawn("h" + i + h.type, pts[h.at] + off, col, h.type == "laogui" ? 1.7f : 1.4f, alive, false, h);
+                // 猎人面向他下一步要去的方向；原地不动的，就背对着你
+                var face = h.next >= 0 && h.next != h.at && h.next < pts.Length ? pts[h.next] - pts[h.at] : pts[h.at] - pts[s.node];
+                if (h.alert && h.next == h.at) face = pts[s.node] - pts[h.at];
+                if (pawns.TryGetValue("h" + i + h.type, out var ptr) && ptr.GetComponent<PawnRig>() is PawnRig pr) { face.y = 0; pr.face = face.sqrMagnitude > 0.0001f ? face.normalized : Vector3.zero; }
             }
             // 住在地图上的人
             for (int i = 0; i < pts.Length; i++)
@@ -1203,7 +1207,7 @@ namespace ThirtyNights
     /// <summary>人物棋子：走路时播 walk、面向前进方向；停下来播 idle、慢慢转回来面对镜头。</summary>
     public class PawnRig : MonoBehaviour
     {
-        public Animation anim; public Transform body; string playing;
+        public Animation anim; public Transform body; string playing; public Vector3 face;
         public void Tick(Vector3 delta)
         {
             bool moving = delta.sqrMagnitude > 0.0004f;
@@ -1213,8 +1217,8 @@ namespace ThirtyNights
                 anim[want].wrapMode = WrapMode.Loop; anim.CrossFade(want, 0.15f); playing = want;
             }
             if (body == null) return;
-            var face = moving ? Quaternion.LookRotation(new Vector3(delta.x, 0, delta.z).normalized) : Quaternion.Euler(0, 180f, 0);
-            body.localRotation = Quaternion.Slerp(body.localRotation, face, Time.deltaTime * (moving ? 12f : 3f));
+            var rot = moving ? Quaternion.LookRotation(new Vector3(delta.x, 0, delta.z).normalized) : face != Vector3.zero ? Quaternion.LookRotation(face) : Quaternion.Euler(0, 180f, 0);
+            body.localRotation = Quaternion.Slerp(body.localRotation, rot, Time.deltaTime * (moving ? 12f : 5f));
             if (anim == null) body.localPosition = new Vector3(0, moving ? Mathf.Abs(Mathf.Sin(Time.time * 14f)) * 0.08f : 0f, 0);
         }
     }

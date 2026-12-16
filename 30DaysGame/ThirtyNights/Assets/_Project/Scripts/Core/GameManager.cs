@@ -325,7 +325,7 @@ namespace ThirtyNights
         {
             "序章 1/5　你刚收到终夜通告。点发亮的「茨厂街口」走一步——你走一步，猎人也走一步。路上的「？」可以拿东西。",
             "序章 2/5　看后巷那个猎人脚下的灰色箭头，指着巷尾：那是他下一步要去的地方，不要走过去。现在按下面的「搜一搜」：花 1 步翻这里，会发出声音。",
-            "序章 3/5　五脚基那个猎人背对着你，还没发现你。从背后走过去，就能扑倒他、抢他的东西。点「五脚基」。",
+            "序章 3/5　五脚基那个猎人旁边写着「可扑倒」：他还没发现你，也没往你这边走。点「五脚基」，从背后扑倒他、抢他的东西。",
             "序章 4/5　安全屋要走够步数才开门（看地点下面的倒数）。走到「安全屋」门口。",
             "序章 5/5　门还锁着。按「在门口等」等一步，门就开了。",
         };
@@ -1127,6 +1127,8 @@ namespace ThirtyNights
         }
 
         /// <summary>下一步会被抓吗（看得见的、已经发现你的猎人要走到你这格）。</summary>
+        /// <summary>身边一格、还没发现你、下一步也不是往你这边走的猎人：可以从背后扑倒。</summary>
+        public bool CanAmbush(Hunter h) => h != null && h.alive && !h.alert && h.stun == 0 && h.type != "drone" && h.next != S.node && Map.Linked(S.node, h.at) && Visible(h) && !Numb && !S.sealedNodes.Contains(h.at);
         public Hunter Aiming => S?.hunters.FirstOrDefault(h => h.alive && h.aim && h.stun == 0);
         public bool Danger => !Deaf && S.hunters.Any(h => h.alive && h.alert && h.type != "drone" && (h.next == S.node || h.next2 == S.node) && Visible(h) && h.stun == 0);
 
