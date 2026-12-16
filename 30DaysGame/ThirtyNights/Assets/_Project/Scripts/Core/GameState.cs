@@ -61,6 +61,10 @@ namespace ThirtyNights
         // ---- 「？」类型、钥匙、开门 ----
         public List<string> qkinds = new List<string>();     // "地点:类型"（shoe 鞋 / key 钥匙 / mask 口罩 / eye 眼睛 / letter 信）
         public bool hasKey, peek, hurt;
+        public string nightType = "";          // "" 平常 / timed 限时 / siege 死守 / move 搬家
+        public bool eyeNight, spotted, safeMoved;
+        public int n0ghost, n0exp, n0frag, nCatch;
+        public List<string> nGot = new List<string>();
         public int hideStreak;                               // 连续露宿几夜了
         public int moves, maskCharges;
         // ---- 事件连锁 ----

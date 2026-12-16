@@ -357,21 +357,22 @@ namespace ThirtyNights
 
             // 第一排：鬼眼 + 今晚带的权柄（中间写功效，右上角写代价）
             var tools = new List<Choice>();
-            tools.Add(new Choice("鬼眼", gm.ToggleEye, s.eye ? "开着，走一步就闭上" : "看见藏起来的猎人和降头陷阱") { Enabled = !s.eye, Style = "eye", Cost = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}" });
+            if (s.night >= 2) tools.Add(new Choice("鬼眼", gm.ToggleEye, s.eye ? "开着，走一步就闭上" : "看见藏起来的猎人和降头陷阱") { Enabled = !s.eye, Style = "eye", Cost = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}" });
             foreach (var id in s.loadout)
             {
-                var c = GameData.Card(id); if (c.passive) continue;
+                var c = GameData.Card(id); if (c.passive || s.night < 3) continue;
                 bool used = s.usedCards.Contains(id); string cid = id;
                 tools.Add(new Choice(c.name, () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : CardShort(id))
                     { Enabled = !used, Style = "card", Cost = used ? "已用" : s.pendingCard == id ? "选目标中" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次" });
             }
             if (s.touch) tools = tools.OrderBy(_ => Random.value).ToList();
-            DockRow(dock, tools, 150);
+            if (tools.Count > 0) DockRow(dock, tools, 150);
 
             // 第二排：献祭、远行、躲到天亮
             var row2 = new List<Choice>();
             bool anySense = gm.SenseReady("hearing") || gm.SenseReady("sight") || gm.SenseReady("touch");
-            row2.Add(new Choice("献祭感官", gm.SacrificeMenu, "献出听觉/视觉/触觉，换鬼的力量") { Enabled = anySense, Style = "sense", Cost = anySense ? "鬼化+15" : "冷却中" });
+            if (s.night >= 3) row2.Add(new Choice("献祭感官", gm.SacrificeMenu, "献出听觉/视觉/触觉，换鬼的力量") { Enabled = anySense, Style = "sense", Cost = anySense ? "鬼化+15" : "冷却中" });
+            if (gm.CanFreeze) row2.Add(new Choice("捏碎碎片", gm.FragFreeze, "所有猎人停一步") { Style = "sense", Cost = $"碎片 -1（剩 {s.frags}）" });
             if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "坐夜班巴士去别的州") { Cost = "结束今晚" });
             if (gm.CanWait) row2.Add(new Choice("在门口等", gm.Wait, "等一步，附近的猎人会看到你") { Style = "plain", Cost = "1 步" });
             else row2.Add(new Choice("躲到天亮", gm.HideHere, "原地过夜，可能被找到") { Style = "plain", Cost = "露宿" });
@@ -541,7 +542,7 @@ namespace ThirtyNights
             if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
             else if (i == gm.JobNode) { extra = s.jobMap != s.map ? "坐夜车" : "今晚的事"; dot = "#FF9A3C"; }
             else if (s.qnodes.Contains(i)) { var k = gm.QKind(i); extra = k == "letter" ? (gm.LetterFrom() ?? "有人找你") : GameManager.QName(k); dot = k == "shoe" ? "#73FF80" : k == "key" ? "#FFD140" : k == "mask" ? "#EAF2FF" : k == "eye" ? "#59E6FF" : "#FF8CBF"; }
-            else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = op ? (s.hasKey ? "有钥匙，能进" : "门开了") : $"还要 {gm.DoorAt - s.moves} 步开门"; dot = op ? "#4DFF80" : "#FF4D5A"; }
+            else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = s.nightType == "timed" && !s.hasKey ? (op ? $"第 {GameManager.TimedClose} 步前要进门" : "门锁上了") : op ? (s.hasKey ? "有钥匙，能进" : "门开了") : $"还要 {gm.DoorAt - s.moves} 步开门"; dot = op ? "#4DFF80" : "#FF4D5A"; }
             else if (gm.Burnt(i)) { extra = "烧掉的便利店"; dot = "#8A8A8A"; }
             else if (gm.IsLair(i)) { extra = "猎人窝"; dot = "#FF3B4E"; }
             var pill = NewImage("Pill", rr, new Color(0.02f, 0.02f, 0.04f, me ? 0.82f : 0.62f)); pill.sprite = FX.Round; pill.type = Image.Type.Sliced; pill.pixelsPerUnitMultiplier = 2.6f; pill.raycastTarget = false;
