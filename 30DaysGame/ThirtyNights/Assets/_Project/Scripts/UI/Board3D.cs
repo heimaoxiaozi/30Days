@@ -512,6 +512,15 @@ namespace ThirtyNights
                     pulses.Add((Glow(dynRoot, mid + new Vector3(0, 0.04f, 0), 0.9f, new Color(0.7f, 0.4f, 1f, 0.5f)), mid.x));
                 }
             }
+            // 封域小组布好的符阵：紫色的圈
+            foreach (var sn in s.sealedNodes) if (sn < pts.Length) { pulses.Add((Glow(dynRoot, pts[sn] + new Vector3(0, 0.05f, 0), 1.8f, new Color(0.7f, 0.35f, 1f, 0.6f), ringTex), sn * 0.3f)); }
+            // 钉枪手在瞄准：一条红线从他指到你
+            foreach (var ah in s.hunters.Where(x => x.alive && x.aim && x.stun == 0 && gm.Visible(x)))
+            {
+                var a0 = pts[ah.at] + new Vector3(0, 0.5f, 0); var b0 = pts[s.node] + new Vector3(0, 0.5f, 0); var mid = (a0 + b0) / 2;
+                var ln = Prim(PrimitiveType.Cube, dynRoot, mid, new Vector3(0.03f, 0.03f, (b0 - a0).magnitude), new Color(1f, 0.1f, 0.15f)).transform;
+                ln.rotation = Quaternion.LookRotation(b0 - a0);
+            }
             // 无人机看得到的范围：3 格内的地点亮一圈淡红
             foreach (var dr in s.hunters.Where(x => x.alive && x.type == "drone" && x.stun == 0 && gm.Visible(x) && s.weather != "rain"))
             {
@@ -659,6 +668,10 @@ namespace ThirtyNights
                 case "thermal": return "character-female-f";
                 case "sword": return "character-soldier";
                 case "compass": return "character-female-d";
+                case "nailgun": return "character-male-c";
+                case "radar": return "Cars/van";
+                case "sealer": return "character-female-b";
+                case "aqi": return "character-male-a";
                 default: return "character-male-g";
             }
         }
@@ -680,6 +693,10 @@ namespace ThirtyNights
                 case "thermal": return new Color(0.7f, 0.85f, 1f);
                 case "sword": return new Color(0.85f, 0.7f, 0.35f);
                 case "compass": return new Color(0.75f, 0.55f, 0.95f);
+                case "nailgun": return new Color(0.45f, 0.5f, 0.75f);
+                case "radar": return new Color(0.95f, 0.95f, 1f);
+                case "sealer": return new Color(0.8f, 0.6f, 1f);
+                case "aqi": return new Color(1f, 0.6f, 0.45f);
                 default: return Color.white;
             }
         }
@@ -712,7 +729,7 @@ namespace ThirtyNights
                 if (!kitMaps.TryGetValue(folder, out cmap)) { cmap = Resources.Load<Texture2D>("Models/" + folder + "/Textures/colormap"); kitMaps[folder] = cmap; }
             }
             var rig = go.AddComponent<PawnRig>();
-            float height = 0.78f * size * (h != null && h.type == "laogui" ? 1.15f : h != null && h.type == "dog" ? 0.5f : h != null && h.type == "drone" ? 0.35f : 1f);
+            float height = 0.78f * size * (h != null && h.type == "laogui" ? 1.15f : h != null && h.type == "dog" ? 0.5f : h != null && h.type == "drone" ? 0.35f : h != null && h.type == "radar" ? 0.6f : 1f);
 
             if (prefab != null)
             {

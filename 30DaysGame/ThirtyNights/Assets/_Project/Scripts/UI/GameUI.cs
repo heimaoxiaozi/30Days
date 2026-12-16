@@ -335,6 +335,7 @@ namespace ThirtyNights
             string banner = null; Color bc = Accent;
             bool danger = gm.Danger;
             if (danger) banner = "下一步会被抓！快走，或者用权柄";
+            else if (gm.Aiming != null && gm.Visible(gm.Aiming)) banner = "钉枪在瞄准你！这一步走到他 3 格以外";
             else if (!string.IsNullOrEmpty(s.pendingCard)) { banner = $"点一个发光的地点使用「{GameData.Card(s.pendingCard).name}」· 再按一次取消"; bc = Gold; }
             else if (s.teleport) { banner = "点任何一个没有猎人的地点（安全屋除外），直接出现在那里"; bc = Purple; }
             else { var hint = gm.Hint(); if (hint != null) { banner = hint; bc = new Color(0.85f, 0.7f, 0.35f); } }
@@ -403,6 +404,11 @@ namespace ThirtyNights
                 }
                 tools.Add(new Choice(c.name, () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : CardShort(id))
                     { Enabled = !used, Style = "card", Cost = used ? "已用" : s.pendingCard == id ? "选目标中" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次" });
+            }
+            foreach (var gid in s.gear)
+            {
+                var gc = GameData.Card(gid); if (gc == null) continue; string g2 = gid;
+                tools.Add(new Choice(gc.name, () => gm.UseCard(g2), s.pendingCard == gid ? "点地图选地点" : gc.desc) { Enabled = s.pendingCard == gid || gm.CardReady(gid), Style = "eye", Cost = s.pendingCard == gid ? "选目标中" : "抢来的·一次" });
             }
             if (gm.CanFreeze) tools.Add(new Choice("捏碎碎片", gm.FragFreeze, "所有猎人停一步") { Style = "sense", Cost = $"碎片 -1（剩 {s.frags}）" });
             if (tools.Count > 0) DockRow(dock, tools, 150);
@@ -589,7 +595,12 @@ namespace ThirtyNights
             var s = gm.S; var m = gm.Map;
             string nm = m.Node(i).name;
             string who = gm.PersonAt(i), extra = null, dot = null;
-            if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
+            var downH = s.hunters.FirstOrDefault(h => h.alive && h.at == i && h.stun > 0 && gm.Visible(h));
+            var castH = s.hunters.FirstOrDefault(h => h.alive && h.at == i && h.cast > 0 && gm.Visible(h));
+            if (downH != null) { extra = $"倒地 {downH.stun}"; dot = "#9AA0AA"; }
+            else if (castH != null) { extra = $"布阵 {castH.cast}"; dot = "#C9A0FF"; }
+            else if (s.sealedNodes.Contains(i)) { extra = "符阵封住"; dot = "#C9A0FF"; }
+            else if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
             else if (i == gm.JobNode) { extra = s.jobMap != s.map ? "坐夜车" : "今晚的事"; dot = "#FF9A3C"; }
             else if (i == s.sideNode && !s.sideDone && !string.IsNullOrEmpty(s.sideText)) { extra = "小事"; dot = "#FFB86B"; }
             else if (i == s.marketNode && !s.Has($"roam{s.night}")) { extra = "流动黑市"; dot = "#C9A0FF"; }

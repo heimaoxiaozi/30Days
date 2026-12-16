@@ -661,7 +661,8 @@ namespace ThirtyNights
         // ================= 棋盘：开局 =================
 
         static readonly string[] HunterNames = { "bounty", "拾骨人", "streamer", "直播者", "agent", "特别事务署", "pozhazu", "破煞组", "laogui", "老鬼",
-            "dog", "搜犬队", "drone", "无人机", "thermal", "热成像小队", "sword", "执剑破煞官", "compass", "罗盘追魂者" };
+            "dog", "搜犬队", "drone", "无人机", "thermal", "热成像小队", "sword", "执剑破煞官", "compass", "罗盘追魂者",
+            "nailgun", "镇魂钉枪手", "radar", "鬼气雷达车", "sealer", "封域小组", "aqi", "阿七" };
         /// <summary>第一次遇到的猎人：一张简介卡。</summary>
         static readonly Dictionary<string, string> HunterIntro = new Dictionary<string, string>
         {
@@ -669,6 +670,10 @@ namespace ThirtyNights
             { "drone", "<b>无人机</b>（第 10 夜起）\n从天上看：3 格内都看得到你，地上会亮一圈红色告诉你它看多远。它抓不了人，可是一看到你，3 格内的猎人全部会追过来。\n\n<color=#7FD9A8>对策：躲进五脚基老街、树林；下雨天它飞不起来。</color>" },
             { "thermal", "<b>热成像小队</b>（第 10 夜起）\n他们看的是体温：口罩、隐身类的权柄对他们没用。\n\n<color=#7FD9A8>对策：站在水边，体温会被水盖住。</color>" },
             { "sword", "<b>执剑破煞官</b>（第 15 夜起）\n拿铜钱剑：定身符、冰封、镇煞这类定住人的东西对他没用。他走过的路会留下符网，你踩到就少 1 步。\n\n<color=#7FD9A8>对策：看清地上的紫色符网，绕路；从背后偷袭还是可以打倒他。</color>" },
+            { "nailgun", "<b>镇魂钉枪手</b>（第 20 夜起，特别事务署收容科）\n发现你以后，只要你在他 2 格内，他就会先瞄准——地上出现一条红线。下一步你还在 2 格内，就会被钉住：少 1 步。\n\n<color=#7FD9A8>对策：看到红线，马上走到 3 格以外。从背后偷袭他，可以抢到钉枪。</color>" },
+            { "radar", "<b>鬼气雷达车</b>（第 20 夜起，特别事务署收容科）\n一辆白色厢型车，一次开 2 格。你的鬼化到 50 以上，它一直知道你在哪。它只能走大路：五脚基老街和树林它进不去。\n\n<color=#7FD9A8>对策：鬼化压在 50 以下；躲进五脚基老街、树林。偷袭它可以抢到探测仪。</color>" },
+            { "sealer", "<b>封域小组</b>（第 20 夜起，特别事务署收容科）\n他们会走到你回安全屋的路上，花 2 步布下符阵。布好以后，那个地点今晚你进不去。\n\n<color=#7FD9A8>对策：看到「布阵」标签，趁他还没布完去偷袭他，阵就破了，还能抢到符阵残片。或者早点绕路。</color>" },
+            { "aqi", "<b>阿七</b>（排在名单最前面的候选人）\n普通人，可是经验很多：一直知道你在哪，一次走 2 格；路上的「？」会被他先拿走；遇到别的猎人会跟他们打起来。\n\n<color=#7FD9A8>对策：把他引到别的猎人那边，让他们互相纠缠。偷袭他可以抢到探测仪。</color>" },
             { "compass", "<b>罗盘追魂者</b>（第 15 夜起）\n他的罗盘会指向鬼气：你每次开鬼眼、献祭、用要付鬼化的权柄、捏碎碎片，他都会马上发现你，免费往你那边走 1 步。\n\n<color=#7FD9A8>对策：多用不靠鬼力的东西；站在拿督公神龛旁边，罗盘会乱转。</color>" },
         };
         bool Immune(Hunter h) => h.type == "sword";
@@ -681,7 +686,7 @@ namespace ThirtyNights
             var m = Map;
             // 一步 = 一小时：21:00 出门，9 步走到 06:00 天亮；第 15 夜起 11 步
             S.steps = 9 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0) + (S.nightType == "siege" ? 2 : 0) + (S.night >= 15 ? 2 : 0);
-            S.trail.Clear(); S.nets.Clear();
+            S.trail.Clear(); S.nets.Clear(); S.sealedNodes.Clear(); S.gear.Clear();
             S.hideMoves = 0; S.doorBonus = 0; S.restHere = -1; S.autoEscape = false; S.noTrap = false; S.fogNight = false; S.revealHidden = false; S.restHeal = false; S.fogStep = false; S.haunts.Clear();
             S.midnight = false; S.sideDone = false; S.sideNode = -1; S.sideText = ""; S.marketNode = -1;
             S.eyeNight = false; S.spotted = false; S.safeMoved = false; S.n0ghost = S.ghost; S.n0exp = S.exposure; S.n0frag = S.frags; S.nCatch = 0; S.nGot.Clear();
@@ -759,6 +764,12 @@ namespace ThirtyNights
             }
             { var dd = Bfs(S.node, null); S.timedClose = S.safes.Count > 0 && dd[S.safes[0]] > 0 ? dd[S.safes[0]] + 1 : 4; }
             if (SenseLoss() is string loss) Log("<color=#B9A6FF>" + loss + "</color>");
+            if (m.id == "kl" && (S.night == 22 || S.night == 26 || S.night == 29))
+            {
+                var dq = Bfs(S.node, null);
+                int sp = Enumerable.Range(0, m.nodes.Length).Where(i => m.On(i) && dq[i] >= 4 && !S.safes.Contains(i) && !S.hunters.Any(h => h.at == i)).OrderByDescending(i => dq[i]).ThenBy(_ => rng.Next()).DefaultIfEmpty(-1).First();
+                if (sp >= 0) { S.hunters.Add(new Hunter { type = "aqi", name = "阿七", at = sp, alert = true }); Log("<color=#FF9A3C>阿七今晚也出来了。他知道你在哪。</color>"); }
+            }
             if (Lockdown || S.alertStart) foreach (var h in S.hunters) h.alert = true;
             else if (S.weather == "fireworks") foreach (var h in S.hunters) if (!h.nemesis) h.alert = false;
             foreach (var h in S.hunters) h.next = ComputeNext(h);
@@ -803,6 +814,7 @@ namespace ThirtyNights
             if (S.night >= 6) pool.Add("agent");
             if (S.night >= 10) { pool.Add("pozhazu"); pool.Add("dog"); pool.Add("drone"); pool.Add("thermal"); }
             if (S.night >= 15) { pool.Add("sword"); pool.Add("compass"); }
+            if (S.night >= 20) { pool.Add("nailgun"); pool.Add("radar"); pool.Add("sealer"); }
             if (S.night >= 20 && !laogui && !S.Has("老鬼中计") && rng.Next(100) < 30) { laogui = true; return "laogui"; }
             return pool[rng.Next(pool.Count)];
         }
@@ -852,6 +864,8 @@ namespace ThirtyNights
         {
             var s = h != null && h.alert ? new HashSet<int>() : new HashSet<int>(S.safes);
             if (S.blocked >= 0) s.Add(S.blocked);
+            if (h != null && h.type == "radar")   // 雷达车只能走大路
+                for (int i = 0; i < Map.nodes.Length; i++) if (GameData.HasTag(Map, i, "shophouse") || GameData.HasTag(Map, i, "trees")) s.Add(i);
             return s;
         }
 
@@ -897,6 +911,7 @@ namespace ThirtyNights
             h.next2 = -1; h.guarding = false;
             if (!h.alive || h.stun > 0) return h.at;
             if (h.rest) return h.at;   // 刚冲刺完，喘一口气
+            if (h.cast > 0) return h.at;  // 封域小组在布阵
             if (h.type == "agent" && !h.alert && S.hour % 2 == 0) return h.at; // 特别事务署慢慢地搜
             var avoid = HunterBlocked(h);
             int target = -1;
@@ -917,7 +932,7 @@ namespace ThirtyNights
                 var p = PathTo(h.at, target, avoid);
                 if (p.Count > 1 && !avoid.Contains(p[1]))
                 {
-                    if (h.sprint && !h.guarding && target == S.node && p.Count > 2 && !avoid.Contains(p[2])) h.next2 = p[2];
+                    if ((h.sprint || h.type == "radar" || h.type == "aqi") && !h.guarding && target == S.node && p.Count > 2 && !avoid.Contains(p[2])) h.next2 = p[2];
                     return p[1];
                 }
                 return h.at;
@@ -960,6 +975,7 @@ namespace ThirtyNights
         }
 
         /// <summary>下一步会被抓吗（看得见的、已经发现你的猎人要走到你这格）。</summary>
+        public Hunter Aiming => S?.hunters.FirstOrDefault(h => h.alive && h.aim && h.stun == 0);
         public bool Danger => !Deaf && S.hunters.Any(h => h.alive && h.alert && h.type != "drone" && (h.next == S.node || h.next2 == S.node) && Visible(h) && h.stun == 0);
 
         void Log(string s) { S.log.Add(s); if (S.log.Count > 6) S.log.RemoveAt(0); }
@@ -987,7 +1003,7 @@ namespace ThirtyNights
             if (S == null || S.phase != "board" || Current != null) return false;
             if (!string.IsNullOrEmpty(S.pendingCard)) return CardTargetOk(S.pendingCard, i);
             if (S.teleport) return i != S.node && !S.safes.Contains(i) && !S.hunters.Any(h => h.alive && h.at == i);
-            return Map.Linked(S.node, i);
+            return Map.Linked(S.node, i) && !S.sealedNodes.Contains(i);
         }
 
         public void Tap(int i)
@@ -1035,9 +1051,11 @@ namespace ThirtyNights
                     else if (!h.alert && h.next != from && !Numb)
                     {
                         // 从背后偷袭：他倒地两回合，附近的猎人会听到声音围过来
-                        h.stun = 2; h.alert = true; h.next = h.at; AddExposure(5);
+                        h.stun = 3; h.alert = false; h.sprint = false; h.chase = 0; h.cast = -1; h.aim = false; h.next = h.at; AddExposure(5);
+                        string loot = GearFrom(h.type);
+                        if (loot != null && !S.gear.Contains(loot)) { S.gear.Add(loot); Log($"<color=#FFC857>你从{h.name}身上抢到「{GameData.Card(loot).name}」，可以用一次。</color>"); }
                         bool frag = Map.id == "penang" || rng.Next(2) == 0; if (frag) S.frags++;   // 槟城：偷袭一定抢到碎片
-                        Log($"<color=#FFC857>你从背后扑倒了{h.name}。{(frag ? "从他身上摸出一张契约碎片。" : "他身上什么都没有。")}他会倒在地上两回合。</color>");
+                        Log($"<color=#FFC857>你从背后扑倒了{h.name}。{(frag ? "从他身上摸出一张契约碎片。" : "他身上什么都没有。")}你还能走 2 步他才爬得起来，而且他起来会晕，不知道你跑去哪。</color>");
                         var dA = Bfs(i, null);
                         foreach (var o in S.hunters.Where(o => o != h && o.alive && dA[o.at] >= 0 && dA[o.at] <= 2)) { o.lured = i; o.lureTurns = 3; }
                         if (S.hunters.Any(o => o != h && o.alive && o.lured == i)) Log("<color=#FF3B4E>扭打的声音传开了。附近的猎人正往这里赶。</color>");
@@ -1146,7 +1164,8 @@ namespace ThirtyNights
             foreach (var h in S.hunters.Where(x => x.alive))
             {
                 if (h.stun > 0) { h.stun--; h.chase = 0; h.sprint = false; h.rest = false; continue; }
-                bool resting = h.rest, sprinting = h.sprint && h.next2 >= 0, chasing = h.alert && h.lured < 0 && S.decoy < 0 && !h.guarding;
+                bool fast = h.type == "radar" || h.type == "aqi";
+                bool resting = h.rest, sprinting = (h.sprint || fast) && h.next2 >= 0, chasing = h.alert && h.lured < 0 && S.decoy < 0 && !h.guarding;
                 int n = h.next >= 0 ? h.next : ComputeNext(h);
                 if (HunterBlocked(h).Contains(n)) n = h.at;
                 h.prev = h.at; h.at = n;
@@ -1156,12 +1175,18 @@ namespace ThirtyNights
                     if (Visible(h)) Log($"<color=#FF3B4E>{h.name}突然冲了两步！</color>");
                 }
                 if (resting) h.rest = false;
-                else if (sprinting) { h.sprint = false; h.rest = true; h.chase = 0; }
+                else if (sprinting) { if (!fast) { h.sprint = false; h.rest = true; h.chase = 0; } }
                 else if (chasing) { if (++h.chase >= 3) h.sprint = true; }
                 else { h.chase = 0; h.sprint = false; }
                 h.next2 = -1;
                 if (h.lureTurns > 0 && --h.lureTurns == 0) h.lured = -1;
                 if (S.decoy >= 0 && h.at == S.decoy) { Log($"{h.name}一刀砍在纸人身上。纸人烧起来了。"); S.decoy = -1; }
+                if (h.type == "aqi")
+                {
+                    if (S.qnodes.Contains(h.at)) { S.qnodes.Remove(h.at); if (Visible(h)) Log($"<color=#FF9A3C>阿七先你一步，拿走了{Map.Node(h.at).name}的东西。</color>"); }
+                    var o = S.hunters.FirstOrDefault(x => x != h && x.alive && x.stun == 0 && x.at == h.at && x.type != "drone");
+                    if (o != null) { o.stun = 2; h.stun = 2; o.next = o.at; h.next = h.at; Log($"<color=#FF9A3C>阿七和{o.name}在{Map.Node(h.at).name}撞上了，两个人扭打起来。</color>"); }
+                }
                 if (h.type == "sword" && h.prev != h.at) { int nk = GameState.TrapKey(h.prev, h.at); if (!S.nets.Contains(nk)) S.nets.Add(nk); }
                 if (h.at == S.node && caught == null && !(cave && !h.alert) && h.type != "drone") caught = h;
             }
@@ -1217,6 +1242,33 @@ namespace ThirtyNights
                         foreach (var o in S.hunters) o.alert = true; AddExposure(10);
                         Log("<color=#FF3B4E>直播者对着你开了直播。全城的猎人都看到了。</color>");
                     }
+                }
+            }
+            // 雷达车：鬼化 50 以上，它一直知道你在哪
+            foreach (var h in S.hunters.Where(x => x.alive && x.type == "radar" && !x.alert && S.ghost >= 50 && x.stun == 0)) { h.alert = true; Log("<color=#FF3B4E>鬼气雷达车的屏幕亮了：你的鬼气太重，它锁定了你。</color>"); }
+            // 钉枪手：先瞄准，下一步你还在 2 格内就开枪
+            foreach (var h in S.hunters.Where(x => x.alive && x.type == "nailgun" && x.stun == 0))
+            {
+                int dd = d[h.at];
+                if (h.aim)
+                {
+                    h.aim = false;
+                    if (dd >= 0 && dd <= 2) { S.steps = Mathf.Max(0, S.steps - 1); Sfx("hit_sharp"); Log("<color=#FF3B4E>砰——一根镇魂钉钉进你的影子。你的脚动不了。少 1 步。</color>"); }
+                    else Log("钉子打在你刚才站的地方。你躲开了。");
+                }
+                else if (h.alert && dd >= 0 && dd <= 2) { h.aim = true; Log("<color=#FF3B4E>镇魂钉枪手举枪瞄准你！下一步走到 3 格以外。</color>"); }
+            }
+            // 封域小组：走到你回家的路上布阵
+            foreach (var h in S.hunters.Where(x => x.alive && x.type == "sealer" && x.stun == 0))
+            {
+                if (h.cast > 0)
+                {
+                    if (--h.cast == 0) { if (!S.sealedNodes.Contains(h.at)) S.sealedNodes.Add(h.at); h.cast = -2; Log($"<color=#C9A0FF>封域小组在{Map.Node(h.at).name}布好了符阵。今晚你进不去那里了。</color>"); }
+                }
+                else if (h.cast == -1 && S.safes.Count > 0 && h.at != S.safes[0] && h.at != S.node)
+                {
+                    var home = PathTo(S.node, S.safes[0], new HashSet<int>());
+                    if (home.Contains(h.at) && Dist(h.at, S.safes[0]) <= 2) { h.cast = 2; Log($"<color=#C9A0FF>封域小组停在{Map.Node(h.at).name}，开始布符阵（还要 2 步）。</color>"); }
                 }
             }
             foreach (var h in S.hunters) h.next = ComputeNext(h);
@@ -1307,7 +1359,8 @@ namespace ThirtyNights
             }
             return null;
         }
-        public bool CardReady(string id) => S.loadout.Contains(id) && !GameData.Card(id).passive && c_UsesLeft(id) > 0 && CardBlock(id) == null;
+        public bool CardReady(string id) => (S.loadout.Contains(id) || S.gear.Contains(id)) && !GameData.Card(id).passive && c_UsesLeft(id) > 0 && CardBlock(id) == null;
+        string GearFrom(string type) => type switch { "sword" => "gear_sword", "compass" => "gear_compass", "nailgun" => "gear_nail", "radar" => "gear_scan", "sealer" => "gear_seal", "aqi" => "gear_scan", _ => null };
 
         public void UseCard(string id)
         {
@@ -1334,6 +1387,7 @@ namespace ThirtyNights
         void UseAbility(CardDef c, int target)
         {
             S.usedCards.Add(c.id); AddGhost(CardGhost(c.id));
+            if (S.gear.Contains(c.id)) { S.gear.Remove(c.id); S.usedCards.RemoveAll(x => x == c.id); }
             if (CardGhost(c.id) > 0) CompassPing();
             if (c.rarity == "传说") S.Flag("legend:" + c.id);
             var parts = new List<string>();
@@ -1350,6 +1404,7 @@ namespace ThirtyNights
                     case "seeTraps": S.glimpseTraps = true; break;
                     case "revealHidden": S.revealHidden = true; break;
                     case "stun": foreach (var h in Stunnable().Where(h => d[h.at] >= 0 && d[h.at] <= a1)) { h.stun = Mathf.Max(h.stun, a2); h.next = h.at; h.sprint = false; } break;
+                    case "stunAny": foreach (var h in Alive().Where(h => h.at == target)) { h.stun = Mathf.Max(h.stun, a1); h.next = h.at; h.sprint = false; h.aim = false; } break;
                     case "stunT": foreach (var h in Stunnable().Where(h => h.at == target)) { h.stun = Mathf.Max(h.stun, a1); h.next = h.at; h.sprint = false; } break;
                     case "areaStun": { var dt = Bfs(target, null); foreach (var h in Stunnable().Where(h => dt[h.at] >= 0 && dt[h.at] <= 1)) { h.stun = Mathf.Max(h.stun, a1); h.next = h.at; } } break;
                     case "loop": foreach (var h in Alive().Where(h => h.at == target)) { h.lured = h.at; h.lureTurns = a1; h.alert = true; } break;
@@ -1708,7 +1763,11 @@ namespace ThirtyNights
                        $"\n\n<color=#8B93A3>生命 {S.life}/{S.maxLife} · 鬼化 {S.ghost} · 暴露 {S.exposure} · 契约碎片 {S.frags}</color>" };
             if (safe)
             {
-                if (!S.Has($"draft{S.night}") && GameData.Pool.Count > 0) p.Choices.Add(new Choice("规约屋：拿一个权柄", DraftPage, "三选一；拿到已经有的就强化") { Style = "card" });
+                if (!S.Has($"draft{S.night}") && GameData.Pool.Count > 0)
+                {
+                    bool free = S.jobDone;
+                    p.Choices.Add(new Choice("规约屋：拿一个权柄", DraftPage, free ? "今晚的事办完了：免费三选一" : $"今晚的事没办完：要付 1 片碎片（你有 {S.frags}）") { Style = "card", Enabled = free || S.frags >= 1 });
+                }
                 var fz = AvailFusions();
                 if (fz.Count > 0) p.Choices.Add(new Choice("融合权柄", FusionPage, $"有 {fz.Count} 个可以融合") { Style = "sense" });
                 p.Choices.Add(new Choice("改写契约", ContractPage, S.frags > 0 ? $"你有 {S.frags} 张契约碎片" : "还没有契约碎片") { Enabled = true });
@@ -1745,24 +1804,26 @@ namespace ThirtyNights
         void DraftPage()
         {
             S.Flag($"draft{S.night}");
-            var pool = GameData.Pool.Where(c => !c.fused && S.Lv(c.id) < 2 && !(c.rarity == "传说" && (S.cards.Contains(c.id) || S.night < 10))).ToList();
+            if (!S.jobDone) { S.frags--; Toast = "付了 1 片碎片"; }
+            // 传说只从剧情拿；装备只从猎人身上抢
+            var pool = GameData.Pool.Where(c => !c.fused && S.Lv(c.id) < 2 && c.rarity != "传说" && c.rarity != "装备").ToList();
             var pick = new List<CardDef>();
             for (int k = 0; k < 3 && pool.Count > 0; k++)
             {
                 int tot = pool.Sum(c => RarityW.TryGetValue(c.rarity, out var w) ? w : 10), r = rng.Next(tot);
                 foreach (var c in pool) { r -= RarityW.TryGetValue(c.rarity, out var w) ? w : 10; if (r < 0) { pick.Add(c); pool.Remove(c); break; } }
             }
-            var p = new Page { Title = "规约屋", Body = "凌晨的规约屋只亮着一盏油灯。柜台上摆着三张发黄的契纸，每一张写着一种「鬼的力量」。\n\n拿一张。拿到已经有的，就是把它练得更熟（鬼化代价 -1；再一次，每晚多用一次）。" };
+            var p = new Page { Title = "规约屋", Body = "凌晨的规约屋只亮着一盏油灯。柜台上摆着三张发黄的契纸，每一张写着一种「鬼的力量」。\n\n拿一张。拿到已经有的，就是把它练得更熟（鬼化代价 -1；再一次，每晚多用一次）——强化要多付 1 片碎片。" };
             foreach (var c in pick)
             {
                 var cc = c; bool own = S.cards.Contains(c.id);
                 string sub = $"{c.rarity} · {c.kind}{(string.IsNullOrEmpty(c.tag) ? "" : " · 要站在" + GameData.TagName[c.tag])}\n{c.desc}\n弱点：{c.weak}";
                 p.Choices.Add(new Choice((own ? "强化 " : "") + c.name + (own ? $" +{S.Lv(c.id) + 1}" : ""), () =>
                 {
-                    if (S.cards.Contains(cc.id)) { S.SetLv(cc.id, S.Lv(cc.id) + 1); Toast = $"「{cc.name}」强化了"; }
+                    if (S.cards.Contains(cc.id)) { S.frags--; S.SetLv(cc.id, S.Lv(cc.id) + 1); Toast = $"「{cc.name}」强化了（碎片 -1）"; }
                     else { GainCard(cc.id); Toast = $"拿到权柄「{cc.name}」"; }
                     RestPage(true);
-                }, sub) { Style = cc.rarity == "传说" ? "sense" : cc.rarity == "稀有" ? "eye" : "card" });
+                }, sub + (own ? $"\n强化要付 1 片碎片（你有 {S.frags}）" : "")) { Style = cc.rarity == "稀有" ? "eye" : "card", Enabled = !own || S.frags >= 1 });
             }
             p.Choices.Add(new Choice("今晚不拿", () => RestPage(true)));
             Show(p);

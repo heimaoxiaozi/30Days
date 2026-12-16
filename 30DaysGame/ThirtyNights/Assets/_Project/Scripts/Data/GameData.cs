@@ -141,6 +141,13 @@ namespace ThirtyNights
                 Fusions.Add(f);
                 Pool.Add(new CardDef { id = f.id, name = f.name, desc = f.desc, passive = f.passive, target = !string.IsNullOrEmpty(f.tgt), ghost = 0, rarity = "融合", kind = "融合", eff = f.eff, tgt = f.tgt ?? "", uses = 1, fused = true });
             }
+            // 从猎人身上抢来的装备：用一次就没了
+            void G(string id, string name, string desc, string eff, string tgt = "") => Pool.Add(new CardDef { id = id, name = name, desc = desc, eff = eff, tgt = tgt, target = tgt != "", rarity = "装备", kind = "装备", uses = 1, pool = true });
+            G("gear_nail", "钉枪", "钉住 2 格内一个猎人 3 步（拿铜钱剑的也一样）。", "stunAny:3", "hunter2");
+            G("gear_scan", "探测仪", "这一步看得见所有猎人和他们要去哪里。", "seeAll;revealHidden");
+            G("gear_seal", "符阵残片", "封住一个相邻的路口，今晚猎人进不去。", "blockT", "adj");
+            G("gear_sword", "铜钱剑", "身边 1 格内的猎人全部定住 2 步。", "stun:1:2");
+            G("gear_compass", "罗盘", "看清所有猎人，包括藏起来的破煞组。", "seeAll;revealHidden");
         }
 
         public static readonly ClauseDef[] Clauses =
