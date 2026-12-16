@@ -452,7 +452,7 @@ namespace ThirtyNights
             S.steps = 6 + (S.rewritten.Contains("steps") ? 2 : 0) + (S.HasCard("bike") ? 1 : 0);
             S.hour = 21; S.eye = false; S.usedCards.Clear(); S.blocked = -1; S.decoy = -1; S.decoyTurns = 0;
             S.touchCharge = false; S.glimpseTraps = false; S.hearing = false; S.sight = false; S.touch = false; S.teleport = false; S.pendingCard = "";
-            S.log.Clear(); S.cut.Clear(); S.seenTonight.Clear(); S.didSomething = false;
+            S.log.Clear(); S.cut.Clear(); S.seenTonight.Clear(); S.didSomething = false; S.maskUsed = false;
 
             for (int tries = 0; tries < 40; tries++)
             {
@@ -677,19 +677,42 @@ namespace ThirtyNights
                 {
                     S.cut.Add(key);
                     if (S.eye || S.glimpseTraps || S.HasCard("copper")) Log("路中间埋着一个降头瓮。你绕过去，一脚把它踢翻。");
-                    else { S.life--; Log("<color=#FF3B4E>你踩碎了埋在路上的降头瓮。一股黑气缠上脚踝。生命 -1。</color>"); }
+                    else
+                    {
+                        S.life--; Log("<color=#FF3B4E>你踩碎了埋在路上的降头瓮。一股黑气缠上脚踝。生命 -1。</color>");
+                        // 瓮碎的声音会把附近的猎人叫过来
+                        var dT = Bfs(i, null); bool any = false;
+                        foreach (var x in S.hunters.Where(x => x.alive && !x.alert && dT[x.at] >= 0 && dT[x.at] <= 1)) { x.alert = true; any = true; }
+                        if (any) Log("<color=#FF3B4E>瓮碎的声音传得很远。附近的猎人都朝你这边看过来了。</color>");
+                    }
                 }
                 var h = S.hunters.FirstOrDefault(x => x.alive && x.at == i);
-                if (h != null)
+                if (h != null && h.stun > 0 && !S.touchCharge)
+                    Log($"{h.name}还倒在地上。你从他身边跨了过去。");
+                else if (h != null)
                 {
-                    if (!h.alert || S.touchCharge)
+                    if (S.touchCharge)
                     {
                         S.touchCharge = false; h.alive = false; S.frags++; AddExposure(5);
-                        Log($"<color=#FFC857>你从背后扑倒了{h.name}，从他身上摸出一张契约碎片。</color>");
-                        Did();
-                        Sfx("hit_dull");
+                        Log($"<color=#FFC857>你的手碰到{h.name}的那一刻，他整个人软了下去。你从他身上摸出一张契约碎片。</color>");
+                        Did(); Sfx("hit_dull");
                     }
-                    else { S.steps--; S.hour++; StartCatch(h); return; }
+                    else if (!h.alert && h.next != from)
+                    {
+                        // 从背后偷袭：他倒地两回合，附近的猎人会听到声音围过来
+                        h.stun = 2; h.alert = true; h.next = h.at; AddExposure(5);
+                        bool frag = rng.Next(2) == 0; if (frag) S.frags++;
+                        Log($"<color=#FFC857>你从背后扑倒了{h.name}。{(frag ? "从他身上摸出一张契约碎片。" : "他身上什么都没有。")}他会倒在地上两回合。</color>");
+                        var dA = Bfs(i, null);
+                        foreach (var o in S.hunters.Where(o => o != h && o.alive && dA[o.at] >= 0 && dA[o.at] <= 2)) { o.lured = i; o.lureTurns = 3; }
+                        if (S.hunters.Any(o => o != h && o.alive && o.lured == i)) Log("<color=#FF3B4E>扭打的声音传开了。附近的猎人正往这里赶。</color>");
+                        Did(); Sfx("hit_dull");
+                    }
+                    else
+                    {
+                        if (!h.alert) { h.alert = true; Log($"<color=#FF3B4E>{h.name}正朝你这边走过来，你们撞了个正着。</color>"); }
+                        S.steps--; S.hour++; StartCatch(h); return;
+                    }
                 }
             }
             else Log("你的身体碎成黑雾，又在别处聚起来。");
@@ -743,16 +766,23 @@ namespace ThirtyNights
             if (S.decoyTurns > 0 && --S.decoyTurns == 0) S.decoy = -1;
             if (caught != null) { StartCatch(caught); return true; }
 
-            int range0 = S.HasCard("mask") ? 0 : 1;
+            bool maskOn = S.HasCard("mask") && !S.maskUsed;
             var kind = Map.Node(S.node).kind;
             var d = Bfs(S.node, null);
             foreach (var h in S.hunters.Where(x => x.alive && !x.alert && x.lured < 0))
             {
-                int r = Mathf.Min(range0, h.NoticeRange);
-                if (h.type == "agent") r = Mathf.Max(r, S.HasCard("mask") ? 1 : 2);
+                int r = Mathf.Min(1, h.NoticeRange);
+                if (h.type == "agent") r = Mathf.Max(r, 2);
                 if (S.weather == "rain") r--;
                 if (kind == "crowd") r = 0;
                 if (kind == "cave") r = -1;
+                if (d[h.at] >= 0 && d[h.at] <= r && maskOn)
+                {
+                    // 口罩每夜只能挡一次
+                    S.maskUsed = true; maskOn = false;
+                    Log($"{h.name}看了你一眼，没认出来。口罩今晚已经被看过了，下次就挡不住了。");
+                    continue;
+                }
                 if (d[h.at] >= 0 && d[h.at] <= r)
                 {
                     h.alert = true; AddExposure(5);
@@ -905,7 +935,7 @@ namespace ThirtyNights
             if (ok) { AddExposure(5); Log($"你屏住呼吸。{h?.name}从你身边走了过去。"); }
             else
             {
-                S.life -= 2; Log($"<color=#FF3B4E>{h?.name}一把抓住你。你挣脱跑开，可是挨了一顿。生命 -2。</color>");
+                S.life -= 2; AddExposure(12); Log($"<color=#FF3B4E>{h?.name}一把抓住你。你挣脱跑开，可是挨了一顿，还被拍了照。生命 -2，暴露 +12。</color>");
                 if (S.life <= 0) { Death(h); return; }
             }
             foreach (var x in S.hunters) x.next = ComputeNext(x);

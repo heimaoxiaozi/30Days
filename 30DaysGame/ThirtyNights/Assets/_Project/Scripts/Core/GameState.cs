@@ -56,6 +56,7 @@ namespace ThirtyNights
         public List<string> seenTonight = new List<string>();
 
         // ---- 今晚的城市：封路、临时通道、天气、流言、猎人窝 ----
+        public bool maskUsed;                                // 口罩今晚挡过一次了
         public int layout;                                   // 外州用哪一种连法
         public List<int> closedEdges = new List<int>(), extraEdges = new List<int>();
         public List<string> cityNews = new List<string>();

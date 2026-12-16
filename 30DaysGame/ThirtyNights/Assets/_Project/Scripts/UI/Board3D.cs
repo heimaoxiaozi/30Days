@@ -430,7 +430,7 @@ namespace ThirtyNights
                     pulses.Add((ring, i * 0.7f));
                     // 减法版：只有这一步走得到的路才亮
                     if (Clean && m.edges.Any(e => (e[0] == s.node && e[1] == i) || (e[1] == s.node && e[0] == i)))
-                        Road(dynRoot, pts[s.node], pts[i], 0.07f, new Color(0.85f, 0.92f, 1f), 0.04f);
+                        FlowArrows(pts[s.node], pts[i], new Color(0.3f, 0.95f, 0.85f), 2, 1.25f);   // 你能走的路：青色箭头往外流
                 }
             }
 
@@ -445,18 +445,7 @@ namespace ThirtyNights
                 var a = pts[h.at]; var b = pts[h.next];
                 var col = h.alert ? new Color(1f, 0.2f, 0.28f) : new Color(0.75f, 0.75f, 0.8f);
                 // 会动的箭头：一个个「>」从猎人身上流向他下一步要去的地方
-                var rot = Quaternion.LookRotation((b - a).normalized);
-                for (int k = 0; k < 3; k++)
-                {
-                    var arrow = new GameObject("Arrow").transform; arrow.SetParent(dynRoot, false); arrow.gameObject.layer = Layer; arrow.localRotation = rot;
-                    for (int side = -1; side <= 1; side += 2)
-                    {
-                        var arm = Prim(PrimitiveType.Cube, arrow, new Vector3(side * 0.07f, 0, -0.05f), new Vector3(0.05f, 0.03f, 0.2f), col).transform;
-                        arm.localRotation = Quaternion.Euler(0, -side * 40f, 0);
-                    }
-                    var gl = Glow(arrow, Vector3.zero, 0.5f, new Color(col.r, col.g, col.b, 0.55f)); gl.localRotation = Quaternion.Euler(90, 0, 0);
-                    flows.Add((arrow, a + new Vector3(0, 0.07f, 0), b + new Vector3(0, 0.07f, 0), k / 3f));
-                }
+                FlowArrows(a, b, col, 3, 1.5f);
             }
 
             // 棋子（持久的，走路时平滑移动）
@@ -717,6 +706,24 @@ namespace ThirtyNights
             for (int k = 0; k < 4; k++)
                 Glow(parent, p + new Vector3(-0.45f + k * 0.05f, 0.5f + k * 0.35f, 0.35f), 0.5f + k * 0.25f, new Color(0.05f, 0.04f, 0.05f, 0.55f - k * 0.1f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
             pulses.Add((Glow(parent, p + new Vector3(-0.45f, 0.03f, 0.35f), 0.9f, new Color(1f, 0.4f, 0.1f, 0.5f)), 0.7f));
+        }
+
+        /// <summary>一串会流动的「>」箭头，从 a 流向 b。</summary>
+        void FlowArrows(Vector3 a, Vector3 b, Color col, int count, float size)
+        {
+            var rot = Quaternion.LookRotation((b - a).normalized);
+            for (int k = 0; k < count; k++)
+            {
+                var arrow = new GameObject("Arrow").transform; arrow.SetParent(dynRoot, false); arrow.gameObject.layer = Layer; arrow.localRotation = rot;
+                var body = new GameObject("Shape").transform; body.SetParent(arrow, false); body.localScale = Vector3.one * size; body.gameObject.layer = Layer;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var arm = Prim(PrimitiveType.Cube, body, new Vector3(side * 0.07f, 0, -0.05f), new Vector3(0.06f, 0.03f, 0.22f), col).transform;
+                    arm.localRotation = Quaternion.Euler(0, -side * 40f, 0);
+                }
+                var gl = Glow(body, Vector3.zero, 0.55f, new Color(col.r, col.g, col.b, 0.55f)); gl.localRotation = Quaternion.Euler(90, 0, 0);
+                flows.Add((arrow, a + new Vector3(0, 0.08f, 0), b + new Vector3(0, 0.08f, 0), k / (float)count));
+            }
         }
 
         readonly List<(Transform tr, Vector3 a, Vector3 b, float ph)> flows = new List<(Transform, Vector3, Vector3, float)>();

@@ -91,7 +91,7 @@ namespace ThirtyNights
         {
             new CardDef("decoy", "纸人替身", "放下一个纸人。两回合内，发现你的猎人会去追纸人。", target: false, ghost: 0),
             new CardDef("glimpse", "阴视", "免费看一眼鬼眼，今晚的降头陷阱一直看得见。", ghost: 0),
-            new CardDef("mask", "鸭舌帽和口罩", "被动：猎人要走到你同一格才会发现你。", passive: true),
+            new CardDef("mask", "鸭舌帽和口罩", "被动：每夜第一次被身边的猎人看到时，他认不出你。之后就挡不住了。", passive: true),
             new CardDef("seal", "镇煞符", "贴一张符：身边一格内的猎人定住两回合。", ghost: 1),
             new CardDef("block", "封路符", "选一个相邻的地点，今晚猎人进不去。", target: true, ghost: 0),
             new CardDef("bell", "引魂铃", "选两格内的一个地点摇铃。所有猎人忘了你，跑去那里查看两回合。", target: true, ghost: 2),
