@@ -452,7 +452,10 @@ namespace ThirtyNights
             rowGo.transform.SetParent(parent, false);
             rowGo.GetComponent<LayoutElement>().minHeight = h;
             var hl = rowGo.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 16; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
-            foreach (var c in items) DockButton(rowGo.transform, c);
+            // 每个按钮大约多宽（画面 1080 宽，左右各留一点，按钮之间 16）：说明文字放得下就一行
+            float bw = (root.rect.width > 10 ? root.rect.width : 1080f) - 48f;
+            float each = (bw - 16f * (items.Count - 1)) / Mathf.Max(1, items.Count);
+            foreach (var c in items) DockButton(rowGo.transform, c, each);
         }
 
         static string OneLine(string label) => label.StartsWith("鬼眼") ? "看见猎人和陷阱" : label.Contains("纸人") ? "骗走追你的人" : label.Contains("阴视") ? "免费看陷阱"
@@ -502,7 +505,7 @@ namespace ThirtyNights
         }
 
         /// <summary>立体按钮：黑漆底、铜色回纹框（Kenney Fantasy UI Borders）、底下一层厚度；图标和字放中间。</summary>
-        void DockButton(Transform parent, Choice c)
+        void DockButton(Transform parent, Choice c, float btnW = 480f)
         {
             Color acc = c.Style == "eye" ? Accent : c.Style == "card" ? Gold : c.Style == "sense" ? Purple : new Color(0.55f, 0.6f, 0.7f);
             bool on = c.Enabled;
@@ -572,9 +575,11 @@ namespace ThirtyNights
                 string sub = BtnStyle != "" ? (OneLine(c.Label) ?? c.Sub) : c.Sub;
                 if (BtnStyle != "" && (c.Sub.StartsWith("开着") || c.Sub.StartsWith("点地图"))) sub = c.Sub;
                 var tg = NewText("Tag", col, 26, tc, TextAnchor.MiddleLeft); tg.text = sub; tg.horizontalOverflow = HorizontalWrapMode.Wrap; tg.lineSpacing = 1.05f;
-                wTag = Mathf.Min(tg.preferredWidth, Mathf.Max(wName, 170f));
+                // 按钮扣掉圆形图标（58）、间隔（14）、两边留白，剩下的都给说明文字
+                float avail = Mathf.Max(170f, btnW - 58f - 14f - 70f);
+                wTag = Mathf.Min(tg.preferredWidth + 4f, avail);
             }
-            var cle = col.gameObject.AddComponent<LayoutElement>(); cle.preferredWidth = Mathf.Min(Mathf.Max(wName, wTag), 520f);
+            var cle = col.gameObject.AddComponent<LayoutElement>(); cle.preferredWidth = Mathf.Min(Mathf.Max(wName, wTag), Mathf.Max(170f, btnW - 58f - 14f - 70f));
 
             // 右上角：代价
             if (!string.IsNullOrEmpty(c.Cost))
