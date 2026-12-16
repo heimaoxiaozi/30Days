@@ -503,6 +503,20 @@ namespace ThirtyNights
                 int key = GameState.TrapKey(e[0], e[1]);
                 if (s.traps.Contains(key) && !s.cut.Contains(key) && gm.TrapVisible(key))
                     Trap(dynRoot, (pts[e[0]] + pts[e[1]]) / 2, pts[e[1]] - pts[e[0]]);
+                // 执剑破煞官的符网：紫色的网格横在路上
+                if (s.nets.Contains(key))
+                {
+                    var mid = (pts[e[0]] + pts[e[1]]) / 2; var dir = (pts[e[1]] - pts[e[0]]).normalized; var side = Vector3.Cross(Vector3.up, dir);
+                    for (int k = -1; k <= 1; k++)
+                        Prim(PrimitiveType.Cube, dynRoot, mid + dir * (k * 0.12f) + new Vector3(0, 0.06f, 0), new Vector3(0.02f, 0.02f, 0.5f), new Color(0.75f, 0.45f, 1f)).transform.rotation = Quaternion.LookRotation(side);
+                    pulses.Add((Glow(dynRoot, mid + new Vector3(0, 0.04f, 0), 0.9f, new Color(0.7f, 0.4f, 1f, 0.5f)), mid.x));
+                }
+            }
+            // 无人机看得到的范围：3 格内的地点亮一圈淡红
+            foreach (var dr in s.hunters.Where(x => x.alive && x.type == "drone" && x.stun == 0 && gm.Visible(x) && s.weather != "rain"))
+            {
+                var dd = gm.Bfs(dr.at, null);
+                for (int i = 0; i < pts.Length; i++) if (m.On(i) && dd[i] >= 0 && dd[i] <= 3) Glow(dynRoot, pts[i] + new Vector3(0, 0.03f, 0), 1.3f, new Color(1f, 0.15f, 0.2f, 0.22f), ringTex);
             }
 
             for (int i = 0; i < pts.Length; i++)
@@ -629,7 +643,7 @@ namespace ThirtyNights
         }
 
         static readonly Dictionary<string, GameObject> modelCache = new Dictionary<string, GameObject>();
-        static Texture2D colormap;
+        static Texture2D colormap; static readonly Dictionary<string, Texture2D> kitMaps = new Dictionary<string, Texture2D>();
 
         static string ModelFor(bool player, Hunter h)
         {
@@ -640,6 +654,11 @@ namespace ThirtyNights
                 case "agent": return "character-male-c";
                 case "pozhazu": return "character-soldier";
                 case "laogui": return "character-male-b";
+                case "dog": return "Proto/animal-dog";
+                case "drone": return "Tower/enemy-ufo-a";
+                case "thermal": return "character-female-f";
+                case "sword": return "character-soldier";
+                case "compass": return "character-female-d";
                 default: return "character-male-g";
             }
         }
@@ -656,6 +675,11 @@ namespace ThirtyNights
                 case "agent": return new Color(0.8f, 0.85f, 1f);
                 case "pozhazu": return new Color(0.26f, 0.26f, 0.3f);
                 case "laogui": return new Color(0.62f, 0.5f, 0.45f);
+                case "dog": return new Color(0.75f, 0.6f, 0.45f);
+                case "drone": return new Color(0.75f, 0.78f, 0.85f);
+                case "thermal": return new Color(0.7f, 0.85f, 1f);
+                case "sword": return new Color(0.85f, 0.7f, 0.35f);
+                case "compass": return new Color(0.75f, 0.55f, 0.95f);
                 default: return Color.white;
             }
         }
@@ -680,8 +704,15 @@ namespace ThirtyNights
             string id = model ?? ModelFor(player, h);
             if (!modelCache.TryGetValue(id, out var prefab)) { prefab = Resources.Load<GameObject>("Models/" + id); modelCache[id] = prefab; }
             if (colormap == null) colormap = Resources.Load<Texture2D>("Models/Textures/colormap");
+            Texture2D cmap = colormap;
+            bool kit = id.Contains("/");   // 别的素材包：用自己文件夹的 colormap，不挂道具
+            if (kit)
+            {
+                string folder = id.Substring(0, id.IndexOf('/'));
+                if (!kitMaps.TryGetValue(folder, out cmap)) { cmap = Resources.Load<Texture2D>("Models/" + folder + "/Textures/colormap"); kitMaps[folder] = cmap; }
+            }
             var rig = go.AddComponent<PawnRig>();
-            float height = 0.78f * size * (h != null && h.type == "laogui" ? 1.15f : 1f);
+            float height = 0.78f * size * (h != null && h.type == "laogui" ? 1.15f : h != null && h.type == "dog" ? 0.5f : h != null && h.type == "drone" ? 0.35f : 1f);
 
             if (prefab != null)
             {
@@ -691,7 +722,7 @@ namespace ThirtyNights
                 var tint = model != null ? new Color(0.95f, 0.9f, 0.92f) : TintFor(player, h, echo);
                 var mpb = new MaterialPropertyBlock();
                 mpb.SetColor("_BaseColor", tint); mpb.SetColor("_Color", tint);
-                if (colormap != null) { mpb.SetTexture("_BaseMap", colormap); mpb.SetTexture("_MainTex", colormap); }
+                if (cmap != null) { mpb.SetTexture("_BaseMap", cmap); mpb.SetTexture("_MainTex", cmap); }
                 mpb.SetVector("_BaseMap_ST", new Vector4(1, 1, 0, 0)); mpb.SetVector("_MainTex_ST", new Vector4(1, 1, 0, 0));
                 float top = 0f;
                 foreach (var r in body.GetComponentsInChildren<Renderer>())
@@ -713,7 +744,12 @@ namespace ThirtyNights
                 // 各自的道具：挂在右手上，跟着动作一起动
                 var hand = FindDeep(body.transform, "arm-right");
                 var head = FindDeep(body.transform, "head");
-                if (!echo && model == null) Props(hand, head, body.transform, player, h, height);
+                if (!echo && model == null && !kit) Props(hand, head, body.transform, player, h, height);
+                if (h != null && h.type == "drone")
+                {
+                    body.transform.localPosition = new Vector3(0, 1.0f, 0);
+                    Glow(tr, new Vector3(0, 0.95f, 0), 0.5f, new Color(1f, 0.2f, 0.25f, 0.9f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                }
             }
             else
             {
@@ -780,6 +816,16 @@ namespace ThirtyNights
                 case "laogui":
                     if (head != null) { P(head, PrimitiveType.Cylinder, new Vector3(0, 0.3f, 0) * u, new Vector3(0.62f, 0.02f, 0.62f) * u, new Color(0.12f, 0.1f, 0.08f)); P(head, PrimitiveType.Cylinder, new Vector3(0, 0.38f, 0) * u, new Vector3(0.34f, 0.1f, 0.34f) * u, new Color(0.12f, 0.1f, 0.08f)); }
                     if (head != null) P(head, PrimitiveType.Cube, new Vector3(0.1f, 0.05f, 0.24f) * u, new Vector3(0.03f, 0.03f, 0.12f) * u, new Color(1f, 0.3f, 0.2f));
+                    break;
+                case "sword":   // 铜钱剑
+                    P(hand, PrimitiveType.Cube, new Vector3(0, 0.15f, 0.12f) * u, new Vector3(0.05f, 0.75f, 0.02f) * u, new Color(0.95f, 0.75f, 0.3f));
+                    break;
+                case "compass": // 罗盘
+                    P(hand, PrimitiveType.Cylinder, new Vector3(0, -0.15f, 0.16f) * u, new Vector3(0.22f, 0.015f, 0.22f) * u, new Color(0.8f, 0.6f, 0.3f));
+                    P(hand, PrimitiveType.Cube, new Vector3(0, -0.13f, 0.16f) * u, new Vector3(0.02f, 0.01f, 0.16f) * u, new Color(1f, 0.25f, 0.3f));
+                    break;
+                case "thermal": // 热成像镜
+                    if (head != null) P(head, PrimitiveType.Cube, new Vector3(0, 0.12f, 0.22f) * u, new Vector3(0.32f, 0.08f, 0.06f) * u, new Color(0.2f, 1f, 0.6f));
                     break;
             }
         }
