@@ -193,6 +193,7 @@ namespace ThirtyNights
             string[] tall = { "building-m", "building-skyscraper-a", "building-skyscraper-b", "building-skyscraper-c", "building-skyscraper-d", "building-skyscraper-e" };
             Vector3 hub = m.id == "kl" ? World(m.Node(5)) : (m.id == "penang" ? World(m.Node(1)) : new Vector3(0, 0, Scale * 0.6f));
             int placed = 0; var spots = new List<(Vector3 p, float r)>();
+            var hull = Hull(pts);
             for (int tries = 0; tries < 1400 && placed < (m.id == "kl" ? (Clean ? 55 : 95) : (Clean ? 35 : 60)); tries++)
             {
                 var p = new Vector3((float)(rnd.NextDouble() - 0.5) * Scale * 1.55f, 0, (float)(rnd.NextDouble() - 0.5) * Scale * 1.6f);
@@ -201,6 +202,7 @@ namespace ThirtyNights
                 string name = set[rnd.Next(set.Length)];
                 float sc = 0.55f + (float)rnd.NextDouble() * 0.15f;
                 float rad = (name.StartsWith("building-skyscraper") || name == "building-m" ? 0.68f : name == "building-j" || name == "building-k" || name == "building-n" || name == "building-e" ? 1.0f : 0.55f) * sc;
+                if (InsideHull(hull, p, rad + 0.25f)) continue;   // 路网里面不放房子，楼只围在外圈
                 if (pts.Any(q => (q - p).magnitude < rad + 0.55f)) continue;
                 if (m.edges.Any(e => DistSeg(p, pts[e[0]], pts[e[1]]) < rad + 0.32f)) continue;
                 if (spots.Any(o => (o.p - p).magnitude < o.r + rad + 0.05f)) continue;
@@ -277,6 +279,33 @@ namespace ThirtyNights
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             return go;
+        }
+
+        /// <summary>所有地点围起来的凸包（XZ 平面，逆时针）。</summary>
+        static List<Vector3> Hull(Vector3[] pts)
+        {
+            var ps = pts.OrderBy(p => p.x).ThenBy(p => p.z).ToList();
+            if (ps.Count < 3) return ps;
+            float Cross(Vector3 o, Vector3 a, Vector3 b) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+            var lower = new List<Vector3>(); var upper = new List<Vector3>();
+            foreach (var p in ps) { while (lower.Count >= 2 && Cross(lower[lower.Count - 2], lower[lower.Count - 1], p) <= 0) lower.RemoveAt(lower.Count - 1); lower.Add(p); }
+            for (int i = ps.Count - 1; i >= 0; i--) { var p = ps[i]; while (upper.Count >= 2 && Cross(upper[upper.Count - 2], upper[upper.Count - 1], p) <= 0) upper.RemoveAt(upper.Count - 1); upper.Add(p); }
+            lower.RemoveAt(lower.Count - 1); upper.RemoveAt(upper.Count - 1); lower.AddRange(upper); return lower;
+        }
+
+        /// <summary>点在凸包里面，或离凸包边不到 margin。</summary>
+        static bool InsideHull(List<Vector3> h, Vector3 p, float margin)
+        {
+            if (h.Count < 3) return false;
+            bool inside = true;
+            for (int i = 0; i < h.Count; i++)
+            {
+                var a = h[i]; var b = h[(i + 1) % h.Count];
+                if ((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x) < 0) { inside = false; break; }
+            }
+            if (inside) return true;
+            for (int i = 0; i < h.Count; i++) if (DistSeg(p, h[i], h[(i + 1) % h.Count]) < margin) return true;
+            return false;
         }
 
         static float DistSeg(Vector3 p, Vector3 a, Vector3 b)
