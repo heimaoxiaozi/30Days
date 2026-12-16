@@ -401,7 +401,13 @@ namespace ThirtyNights
             {
                 var p = pts[i];
                 if (!m.On(i)) continue;
-                if (s.safes.Contains(i)) House(dynRoot, p);
+                if (s.safes.Contains(i))
+                {
+                    House(dynRoot, p);
+                    // 门：锁着是红灯，开了是绿灯
+                    bool open = gm.DoorOpen(i);
+                    Glow(dynRoot, p + new Vector3(0, 1.0f, 0), 0.45f, open ? new Color(0.3f, 1f, 0.5f, 0.9f) : new Color(1f, 0.25f, 0.3f, 0.9f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                }
                 if (gm.IsLair(i)) Lair(dynRoot, p);
                 if (gm.Burnt(i)) Burnt(dynRoot, p);
                 string who = gm.PersonAt(i);
@@ -417,7 +423,7 @@ namespace ThirtyNights
                     for (int r = 0; r < rows.Length; r++)
                         for (int cI = 0; cI < 5; cI++)
                             if (rows[r][cI] == '#')
-                                Prim(PrimitiveType.Cube, q, new Vector3((cI - 2) * v, (3 - r) * v, 0), new Vector3(v * 0.96f, v * 0.96f, v * 1.6f), new Color(1f, 0.8f, 0.3f));
+                                Prim(PrimitiveType.Cube, q, new Vector3((cI - 2) * v, (3 - r) * v, 0), new Vector3(v * 0.96f, v * 0.96f, v * 1.6f), QColor(gm.QKind(i)));
                     spinners.Add(q);
                     Glow(dynRoot, p + new Vector3(0, 0.95f, 0), 0.9f, new Color(1f, 0.75f, 0.25f, 0.45f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
                     Glow(dynRoot, p + new Vector3(0, 0.14f, 0), 1.2f, new Color(1f, 0.75f, 0.2f, 0.6f));
@@ -817,6 +823,16 @@ namespace ThirtyNights
         }
 
         /// <summary>安全屋：一间老店屋，斜屋顶、红招牌、亮着的窗、紫色的门。</summary>
+        /// <summary>「？」的颜色跟着类型：鞋绿、钥匙金、口罩白、眼睛青、信粉。</summary>
+        static Color QColor(string k) => k switch
+        {
+            "shoe" => new Color(0.45f, 1f, 0.5f),
+            "key" => new Color(1f, 0.82f, 0.25f),
+            "mask" => new Color(0.92f, 0.95f, 1f),
+            "eye" => new Color(0.35f, 0.9f, 1f),
+            _ => new Color(1f, 0.55f, 0.75f),
+        };
+
         void House(Transform parent, Vector3 p)
         {
             Glow(parent, p + new Vector3(0, 0.14f, 0), 1.6f, new Color(0.7f, 0.4f, 1f, 0.7f));

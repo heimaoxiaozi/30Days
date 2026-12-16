@@ -54,7 +54,7 @@ namespace ThirtyNights
     /// <summary>地图上「？」的随机事件（沿用旧的事件表）。</summary>
     public class EventDef
     {
-        public string Id, Pool, Type, Scene, Detail; public int NightMin = 1, NightMax = 30; public string[] Options;
+        public string Id, Pool, Type, Scene, Detail, Chain = ""; public int NightMin = 1, NightMax = 30; public string[] Options;
     }
 
     [Serializable] public class NightChoice { public string text; public string result; public string effect; public string need; }
@@ -103,9 +103,9 @@ namespace ThirtyNights
 
         public static readonly ClauseDef[] Clauses =
         {
-            new ClauseDef("steps", "持契人每夜只能走 6 步。", "持契人每夜可以走 8 步。", "每夜多 2 步", 1),
-            new ClauseDef("broadcast", "每日三次广播持契人所在之处。", "每日只广播一次持契人所在之处。", "每夜少一个猎人", 2),
-            new ClauseDef("inherit", "凡夺其命者，继承其力。", "凡夺其命者，同受其咒。", "每夜少一个猎人，直播者不再出现", 2),
+            new ClauseDef("steps", "持契人的门，天亮才为他打开。", "持契人的门，提早两步为他打开。", "安全屋第 3 步就开门", 1),
+            new ClauseDef("broadcast", "每日三次广播持契人所在之处。", "每日只广播一次持契人所在之处。", "每夜少一个猎人（鬼化 +10）", 2),
+            new ClauseDef("inherit", "凡夺其命者，继承其力。", "凡夺其命者，同受其咒。", "每夜少一个猎人，直播者不再出现（鬼化 +10）", 2),
             new ClauseDef("border", "持契人不得离开国境。", "持契人可以渡海。", "在柔佛的国境边可以离开（结局）", 2, 15),
             new ClauseDef("moon", "月圆之夜，持契人化为厉鬼。", "月圆之夜，厉鬼归还立契之人。", "改写结局", 4, 24),
         };
@@ -207,7 +207,7 @@ namespace ThirtyNights
             {
                 var pool = r.Get("分类");
                 if (pool == "情报" || pool == "主线") continue;
-                var e = new EventDef { Id = r.Get("id"), Pool = pool, Type = r.Get("类型"), Scene = r.Get("场景"), Detail = r.Get("独特细节") };
+                var e = new EventDef { Id = r.Get("id"), Pool = pool, Type = r.Get("类型"), Scene = r.Get("场景"), Detail = r.Get("独特细节"), Chain = r.Get("连锁") ?? "" };
                 var n = (r.Get("夜数") ?? "").Replace("-", "–").Split('–');
                 if (n.Length == 2 && int.TryParse(n[0], out var a) && int.TryParse(n[1], out var b)) { e.NightMin = a; e.NightMax = b; }
                 e.Options = new[] { r.Get("选项A"), r.Get("选项B"), r.Get("选项C"), r.Get("选项D") }

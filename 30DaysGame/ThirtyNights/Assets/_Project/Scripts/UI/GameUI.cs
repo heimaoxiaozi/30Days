@@ -371,10 +371,13 @@ namespace ThirtyNights
             bool anySense = gm.SenseReady("hearing") || gm.SenseReady("sight") || gm.SenseReady("touch");
             row2.Add(new Choice("献祭感官", gm.SacrificeMenu, "献出听觉/视觉/触觉，换鬼的力量") { Enabled = anySense, Style = "sense", Cost = anySense ? "鬼化+15" : "冷却中" });
             if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "坐夜班巴士去别的州") { Cost = "结束今晚" });
-            row2.Add(new Choice("躲到天亮", gm.HideHere, "原地过夜，可能被找到") { Style = "plain", Cost = "露宿" });
+            if (gm.CanWait) row2.Add(new Choice("在门口等", gm.Wait, "等一步，附近的猎人会看到你") { Style = "plain", Cost = "1 步" });
+            else row2.Add(new Choice("躲到天亮", gm.HideHere, "原地过夜，可能被找到") { Style = "plain", Cost = "露宿" });
             DockRow(dock, row2, 140);
 
             var passives = s.loadout.Where(x => GameData.Card(x).passive).Select(x => GameData.Card(x).name).ToList();
+            if (s.hasKey) passives.Add("<color=#FFD140>安全屋钥匙</color>");
+            if (s.maskCharges > 0 && s.HasCard("mask")) passives.Add($"口罩还能挡 {s.maskCharges} 次");
             if (passives.Count > 0)
             {
                 var ps = NewText("Passive", dock, 24, TextDim, TextAnchor.MiddleLeft);
@@ -394,7 +397,7 @@ namespace ThirtyNights
 
         static string OneLine(string label) => label.StartsWith("鬼眼") ? "看见猎人和陷阱" : label.Contains("纸人") ? "骗走追你的人" : label.Contains("阴视") ? "免费看陷阱"
             : label.Contains("镇煞") ? "定住身边猎人" : label.Contains("封路") ? "封住一个路口" : label.Contains("引魂") ? "把猎人引开" : label.Contains("献祭") ? "换鬼的力量"
-            : label.Contains("远行") ? "去别的州" : label.Contains("躲") ? "原地过夜" : null;
+            : label.Contains("远行") ? "去别的州" : label.Contains("躲") ? "原地过夜" : label.Contains("门口") ? "等一步，会被看到" : null;
 
         static string CardShort(string id) => id switch
         {
@@ -407,7 +410,7 @@ namespace ThirtyNights
         };
 
         static string IconFor(Choice c) => c.Label.StartsWith("鬼眼") ? "眼" : c.Label.Contains("纸人") ? "纸" : c.Label.Contains("阴视") ? "阴" : c.Label.Contains("镇煞") ? "镇"
-            : c.Label.Contains("封路") ? "封" : c.Label.Contains("引魂") ? "铃" : c.Label.Contains("献祭") ? "祭" : c.Label.Contains("远行") ? "车" : c.Label.Contains("躲") ? "躲" : c.Label.Substring(0, 1);
+            : c.Label.Contains("封路") ? "封" : c.Label.Contains("引魂") ? "铃" : c.Label.Contains("献祭") ? "祭" : c.Label.Contains("远行") ? "车" : c.Label.Contains("躲") ? "躲" : c.Label.Contains("门口") ? "等" : c.Label.Substring(0, 1);
 
         /// <summary>样图开关：""=现在的回纹框；"slim"=回纹框变细变暗、说明一行；"flat"=没有框、简洁黑漆加一条色边。</summary>
         static string BtnStyle = "";
@@ -535,6 +538,8 @@ namespace ThirtyNights
             string who = gm.PersonAt(i), extra = null, dot = null;
             if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
             else if (i == gm.JobNode) { extra = s.jobMap != s.map ? "坐夜车" : "今晚的事"; dot = "#FF9A3C"; }
+            else if (s.qnodes.Contains(i)) { var k = gm.QKind(i); extra = k == "letter" ? (gm.LetterFrom() ?? "有人找你") : GameManager.QName(k); dot = k == "shoe" ? "#73FF80" : k == "key" ? "#FFD140" : k == "mask" ? "#EAF2FF" : k == "eye" ? "#59E6FF" : "#FF8CBF"; }
+            else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = op ? (s.hasKey ? "有钥匙，能进" : "门开了") : $"还要 {gm.DoorAt - s.moves} 步开门"; dot = op ? "#4DFF80" : "#FF4D5A"; }
             else if (gm.Burnt(i)) { extra = "烧掉的便利店"; dot = "#8A8A8A"; }
             else if (gm.IsLair(i)) { extra = "猎人窝"; dot = "#FF3B4E"; }
             var pill = NewImage("Pill", rr, new Color(0.02f, 0.02f, 0.04f, me ? 0.82f : 0.62f)); pill.sprite = FX.Round; pill.type = Image.Type.Sliced; pill.pixelsPerUnitMultiplier = 2.6f; pill.raycastTarget = false;

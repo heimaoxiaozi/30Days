@@ -57,6 +57,16 @@ namespace ThirtyNights
 
         // ---- 今晚的城市：封路、临时通道、天气、流言、猎人窝 ----
         public bool maskUsed;                                // 口罩今晚挡过一次了
+        // ---- 「？」类型、钥匙、开门 ----
+        public List<string> qkinds = new List<string>();     // "地点:类型"（shoe 鞋 / key 钥匙 / mask 口罩 / eye 眼睛 / letter 信）
+        public bool hasKey, peek;
+        public int moves, maskCharges;
+        // ---- 事件连锁 ----
+        public List<string> threadKeys = new List<string>(); public List<int> threadVals = new List<int>();
+        public List<string> pendingEvents = new List<string>();
+        public List<string> dens = new List<string>();       // 据点 "地图:地点"
+        public int Thread(string k) { int i = threadKeys.IndexOf(k); return i < 0 ? 0 : threadVals[i]; }
+        public int AddThread(string k) { int i = threadKeys.IndexOf(k); if (i < 0) { threadKeys.Add(k); threadVals.Add(1); return 1; } return ++threadVals[i]; }
         public int layout;                                   // 外州用哪一种连法
         public List<int> closedEdges = new List<int>(), extraEdges = new List<int>();
         public List<string> cityNews = new List<string>();
