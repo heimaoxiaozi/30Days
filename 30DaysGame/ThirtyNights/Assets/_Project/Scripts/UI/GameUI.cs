@@ -87,6 +87,7 @@ namespace ThirtyNights
         {
             if (FindAnyObjectByType<EventSystem>() != null) return;
             var es = new GameObject("EventSystem", typeof(EventSystem));
+            es.GetComponent<EventSystem>().pixelDragThreshold = Mathf.Max(12, Mathf.RoundToInt(Screen.dpi > 0 ? Screen.dpi / 10f : 20f));   // 手机上轻点不要被当成拖动
 #if ENABLE_INPUT_SYSTEM
             es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
 #else
@@ -257,6 +258,7 @@ namespace ThirtyNights
         void RenderBoard3D()
         {
             foreach (Transform c in boardView) Destroy(c.gameObject);
+            boardLabels.Clear();
             var s = gm.S; var m = gm.Map;
             Canvas.ForceUpdateCanvases();
             float dockH = 600f;
@@ -546,11 +548,18 @@ namespace ThirtyNights
             var t = NewText("Label", pill.transform, me ? 30 : 26, me ? Teal : can ? Color.white : new Color(0.8f, 0.83f, 0.9f), TextAnchor.MiddleCenter);
             t.text = (me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm)) + (extra != null ? $"  <color={dot}>●</color> <size={(me ? 26 : 23)}>{Nb(extra)}</size>" : "");
             t.horizontalOverflow = HorizontalWrapMode.Overflow; Stretch(t.rectTransform);
-            var pr = pill.rectTransform; pr.anchorMin = pr.anchorMax = v; pr.pivot = new Vector2(0.5f, 1f);
+            var pr = pill.rectTransform; pr.anchorMin = pr.anchorMax = v; pr.pivot = new Vector2(0.5f, 1f); boardLabels.Add((pr, i));
             pr.sizeDelta = new Vector2(t.preferredWidth + 28, me ? 46 : 40); pr.anchoredPosition = new Vector2(0, -34);
         }
 
         bool S_pending(Choice c) => gm != null && gm.S != null && !string.IsNullOrEmpty(gm.S.pendingCard) && c.Cost == "选目标中";
+
+        readonly List<(RectTransform rt, int node)> boardLabels = new List<(RectTransform, int)>();
+        public void PanBoard(Vector2 vd)
+        {
+            board3d.Pan(vd);
+            foreach (var (rt, node) in boardLabels) if (rt != null) { var v = board3d.Viewport(node); rt.anchorMin = rt.anchorMax = v; }
+        }
 
         public void TapBoard(Vector2 viewport)
         {
@@ -801,9 +810,19 @@ namespace ThirtyNights
     }
 
     /// <summary>点立体沙盘：换算成画面上的位置，交给界面找最近的地点。</summary>
-    public class BoardClick : MonoBehaviour, IPointerClickHandler
+    public class BoardClick : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler
     {
         public GameUI ui;
+        public void OnBeginDrag(PointerEventData e) { }
+        /// <summary>拖动地图：镜头平移，地名跟着移动。</summary>
+        public void OnDrag(PointerEventData e)
+        {
+            var r = (RectTransform)transform;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(r, e.position, e.pressEventCamera, out var a)) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(r, e.position - e.delta, e.pressEventCamera, out var b)) return;
+            var d = a - b; var rect = r.rect;
+            ui.PanBoard(new Vector2(d.x / rect.width, d.y / rect.height));
+        }
         public void OnPointerClick(PointerEventData e)
         {
             var r = (RectTransform)transform;

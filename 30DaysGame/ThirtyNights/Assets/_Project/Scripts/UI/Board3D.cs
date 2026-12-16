@@ -27,7 +27,16 @@ namespace ThirtyNights
         readonly List<Transform> spinners = new List<Transform>();
         MapDef map;
         const float Scale = 10f; // 地图 0..1 → 世界 0..10
-        Vector3 camBase; float t;
+        Vector3 camBase, pan; float t, camDist = 14f;
+        /// <summary>手指拖地图：镜头跟着平移（有边界）。</summary>
+        public void Pan(Vector2 viewportDelta)
+        {
+            if (Cam == null) return;
+            float viewH = 2f * camDist * Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad), viewW = viewH * Cam.aspect;
+            pan -= new Vector3(viewportDelta.x * viewW, 0, viewportDelta.y * viewH / Mathf.Sin(54f * Mathf.Deg2Rad));
+            pan.x = Mathf.Clamp(pan.x, -Scale * 0.45f, Scale * 0.45f); pan.z = Mathf.Clamp(pan.z, -Scale * 0.55f, Scale * 0.55f);
+            Cam.transform.localPosition = camBase + pan;
+        }
 
         public static Vector3 World(NodeDef n) => new Vector3((n.x - 0.5f) * Scale, 0, (0.5f - n.y) * Scale * 1.15f);
 
@@ -348,12 +357,12 @@ namespace ThirtyNights
                     minX = Mathf.Min(minX, v.x); maxX = Mathf.Max(maxX, v.x); minY = Mathf.Min(minY, v.y); maxY = Mathf.Max(maxY, v.y);
                 }
                 float viewH = 2f * dist * Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad), viewW = viewH * Cam.aspect;
-                float dx = (minX + maxX) / 2f - 0.5f, dy = (minY + maxY) / 2f - 0.47f;
+                float dx = (minX + maxX) / 2f - 0.5f, dy = (minY + maxY) / 2f - 0.44f;
                 focus += rot * Vector3.right * dx * viewW + rot * Vector3.up * dy * viewH;
-                float fill = Mathf.Max((maxX - minX) / 0.92f, (maxY - minY) / 0.86f);
+                float fill = Mathf.Max((maxX - minX) / 0.92f, (maxY - minY) / 0.80f);
                 dist *= Mathf.Lerp(1f, fill, 0.8f);
             }
-            camBase = focus - rot * Vector3.forward * dist;
+            camBase = focus - rot * Vector3.forward * dist; camDist = dist; pan = Vector3.zero;
             Cam.transform.localPosition = camBase;
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogStartDistance = dist * 0.9f; RenderSettings.fogEndDistance = dist * 2.2f;
@@ -949,7 +958,7 @@ namespace ThirtyNights
                 tr.localScale = Vector3.one * Mathf.Sin(f * Mathf.PI);   // 头尾淡出
             }
             t += Time.deltaTime;
-            Cam.transform.localPosition = camBase + new Vector3(Mathf.Sin(t * 0.25f) * 0.12f, Mathf.Sin(t * 0.33f) * 0.05f, 0);
+            Cam.transform.localPosition = camBase + pan + new Vector3(Mathf.Sin(t * 0.25f) * 0.03f, Mathf.Sin(t * 0.33f) * 0.015f, 0);
             foreach (var kv in pawns)
                 if (pawnTarget.TryGetValue(kv.Key, out var target))
                 {
