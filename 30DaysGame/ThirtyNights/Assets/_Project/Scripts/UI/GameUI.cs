@@ -639,7 +639,18 @@ namespace ThirtyNights
             var bbo = btnImg.gameObject.AddComponent<Outline>(); bbo.effectColor = Accent; bbo.effectDistance = new Vector2(3, -3);
             var bt = NewText("PressText", bR, 56, Color.white, TextAnchor.MiddleCenter); bt.text = "<b>屏 住</b>"; Stretch(bt.rectTransform);
             var btn = btnImg.gameObject.AddComponent<Button>(); btn.targetGraphic = btnImg;
+            var pop = NewText("Pop", br, 40, Color.white, TextAnchor.MiddleCenter);
+            var popR = pop.rectTransform; popR.anchorMin = new Vector2(0, 0.42f); popR.anchorMax = new Vector2(1, 0.52f); popR.offsetMin = popR.offsetMax = Vector2.zero;
+            var popOl = pop.gameObject.AddComponent<Outline>(); popOl.effectColor = new Color(0, 0, 0, 0.9f); popOl.effectDistance = new Vector2(2, -2);
+            pop.text = "";
             var game = box.gameObject.AddComponent<BreathMini>();
+            game.pop = pop; game.barOutline = bol;
+            game.onFeedback = hit =>
+            {
+                board3d.StageHit(hit);
+                if (hit) FlashColor(new Color(0.25f, 1f, 0.55f, 0.18f), false, 0.35f);
+                else FlashColor(new Color(1f, 0.15f, 0.2f, 0.38f), true, 0.5f);
+            };
             game.onStep = (h, m, mm) => board3d.StageStep(h, m, mm);
             game.onFinish = ok => board3d.StageFinish(ok);
             game.Setup(info, barR, zone.rectTransform, marker.rectTransform, counter, ok => { board3d.StageStop(); gm.CatchResult(ok); });
@@ -648,6 +659,13 @@ namespace ThirtyNights
         }
 
         // ---------------- 小元件 ----------------
+
+        /// <summary>整个画面闪一下颜色（屏息小游戏按对是绿、按错是红）。</summary>
+        void FlashColor(Color c, bool shake, float time)
+        {
+            flashOverlay.enabled = true;
+            var f = flashOverlay.gameObject.AddComponent<Flash>(); f.overlay = flashOverlay; f.shake = shake ? root : null; f.color = c; f.time = time;
+        }
 
         void FlashScreen()
         {
@@ -763,7 +781,8 @@ namespace ThirtyNights
     public class BreathMini : MonoBehaviour
     {
         BreathInfo info; RectTransform bar, zone, marker; Text counter; System.Action<bool> done;
-        public System.Action<int, int, int> onStep; public System.Action<bool> onFinish;
+        public System.Action<int, int, int> onStep; public System.Action<bool> onFinish, onFeedback;
+        public Text pop; public Outline barOutline; float popT = -1; Color barBase = new Color(0.73f, 0.5f, 0.26f, 0.8f);
         int hits, misses; float t, zoneW = 0.26f, zoneC = 0.5f, endAt = -1; bool finished;
 
         public void Setup(BreathInfo i, RectTransform bar, RectTransform zone, RectTransform marker, Text counter, System.Action<bool> done)
@@ -785,6 +804,14 @@ namespace ThirtyNights
             if (info == null) return;
             if (finished) { if (endAt > 0 && Time.unscaledTime >= endAt) { endAt = -1; Sfx.SetHeart(false); done(hits >= info.need); } return; }
             t += Time.unscaledDeltaTime;
+            if (popT >= 0)
+            {
+                popT += Time.unscaledDeltaTime;
+                float k = Mathf.Clamp01(popT / 0.7f);
+                if (pop != null) { var c = pop.color; pop.color = new Color(c.r, c.g, c.b, 1f - k); pop.rectTransform.anchoredPosition = new Vector2(0, k * 40f); }
+                if (barOutline != null) barOutline.effectColor = Color.Lerp(barOutline.effectColor, barBase, k);
+                if (k >= 1f) popT = -1;
+            }
             float p = Pos;
             marker.anchorMin = new Vector2(p - 0.012f, -0.3f); marker.anchorMax = new Vector2(p + 0.012f, 1.3f);
             marker.offsetMin = marker.offsetMax = Vector2.zero;
@@ -794,10 +821,19 @@ namespace ThirtyNights
         {
             if (finished || info == null) return;
             float p = Pos;
-            if (Mathf.Abs(p - zoneC) <= zoneW / 2) { hits++; Sfx.Play("tap", 0.7f); zoneW = Mathf.Max(0.12f, zoneW - 0.04f); zoneC = Random.Range(0.25f, 0.75f); PlaceZone(); }
-            else { misses++; Sfx.Play("fail", 0.6f); }
+            bool hit = Mathf.Abs(p - zoneC) <= zoneW / 2;
+            if (hit) { hits++; Sfx.Play("breath", 0.8f); Sfx.Play("tap", 0.4f); zoneW = Mathf.Max(0.12f, zoneW - 0.04f); zoneC = Random.Range(0.25f, 0.75f); PlaceZone(); }
+            else { misses++; Sfx.Play("hit_sharp", 0.7f); Sfx.Play("fail", 0.5f); }
+            // 画面反馈：按对绿光、「稳住」往上飘；按错红光、画面一震、「心跳太快！」
+            if (pop != null) { pop.text = hit ? "<b>稳住</b>" : "<b>心跳太快！</b>"; pop.color = hit ? new Color(0.3f, 1f, 0.6f) : new Color(1f, 0.3f, 0.35f); popT = 0; }
+            if (barOutline != null) barOutline.effectColor = hit ? new Color(0.3f, 1f, 0.6f, 1f) : new Color(1f, 0.2f, 0.25f, 1f);
+            onFeedback?.Invoke(hit);
             onStep?.Invoke(hits, misses, info.misses);
-            if (hits >= info.need || misses >= info.misses) { finished = true; endAt = Time.unscaledTime + 1.1f; onFinish?.Invoke(hits >= info.need); }
+            if (hits >= info.need || misses >= info.misses)
+            {
+                finished = true; endAt = Time.unscaledTime + 1.1f; onFinish?.Invoke(hits >= info.need);
+                if (hits >= info.need) Sfx.Play("success", 0.8f); else { Sfx.Play("grunt", 0.8f); Sfx.Play("glass", 0.5f); }
+            }
             Refresh();
         }
 

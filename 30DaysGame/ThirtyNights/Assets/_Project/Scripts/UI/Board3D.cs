@@ -878,7 +878,7 @@ namespace ThirtyNights
             stageCam.transform.SetParent(stageRoot, false);
             stageCam.transform.localPosition = new Vector3(0.9f, 2.1f, -3.0f);
             stageCam.transform.LookAt(stageRoot.TransformPoint(new Vector3(-0.1f, 0.4f, 3.2f)));
-            stageCam.enabled = true;
+            stageCam.enabled = true; stageCamHome = stageCam.transform.localPosition; stageShake = 0; stageSweep = 0;
             var sr = stageRoot;
             // 地面、两边的墙、远处的街灯
             Prim(PrimitiveType.Cube, sr, new Vector3(0, -0.05f, 4), new Vector3(5f, 0.1f, 14f), new Color(0.55f, 0.55f, 0.7f), groundTex, new Vector2(3, 8));
@@ -916,12 +916,21 @@ namespace ThirtyNights
         }
 
         public void StageFinish(bool ok) { stageEnd = ok ? 1 : 2; }
+        float stageShake, stageSweep; Vector3 stageCamHome;
+        /// <summary>按对：手电筒往别处扫开；按错：镜头一震，手电筒扫向你。</summary>
+        public void StageHit(bool hit) { if (hit) stageSweep = 60f; else { stageShake = 0.35f; stageSweep = -40f; } }
         public void StageStop() { if (stageCam != null) stageCam.enabled = false; if (stageRoot != null) Destroy(stageRoot.gameObject); stageRoot = null; }
 
         void StageUpdate()
         {
             if (stageRoot == null || stageHunter == null) return;
             float tt = Time.unscaledTime - stageT0;
+            if (stageCam != null)
+            {
+                stageShake = Mathf.Max(0, stageShake - Time.unscaledDeltaTime);
+                stageCam.transform.localPosition = stageCamHome + (stageShake > 0 ? (Vector3)(UnityEngine.Random.insideUnitCircle * stageShake * 0.25f) : Vector3.zero);
+            }
+            stageSweep = Mathf.MoveTowards(stageSweep, 0, Time.unscaledDeltaTime * 60f);
             Vector3 target;
             if (stageEnd == 1) target = new Vector3(-0.9f, 0, -3f);           // 走过去了
             else if (stageEnd == 2) target = new Vector3(0.55f, 0, 0.35f);    // 扑过来
@@ -936,7 +945,7 @@ namespace ThirtyNights
             }
             if (stageBeam != null)
             {
-                float sweep = stageEnd == 2 ? 0f : Mathf.Sin(tt * 1.3f) * 35f;
+                float sweep = stageEnd == 2 ? 0f : Mathf.Sin(tt * 1.3f) * 35f + stageSweep;
                 var hp = stageHunter.localPosition;
                 var dir = Quaternion.Euler(0, 180f + sweep, 0) * Vector3.forward;
                 stageBeam.localPosition = hp + dir * 1.4f + new Vector3(0, 0.03f, 0);
