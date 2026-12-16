@@ -43,7 +43,132 @@ namespace ThirtyNights
             StartCatch(new Hunter { type = "pozhazu", name = "破煞组", at = S.node });
         }
 
-        public MapDef Map => GameData.Map(S.map);
+        MapDef liveMap; string liveKey;
+        /// <summary>今晚的地图：开放了哪些地点、哪几条路被封、多了哪几条路、外州用哪种连法。</summary>
+        public MapDef Map
+        {
+            get
+            {
+                var b = GameData.Map(S.map);
+                int act = b.nodes.Count(n => S.night >= n.unlock);
+                string key = S.map + "|" + S.layout + "|" + act + "|" + string.Join(",", S.closedEdges) + "|" + string.Join(",", S.extraEdges);
+                if (liveMap != null && key == liveKey) return liveMap;
+                liveKey = key; liveMap = BuildLive(b); return liveMap;
+            }
+        }
+        /// <summary>给 3D 棋盘判断要不要重盖场景。</summary>
+        public string MapKey { get { var _ = Map; return liveKey + "|" + DarkTier + "|" + S.weather + "|" + (S.Has("苏棠出卖") ? 1 : 0); } }
+        /// <summary>城市越来越黑：0 正常，1（第 10 夜起）路灯灭一半，2（第 20 夜起）只剩几盏。</summary>
+        public int DarkTier => S.night >= 20 ? 2 : S.night >= 10 ? 1 : 0;
+        public int ActiveCount => Enumerable.Range(0, Map.nodes.Length).Count(i => Map.On(i));
+
+        MapDef BuildLive(MapDef b)
+        {
+            var on = b.nodes.Select(n => S.night >= n.unlock).ToArray();
+            int[][] es = b.edges;
+            if (b.layouts != null && S.layout > 0 && S.layout <= b.layouts.Length) es = b.layouts[S.layout - 1];
+            var baseE = es.Where(e => on[e[0]] && on[e[1]]).ToArray();
+            var closed = baseE.Where(e => S.closedEdges.Contains(GameState.TrapKey(e[0], e[1]))).ToArray();
+            var extra = S.extraEdges.Select(k => new[] { k / 100, k % 100 }).Where(e => e[0] < on.Length && e[1] < on.Length && on[e[0]] && on[e[1]]).ToArray();
+            return new MapDef
+            {
+                id = b.id, name = b.name, rule = b.rule, nodes = b.nodes, station = b.station, layouts = b.layouts,
+                edges = baseE.Where(e => !closed.Contains(e)).Concat(extra).ToArray(),
+                safeCandidates = b.safeCandidates.Where(i => on[i]).ToArray(),
+                off = on.Select(x => !x).ToArray(), closed = closed, extra = extra,
+            };
+        }
+
+        // ================= 今晚的城市：封路、临时通道、天气、流言 =================
+
+        static readonly string[] Passers = { "卖椰浆饭的阿姨", "Grab 司机", "Mamak 档的 Boss", "收旧报纸的 Uncle", "便利店的夜班店员", "倒垃圾的清洁工" };
+
+        void RollCity()
+        {
+            S.closedEdges.Clear(); S.extraEdges.Clear(); S.cityNews.Clear(); S.weather = ""; S.rumor = ""; S.rumorNode = -1;
+            liveMap = null;
+            var m = Map; bool kl = m.id == "kl";
+            string N(int i) => m.Node(i).name;
+            int changes = S.night <= 1 ? 0 : S.night <= 4 ? 1 : 1 + rng.Next(2); bool closedOne = false;
+            for (int c = 0; c < changes; c++)
+            {
+                if (!closedOne && rng.Next(100) < 45)
+                {
+                    closedOne = true;   // 一夜最多封一条路
+                    // 封路：不能把地图切断
+                    var d0 = Bfs(S.node, null);
+                    // 比较常封在你出门附近的近路上
+                    foreach (var e in m.edges.OrderBy(e => Mathf.Min(d0[e[0]] < 0 ? 9 : d0[e[0]], d0[e[1]] < 0 ? 9 : d0[e[1]]) + rng.NextDouble() * 4))
+                    {
+                        if (e[0] == m.station || e[1] == m.station) continue;
+                        int key = GameState.TrapKey(e[0], e[1]);
+                        if (S.closedEdges.Contains(key) || S.extraEdges.Contains(Math.Min(e[0], e[1]) * 100 + Math.Max(e[0], e[1]))) continue;
+                        S.closedEdges.Add(key); liveMap = null;
+                        if (!Connected()) { S.closedEdges.Remove(key); liveMap = null; continue; }
+                        string[] why = kl ? new[] { $"警察在{N(e[0])}到{N(e[1])}那段路设了路障", $"{N(e[0])}到{N(e[1])}那段路水灾，车都泡在水里", $"{N(e[0])}到{N(e[1])}今晚有夜市，整条路摆满了档口" }
+                                          : new[] { $"{N(e[0])}到{N(e[1])}那段路塌方了", $"{N(e[0])}到{N(e[1])}有警察在查车" };
+                        S.cityNews.Add("封路：" + why[rng.Next(why.Length)] + "。");
+                        break;
+                    }
+                }
+                else
+                {
+                    // 临时通道：本来要绕一格的两个地点，今晚直接连起来
+                    var cand = new List<int[]>();
+                    for (int a = 0; a < m.nodes.Length; a++)
+                    {
+                        if (!m.On(a)) continue;
+                        var d = Bfs(a, null);
+                        for (int b2 = a + 1; b2 < m.nodes.Length; b2++)
+                            if (m.On(b2) && d[b2] == 2 && Mathf.Abs(m.Node(a).x - m.Node(b2).x) + Mathf.Abs(m.Node(a).y - m.Node(b2).y) < 0.75f) cand.Add(new[] { a, b2 });
+                    }
+                    if (cand.Count == 0) continue;
+                    var pr = cand[rng.Next(cand.Count)];
+                    S.extraEdges.Add(pr[0] * 100 + pr[1]); liveMap = null;
+                    string[] how = kl ? new[] { $"地下排水渠今晚从{N(pr[0])}通到{N(pr[1])}", $"LRT 末班车今晚从{N(pr[0])}直达{N(pr[1])}", $"{N(pr[0])}和{N(pr[1])}之间的后巷今晚没上锁" }
+                                      : new[] { $"{N(pr[0])}和{N(pr[1])}之间有一条小路", $"有渔船今晚从{N(pr[0])}开到{N(pr[1])}" };
+                    S.cityNews.Add("新路：" + how[rng.Next(how.Length)] + "。");
+                }
+            }
+            // 天气和突发
+            if (S.night >= 3 && rng.Next(100) < 35)
+            {
+                int w = rng.Next(3);
+                if (w == 0) { S.weather = "rain"; S.cityNews.Add("暴雨：雨声盖过了脚步声。猎人比较难发现你，开鬼眼也比较便宜。"); }
+                else if (w == 1) { S.weather = "blackout"; S.cityNews.Add("停电：半个城市黑了。今晚少一间安全屋。"); }
+                else { S.weather = "fireworks"; S.cityNews.Add("烟花：国足赢球，满城放烟花。猎人一开始都分了心，不知道你在哪。"); }
+            }
+            // 流言：路人告诉你今晚哪里有猎人
+            var dS = Bfs(S.node, null);
+            var far = Enumerable.Range(0, m.nodes.Length).Where(i => m.On(i) && dS[i] >= 3).ToList();
+            if (far.Count > 0 && S.night >= 2)
+            {
+                S.rumorNode = far[rng.Next(far.Count)];
+                S.rumor = $"{Passers[rng.Next(Passers.Length)]}说：「我刚刚在{N(S.rumorNode)}看到几个人在问你的照片。」";
+            }
+        }
+
+        bool Connected()
+        {
+            var m = Map; var d = Bfs(m.station, null);
+            return Enumerable.Range(0, m.nodes.Length).All(i => !m.On(i) || d[i] >= 0);
+        }
+
+        string CityText()
+        {
+            var lines = new List<string>(S.cityNews);
+            if (!string.IsNullOrEmpty(S.rumor)) lines.Add("流言：" + S.rumor);
+            if (S.night == 8 && S.map == "kl") lines.Add("城市变大了：Bangsar 和八打灵再也今晚开始出现在地图上。");
+            if (S.night == 15 && S.map == "kl") lines.Add("城市变大了：甲洞和巴生港也开始出现在地图上。");
+            if (S.night == 10) lines.Add("路灯一盏一盏灭了。这座城市越来越黑。");
+            if (S.night == 20) lines.Add("整条街只剩几盏路灯还亮着。");
+            return lines.Count == 0 ? "" : "\n\n<b>今晚的城市</b>\n" + string.Join("\n", lines.Select(x => "· " + x));
+        }
+
+        public bool IsLair(int i) => S.lairs.Contains(S.map + ":" + i);
+        public bool Burnt(int i) => S.map == "kl" && i == 0 && S.Has("苏棠出卖");
+        /// <summary>彭亨的雾：看不见，但听得到脚步声。</summary>
+        public bool Heard(Hunter h) => h.alive && !Visible(h) && Map.id == "pahang" && Dist(S.node, h.at) <= 2;
         public void SetSeed(int seed) => rng = new System.Random(seed);
         void Push() { if (S != null && !S.ended) S.Save(); Changed?.Invoke(); }
         void Show(Page p) { Current = p; Push(); }
@@ -90,10 +215,12 @@ namespace ThirtyNights
         void StartNight()
         {
             S.phase = "story";
+            RollCity();
             var nd = Resolve(GameData.Night(S.night));
             if (nd != null && nd.checkpoint) { Memo.checkpoint = JsonUtility.ToJson(S); GameState.SaveMemo(Memo); }
             if (nd == null) { BeginBoard(); return; }
             var p = new Page { Title = $"第 {S.night} 夜 · {nd.title}", Image = nd.image, Body = (string.IsNullOrEmpty(nd.from) ? "" : $"<b>{nd.from}</b>\n") + nd.text };
+            p.Body += CityText();
             if (Lockdown) p.Body += "\n\n<color=#FF3B4E>你的暴露已经满了。吉隆坡今晚全城封锁，所有猎人一开始就知道你在哪。去富都车站坐夜车离开吧。</color>";
             if (nd.choices != null && nd.choices.Length > 0)
                 foreach (var c in nd.choices)
@@ -324,11 +451,13 @@ namespace ThirtyNights
                 S.traps.Clear(); S.safes.Clear(); S.qnodes.Clear(); S.hunters.Clear();
                 var dist = Bfs(S.node, null);
                 // 安全屋：离你至少两格
-                int far = m.nodes.Length >= 10 ? 3 : 2;
+                int act = ActiveCount;
+                int far = act >= 16 ? 4 : act >= 10 ? 3 : 2;
                 var cands = m.safeCandidates.Where(i => i != S.node && dist[i] >= far).OrderBy(_ => rng.Next()).ToList();
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= far && !cands.Contains(i)).OrderBy(_ => rng.Next()));
+                if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= far - 1 && !cands.Contains(i)).OrderBy(_ => rng.Next()));
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= 2 && !cands.Contains(i)).OrderBy(_ => rng.Next()));
-                S.safes.AddRange(cands.Take(2));
+                S.safes.AddRange(cands.Take(S.weather == "blackout" ? 1 : 2));
                 // 信任够了的人，那里也能躲
                 foreach (var hv in ActiveHavens()) if (hv.node != S.node && !S.safes.Contains(hv.node)) S.safes.Add(hv.node);
                 // 降头陷阱
@@ -346,8 +475,13 @@ namespace ThirtyNights
                 if (S.lostTrack) count--;
                 if (m.id != "kl") count--;
                 if (Lockdown) count += 2;
-                count = Mathf.Clamp(count, 1, Mathf.Min(Lockdown ? 6 : 5, m.nodes.Length - 4));
+                if (m.id == "kl" && act >= 18 && S.night >= 25) count++;    // 最后几夜，地图最大，猎人也多一个
+                count = Mathf.Clamp(count, 1, Mathf.Min(Lockdown ? 7 : 6, act - 4));
                 var spots = Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= 3 && !S.safes.Contains(i)).OrderBy(_ => rng.Next()).ToList();
+                // 猎人窝、流言说的地方：先放那里
+                var lairNow = Enumerable.Range(0, m.nodes.Length).Where(i => IsLair(i) && dist[i] >= 3 && !S.safes.Contains(i)).OrderBy(_ => rng.Next()).Take(1);
+                foreach (var i in lairNow.Concat(S.rumorNode >= 0 && dist[S.rumorNode] >= 3 && !S.safes.Contains(S.rumorNode) ? new[] { S.rumorNode } : new int[0]).Distinct().Reverse().ToList())
+                { spots.Remove(i); spots.Insert(0, i); }
                 if (spots.Count < count) spots.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] == 2 && !S.safes.Contains(i)).OrderBy(_ => rng.Next()));
                 bool laogui = false;
                 for (int k = 0; k < count && k < spots.Count; k++)
@@ -361,11 +495,12 @@ namespace ThirtyNights
                     var h = S.hunters[0]; h.type = Memo.nemesisType; h.name = "记得你的" + HunterName(Memo.nemesisType); h.nemesis = true; h.alert = true;
                 }
                 // 「？」事件
-                foreach (var i in Enumerable.Range(0, m.nodes.Length).Where(i => i != S.node && !S.safes.Contains(i) && !S.hunters.Any(h => h.at == i) && PersonAt(i) == null).OrderBy(_ => rng.Next()).Take(2))
+                foreach (var i in Enumerable.Range(0, m.nodes.Length).Where(i => m.On(i) && i != S.node && !S.safes.Contains(i) && !S.hunters.Any(h => h.at == i) && PersonAt(i) == null).OrderBy(_ => rng.Next()).Take(2))
                     S.qnodes.Add(i);
                 if (HasEscape()) break;
             }
             if (Lockdown || S.alertStart) foreach (var h in S.hunters) h.alert = true;
+            else if (S.weather == "fireworks") foreach (var h in S.hunters) if (!h.nemesis) h.alert = false;
             foreach (var h in S.hunters) h.next = ComputeNext(h);
             S.lostTrack = false;
             PickJob();
@@ -377,6 +512,7 @@ namespace ThirtyNights
             if (Lockdown) Log("<color=#FF3B4E>全城封锁。所有猎人都知道你在哪。</color>");
             else if (S.alertStart) Log("<color=#FF3B4E>你的定位被发出去了。所有猎人都知道你在哪。</color>");
             S.alertStart = false;
+            foreach (var n in S.cityNews) Log($"<color=#8FB8FF>{n}</color>");
             if (!string.IsNullOrEmpty(S.jobText)) Log($"<color=#FFC857>今晚：{S.jobText}</color>");
             Push();
             var sc0 = SceneAt(S.node);
@@ -604,6 +740,7 @@ namespace ThirtyNights
             {
                 int r = Mathf.Min(range0, h.NoticeRange);
                 if (h.type == "agent") r = Mathf.Max(r, S.HasCard("mask") ? 1 : 2);
+                if (S.weather == "rain") r--;
                 if (kind == "crowd") r = 0;
                 if (kind == "cave") r = -1;
                 if (d[h.at] >= 0 && d[h.at] <= r)
@@ -624,7 +761,7 @@ namespace ThirtyNights
         public void ToggleEye()
         {
             if (S.phase != "board" || Current != null || S.eye) return;
-            int cost = Map.id == "melaka" ? 2 : 4;
+            int cost = Map.id == "melaka" || S.weather == "rain" ? 2 : 4;
             S.eye = true; AddGhost(cost);
             Log($"你睁开鬼眼。世界变红了。鬼化 +{cost}。");
             var d = Bfs(S.node, null);
@@ -721,7 +858,9 @@ namespace ThirtyNights
         void Travel(string to)
         {
             bool leavingKl = S.map == "kl";
-            S.map = to; S.node = Map.station; S.lostTrack = true;
+            S.map = to; S.closedEdges.Clear(); S.extraEdges.Clear();
+            var bm = GameData.Map(to); S.layout = bm.layouts == null ? 0 : rng.Next(bm.layouts.Length + 1);
+            S.node = Map.station; S.lostTrack = true;
             int before = S.exposure;
             if (leavingKl) S.exposure = 0; else AddExposure(-20);
             S.life = Mathf.Min(S.maxLife, S.life + 1);
@@ -751,6 +890,8 @@ namespace ThirtyNights
             var h = catcher ?? S.hunters.FirstOrDefault(x => x.alive && x.at == S.node);
             Current = null;
             if (h != null) { h.stun = 1; h.alert = true; }
+            string lair = S.map + ":" + S.node;
+            if (!S.lairs.Contains(lair)) { S.lairs.Add(lair); if (S.lairs.Count > 4) S.lairs.RemoveAt(0); Log($"<color=#FF3B4E>{Map.Node(S.node).name}被猎人记住了，变成了猎人窝。</color>"); }
             if (ok) { AddExposure(5); Log($"你屏住呼吸。{h?.name}从你身边走了过去。"); }
             else
             {

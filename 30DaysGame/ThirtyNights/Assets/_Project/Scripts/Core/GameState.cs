@@ -55,6 +55,14 @@ namespace ThirtyNights
         public int lastSafe = -1; public string lastSafeMap = "";
         public List<string> seenTonight = new List<string>();
 
+        // ---- 今晚的城市：封路、临时通道、天气、流言、猎人窝 ----
+        public int layout;                                   // 外州用哪一种连法
+        public List<int> closedEdges = new List<int>(), extraEdges = new List<int>();
+        public List<string> cityNews = new List<string>();
+        public string weather = "", rumor = "";
+        public int rumorNode = -1;
+        public List<string> lairs = new List<string>();      // "地图:地点"
+
         public int Intimacy(string who) { int i = intimacyKeys.IndexOf(who); return i < 0 ? 0 : intimacyVals[i]; }
         public void AddIntimacy(string who, int v)
         {

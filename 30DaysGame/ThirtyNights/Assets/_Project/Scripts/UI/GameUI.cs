@@ -279,6 +279,7 @@ namespace ThirtyNights
             // 地名（贴在立体沙盘上方）
             for (int i = 0; i < m.nodes.Length; i++)
             {
+                if (!m.On(i)) continue;
                 var v = board3d.Viewport(i);
                 bool me = i == s.node, can = gm.CanMoveTo(i);
                 if (Board3D.Clean) { CleanLabel(rr, i, v, me, can); continue; }
@@ -532,6 +533,8 @@ namespace ThirtyNights
             string who = gm.PersonAt(i), extra = null, dot = null;
             if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
             else if (i == gm.JobNode) { extra = s.jobMap != s.map ? "坐夜车" : "今晚的事"; dot = "#FF9A3C"; }
+            else if (gm.Burnt(i)) { extra = "烧掉的便利店"; dot = "#8A8A8A"; }
+            else if (gm.IsLair(i)) { extra = "猎人窝"; dot = "#FF3B4E"; }
             var pill = NewImage("Pill", rr, new Color(0.02f, 0.02f, 0.04f, me ? 0.82f : 0.62f)); pill.sprite = FX.Round; pill.type = Image.Type.Sliced; pill.pixelsPerUnitMultiplier = 2.6f; pill.raycastTarget = false;
             var t = NewText("Label", pill.transform, me ? 26 : 22, me ? Teal : can ? Color.white : new Color(0.8f, 0.83f, 0.9f), TextAnchor.MiddleCenter);
             t.text = (me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm)) + (extra != null ? $"  <color={dot}>●</color> <size={(me ? 22 : 20)}>{Nb(extra)}</size>" : "");
