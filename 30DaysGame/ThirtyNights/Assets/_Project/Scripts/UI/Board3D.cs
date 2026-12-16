@@ -995,14 +995,23 @@ namespace ThirtyNights
                     nextBurst = Time.time + 0.7f + UnityEngine.Random.value * 0.8f;
                     var cols = new[] { new Color(1f, 0.3f, 0.4f, 0.8f), new Color(0.4f, 0.8f, 1f, 0.8f), new Color(1f, 0.85f, 0.3f, 0.8f), new Color(0.6f, 1f, 0.5f, 0.8f) };
                     var pos = new Vector3((UnityEngine.Random.value - 0.5f) * Scale, 4f + UnityEngine.Random.value * 2f, (UnityEngine.Random.value - 0.2f) * Scale * 0.8f);
-                    var g = Glow(fxRoot, pos, 0.1f, cols[UnityEngine.Random.Range(0, cols.Length)], ringTex, false); g.gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                    // 烟花：一团火星往四面散开再落下，不再是一个会被看成“范围圈”的大光环
+                    var g = new GameObject("Firework").transform; g.SetParent(fxRoot, false); g.localPosition = pos;
+                    var col = cols[UnityEngine.Random.Range(0, cols.Length)];
+                    for (int k = 0; k < 14; k++) Glow(g, Vector3.zero, 0.22f, col, glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
                     bursts.Add((g, Time.time));
                 }
                 for (int i = bursts.Count - 1; i >= 0; i--)
                 {
                     var (tr, t0) = bursts[i]; float a = Time.time - t0;
                     if (tr == null || a > 1.4f) { if (tr != null) Destroy(tr.gameObject); bursts.RemoveAt(i); continue; }
-                    tr.localScale = Vector3.one * (0.2f + a * 2.4f) * (a < 1f ? 1f : 1.4f - a);
+                    float rad = 1.6f * (1f - Mathf.Pow(1f - Mathf.Min(1f, a / 0.8f), 2f)), fade = a < 0.9f ? 1f : Mathf.Max(0f, (1.4f - a) / 0.5f);
+                    for (int k = 0; k < tr.childCount; k++)
+                    {
+                        float ang = k * Mathf.PI * 2f / tr.childCount, tilt = (k % 3 - 1) * 0.6f;
+                        var c = tr.GetChild(k); c.localPosition = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang) * 0.7f + tilt * 0.3f, Mathf.Sin(ang) * 0.5f) * rad + Vector3.down * (a * a * 0.6f);
+                        c.localScale = Vector3.one * 0.22f * fade;
+                    }
                 }
             }
         }
