@@ -549,7 +549,12 @@ namespace ThirtyNights
                 // 会动的箭头：一个个「>」从猎人身上流向他下一步要去的地方
                 FlowArrows(a, b, col, 3, 1.5f);
                 // 要冲刺了：第二段也画出来，箭头更大
-                if (h.next2 >= 0 && h.next2 != h.next) FlowArrows(b, pts[h.next2], new Color(1f, 0.1f, 0.15f), 3, 1.9f);
+                if (h.next2 >= 0 && h.next2 != h.next && !gm.Deaf) FlowArrows(b, pts[h.next2], new Color(1f, 0.1f, 0.15f), 3, 1.9f);
+                // 听觉失去：再画一个假的箭头，跟真的一模一样
+                if (gm.Deaf && h.fake >= 0) FlowArrows(a, pts[h.fake], col, 3, 1.5f);
+                // 献出听觉的那一晚：连第二步也看得到
+                int p2 = gm.Peek2(h);
+                if (p2 >= 0 && p2 != h.next && h.next2 < 0) FlowArrows(b, pts[p2], new Color(col.r, col.g, col.b, 0.6f), 2, 1.1f);
             }
 
             // 棋子（持久的，走路时平滑移动）

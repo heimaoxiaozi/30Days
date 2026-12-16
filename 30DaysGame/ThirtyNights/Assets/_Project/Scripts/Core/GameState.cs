@@ -14,7 +14,7 @@ namespace ThirtyNights
         public int at, next = -1, prev = -1;
         public bool alert, alive = true, nemesis;
         public int stun, lured = -1, lureTurns, slowTick;
-        public int chase, next2 = -1; public bool sprint, rest, guarding;   // 连追 3 步后冲刺一次（走 2 格），之后喘一步
+        public int chase, next2 = -1, fake = -1; public bool sprint, rest, guarding;   // 连追 3 步后冲刺一次（走 2 格），之后喘一步
         public bool Hidden => type == "pozhazu";
         public int NoticeRange => type == "agent" ? 2 : 1;
     }
@@ -63,6 +63,7 @@ namespace ThirtyNights
         public bool hasKey, peek, hurt;
         public string nightType = "";          // "" 平常 / timed 限时 / siege 死守 / move 搬家
         public bool eyeNight, spotted, safeMoved;
+        public int deafTo, blindTo, numbTo, timedClose = 4;   // 献祭的后遗症：到第几夜为止
         public int n0ghost, n0exp, n0frag, nCatch;
         public List<string> nGot = new List<string>();
         public int hideStreak;                               // 连续露宿几夜了

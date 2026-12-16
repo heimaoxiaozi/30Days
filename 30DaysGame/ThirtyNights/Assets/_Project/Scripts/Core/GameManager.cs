@@ -153,7 +153,7 @@ namespace ThirtyNights
             {
                 int t = rng.Next(3);
                 S.nightType = t == 0 ? "timed" : t == 1 ? "siege" : "move";
-                S.cityNews.Add(t == 0 ? $"限时夜：安全屋的门一开始就开着，可是第 {TimedClose} 步之后就会锁上。快跑。"
+                S.cityNews.Add(t == 0 ? "限时夜：安全屋的门一开始就开着，可是只够你直接跑过去——绕路就会锁上。"
                              : t == 1 ? "死守夜：安全屋的门要再晚 2 步才开。你今晚多走 2 步，要在外面撑久一点。"
                              : "搬家夜：走到第 3 步的时候，安全屋会换地方。");
             }
@@ -191,8 +191,28 @@ namespace ThirtyNights
         public bool CaveSafe(int i) => Map.Node(i).kind == "cave" && !(Map.id == "perak" && S.Has($"cave:{S.map}:{i}:used"));
 
         public int DoorAt => S.nightType == "timed" ? 0 : (S.rewritten.Contains("steps") ? 3 : 5) + (S.nightType == "siege" ? 2 : 0);
-        public const int TimedClose = 4;   // 限时夜：第 4 步之后门就锁上
+        public int TimedClose => S.timedClose;   // 限时夜：安全屋的距离 + 1 步之后门就锁上
         public bool DoorOpen(int i) => S.hasKey || (S.nightType == "timed" ? S.moves <= TimedClose : S.moves >= DoorAt);
+        // 献祭的后遗症（献出那晚之后的 3 夜）
+        public bool Deaf => S.night <= S.deafTo && !S.hearing;
+        public bool Blind => S.night <= S.blindTo && !S.sight;
+        public bool Numb => S.night <= S.numbTo && !S.touch;
+        public string SenseLoss()
+        {
+            var l = new List<string>();
+            if (Deaf) l.Add($"听觉失去：还有 {S.deafTo - S.night + 1} 夜（箭头一真一假）");
+            if (Blind) l.Add($"视觉失去：还有 {S.blindTo - S.night + 1} 夜（只看得到 2 格，不能开鬼眼）");
+            if (Numb) l.Add($"触觉失去：还有 {S.numbTo - S.night + 1} 夜（不能偷袭，被抓只能屏息）");
+            return l.Count == 0 ? null : string.Join("\n", l);
+        }
+        /// <summary>听觉：今晚连猎人的第二步也看得到（追你的那些）。</summary>
+        public int Peek2(Hunter h)
+        {
+            if (!S.hearing || h.next < 0 || h.stun > 0) return -1;
+            if (h.next2 >= 0) return h.next2;
+            if (h.alert && h.lured < 0 && S.decoy < 0) { var p = PathTo(h.next, S.node, HunterBlocked(h)); return p.Count > 1 ? p[1] : -1; }
+            return -1;
+        }
         public bool CanWait => S != null && S.phase == "board" && Current == null && S.safes.Contains(S.node) && !DoorOpen(S.node) && S.steps > 0 && S.nightType != "timed";
 
         /// <summary>在锁着的门口等一步：猎人照样走，附近的猎人会看到你。</summary>
@@ -579,7 +599,7 @@ namespace ThirtyNights
         {
             S.phase = "board"; Current = null;
             var m = Map;
-            S.steps = 6 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0) + (S.nightType == "siege" ? 2 : 0);
+            S.steps = 6 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0) + (S.nightType == "siege" ? 2 : 0) + (S.night >= 15 ? 1 : 0);
             S.eyeNight = false; S.spotted = false; S.safeMoved = false; S.n0ghost = S.ghost; S.n0exp = S.exposure; S.n0frag = S.frags; S.nCatch = 0; S.nGot.Clear();
             bool hurtNow = S.hurt; S.hurt = false;
             S.moves = 0; S.hasKey = false; S.peek = false; S.maskCharges = S.HasCard("mask") ? 1 : 0;
@@ -649,6 +669,8 @@ namespace ThirtyNights
                     S.qnodes.Add(i);
                 if (HasEscape()) break;
             }
+            { var dd = Bfs(S.node, null); S.timedClose = S.safes.Count > 0 && dd[S.safes[0]] > 0 ? dd[S.safes[0]] + 1 : 4; }
+            if (SenseLoss() is string loss) Log("<color=#B9A6FF>" + loss + "</color>");
             if (Lockdown || S.alertStart) foreach (var h in S.hunters) h.alert = true;
             else if (S.weather == "fireworks") foreach (var h in S.hunters) if (!h.nemesis) h.alert = false;
             foreach (var h in S.hunters) h.next = ComputeNext(h);
@@ -733,7 +755,7 @@ namespace ThirtyNights
         BreathInfo MakeBreath(string who, float speed)
         {
             int tier = S.night >= 20 ? 2 : S.night >= 10 ? 1 : 0;
-            return new BreathInfo { who = who, speed = speed, need = 3 + tier, misses = tier == 2 ? 2 : 3,
+            return new BreathInfo { who = who, speed = speed, need = 3 + tier + (Numb ? 2 : 0), misses = tier == 2 ? 2 : 3,
                 zone = new[] { 0.21f, 0.17f, 0.13f }[tier], minZone = new[] { 0.10f, 0.08f, 0.07f }[tier], accel = 0.08f };
         }
 
@@ -753,6 +775,19 @@ namespace ThirtyNights
         }
 
         int ComputeNext(Hunter h)
+        {
+            int n = ComputeNextReal(h);
+            h.fake = -1;
+            if (Deaf && n != h.at)
+            {
+                var o = Map.Adj(h.at).Where(x => x != n && x != h.prev).ToList();
+                if (o.Count == 0) o = Map.Adj(h.at).Where(x => x != n).ToList();
+                if (o.Count > 0) h.fake = o[rng.Next(o.Count)];
+            }
+            return n;
+        }
+
+        int ComputeNextReal(Hunter h)
         {
             h.next2 = -1; h.guarding = false;
             if (!h.alive || h.stun > 0) return h.at;
@@ -800,12 +835,13 @@ namespace ThirtyNights
         {
             if (!h.alive) return false;
             if (S.hearing || S.peek) return true;
+            if (Blind) return Dist(S.node, h.at) <= 2;
             if (S.eye) return Map.id != "pahang" || Dist(S.node, h.at) <= 2;   // 云顶的雾：鬼眼也只看得到两格
             if (h.Hidden) return false;
             if (Map.id == "pahang") return Dist(S.node, h.at) <= 1;
             return true;
         }
-        public bool TrapVisible(int key) => S.eye || S.peek || S.glimpseTraps || S.HasCard("copper") || S.cut.Contains(key);
+        public bool TrapVisible(int key) => S.cut.Contains(key) || ((S.eye || S.peek || S.glimpseTraps || S.HasCard("copper")) && (!Blind || Mathf.Min(Dist(S.node, key / 100), Dist(S.node, key % 100)) <= 1));
 
         /// <summary>破煞组就在附近，但你没开鬼眼：只给一点气息。</summary>
         public string Hint()
@@ -818,7 +854,7 @@ namespace ThirtyNights
         }
 
         /// <summary>下一步会被抓吗（看得见的、已经发现你的猎人要走到你这格）。</summary>
-        public bool Danger => S.hunters.Any(h => h.alive && h.alert && (h.next == S.node || h.next2 == S.node) && Visible(h) && h.stun == 0);
+        public bool Danger => !Deaf && S.hunters.Any(h => h.alive && h.alert && (h.next == S.node || h.next2 == S.node) && Visible(h) && h.stun == 0);
 
         void Log(string s) { S.log.Add(s); if (S.log.Count > 6) S.log.RemoveAt(0); }
 
@@ -827,15 +863,15 @@ namespace ThirtyNights
         public void SacrificeMenu()
         {
             if (S.phase != "board" || Current != null) return;
-            var p = new Page { Title = "献祭感官", Body = "献出一种感官，换一次鬼的力量。每种献出后要等 5 夜才会恢复，每次鬼化 +15。\n\n献出的代价，你会亲眼看到。" };
+            var p = new Page { Title = "献祭感官", Body = "献出一种感官，换今晚一次鬼的力量。鬼化 +15。\n\n代价不在今晚——之后的 3 夜，那种感官都不会回来。" };
             void Add(string kind, string name, string what, int until)
             {
                 bool ok = SenseReady(kind);
                 p.Choices.Add(new Choice(name, () => { Current = null; Sacrifice(kind); }, ok ? what : $"第 {until} 夜才恢复") { Enabled = ok, Style = "sense" });
             }
-            Add("hearing", "献出听觉", "今晚看得见所有猎人，包括藏起来的破煞组。代价：文字开始缺字。", S.senseHearingUntil);
-            Add("sight", "献出视觉", "马上瞬移到任何一个没有猎人的地点（安全屋除外）。代价：瞬移之后，今晚地名看不清。", S.senseSightUntil);
-            Add("touch", "献出触觉", "下一次偷袭一定成功，就算他已经发现你。代价：按钮会乱跑。", S.senseTouchUntil);
+            Add("hearing", "献出听觉", "今晚看得见所有猎人，连追你的人接下来两步都看得到。\n之后 3 夜：每个猎人都有两个箭头，一真一假；没有「会被抓」的警告。", S.senseHearingUntil);
+            Add("sight", "献出视觉", "马上瞬移到任何地点（安全屋除外），所有猎人追丢你。\n之后 3 夜：只看得到身边 2 格的猎人和陷阱，不能开鬼眼。", S.senseSightUntil);
+            Add("touch", "献出触觉", "下一次碰到猎人，他直接倒下，今晚起不来，一定拿到 1 片碎片。\n之后 3 夜：不能偷袭；被抓不能用碎片或口罩挣脱，屏息要多按中 2 次。", S.senseTouchUntil);
             p.Choices.Add(new Choice("算了", () => { Current = null; Push(); }));
             Show(p);
         }
@@ -854,6 +890,7 @@ namespace ThirtyNights
             if (!string.IsNullOrEmpty(S.pendingCard)) { ApplyTarget(i); return; }
             int from = S.node;
             bool tele = S.teleport; S.teleport = false;
+            if (tele) foreach (var x in S.hunters) { x.alert = false; x.lured = -1; x.sprint = false; x.chase = 0; }
             if (!tele)
             {
                 int key = GameState.TrapKey(from, i);
@@ -887,7 +924,7 @@ namespace ThirtyNights
                         Log($"<color=#FFC857>你的手碰到{h.name}的那一刻，他整个人软了下去。你从他身上摸出一张契约碎片。</color>");
                         Did(); Sfx("hit_dull");
                     }
-                    else if (!h.alert && h.next != from)
+                    else if (!h.alert && h.next != from && !Numb)
                     {
                         // 从背后偷袭：他倒地两回合，附近的猎人会听到声音围过来
                         h.stun = 2; h.alert = true; h.next = h.at; AddExposure(5);
@@ -1049,7 +1086,7 @@ namespace ThirtyNights
 
         public void ToggleEye()
         {
-            if (S.phase != "board" || Current != null || S.eye) return;
+            if (S.phase != "board" || Current != null || S.eye || Blind) return;
             int cost = Map.id == "melaka" || S.weather == "rain" ? 2 : 4;
             S.eye = true; S.eyeNight = true; AddGhost(cost);
             Log($"你睁开鬼眼。世界变红了。鬼化 +{cost}。");
@@ -1076,9 +1113,9 @@ namespace ThirtyNights
             AddGhost(15);
             switch (kind)
             {
-                case "hearing": S.hearing = true; S.senseHearingUntil = S.night + 5; Log("你献出了听觉。整个城市安静了……可是你「看得见」每个猎人的脚步。"); break;
-                case "sight": S.sight = true; S.teleport = true; S.senseSightUntil = S.night + 5; Log("你献出了视觉。趁还看得清，点一个地方——你会直接出现在那里。之后眼前就会模糊。"); break;
-                default: S.touch = true; S.touchCharge = true; S.senseTouchUntil = S.night + 5; Log("你献出了触觉。下一次偷袭一定成功，就算他已经发现了你。"); break;
+                case "hearing": S.hearing = true; S.deafTo = S.night + 3; S.senseHearingUntil = S.night + 4; Log("你献出了听觉。整个城市安静了……可是你「看得见」每个猎人的脚步，连下一步都看得到。"); break;
+                case "sight": S.sight = true; S.teleport = true; S.blindTo = S.night + 3; S.senseSightUntil = S.night + 4; Log("你献出了视觉。趁还看得清，点一个地方——你会直接出现在那里。"); break;
+                default: S.touch = true; S.touchCharge = true; S.numbTo = S.night + 3; S.senseTouchUntil = S.night + 4; Log("你献出了触觉。下一个碰到你的猎人，会直接倒下。"); break;
             }
             Sfx("weird");
             CheckGhost();
@@ -1187,7 +1224,7 @@ namespace ThirtyNights
                 Show(sp); return;
             }
             S.nCatch++;
-            if (S.night >= 3 && (S.frags > 0 || S.maskCharges > 0))
+            if (S.night >= 3 && !Numb && (S.frags > 0 || S.maskCharges > 0))
             {
                 var cp = new Page { Title = $"{h.name}来了", Body = $"{h.name}已经走到你面前。你还有一点时间做决定。" };
                 cp.Choices.Add(new Choice("捏碎一片契约碎片", () => { S.frags--; Log("碎片在你手里化成黑烟。他眼前一花，你趁机跑开。"); CatchResult(true); }, $"一定挣脱 · 碎片 -1（剩 {S.frags}）") { Enabled = S.frags > 0 });

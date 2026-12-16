@@ -288,7 +288,7 @@ namespace ThirtyNights
                 bool me = i == s.node, can = gm.CanMoveTo(i);
                 if (Board3D.Clean) { CleanLabel(rr, i, v, me, can); continue; }
                 var lb = NewText("Label", rr, me ? 30 : 26, me ? Teal : can ? Gold : new Color(0.78f, 0.82f, 0.9f, 0.9f), TextAnchor.UpperCenter);
-                string nm = s.sight && !s.teleport && !me ? Garble(m.Node(i).name, 0.6f) : m.Node(i).name;
+                string nm = m.Node(i).name;
                 lb.text = me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm);
                 string who = gm.PersonAt(i);
                 if (who != null) lb.text += $"\n<size=24><color=#FFB3C7>{Nb(gm.SceneAt(i) != null ? who + " 在等你" : gm.HavenName(i))}</color></size>";
@@ -353,11 +353,11 @@ namespace ThirtyNights
             var lt = NewText("LogText", logBox.transform, 28, TextBody, TextAnchor.UpperLeft); lt.lineSpacing = 1.2f;
             var logLines = Board3D.Clean ? s.log.Where(x => !x.Contains("今晚：")).ToList() : s.log;
             var log = string.Join("\n", logLines.Skip(Mathf.Max(0, logLines.Count - 2)));
-            lt.text = s.hearing ? Garble(log, 0.3f) : NbTags(log);
+            lt.text = NbTags(log);
 
             // 第一排：鬼眼 + 今晚带的权柄（中间写功效，右上角写代价）
             var tools = new List<Choice>();
-            if (s.night >= 2) tools.Add(new Choice("鬼眼", gm.ToggleEye, s.eye ? "开着，走一步就闭上" : "看见藏起来的猎人和降头陷阱") { Enabled = !s.eye, Style = "eye", Cost = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}" });
+            if (s.night >= 2 && !gm.Blind) tools.Add(new Choice("鬼眼", gm.ToggleEye, s.eye ? "开着，走一步就闭上" : "看见藏起来的猎人和降头陷阱") { Enabled = !s.eye, Style = "eye", Cost = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}" });
             foreach (var id in s.loadout)
             {
                 var c = GameData.Card(id); if (c.passive || s.night < 3) continue;
@@ -365,7 +365,6 @@ namespace ThirtyNights
                 tools.Add(new Choice(c.name, () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : CardShort(id))
                     { Enabled = !used, Style = "card", Cost = used ? "已用" : s.pendingCard == id ? "选目标中" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次" });
             }
-            if (s.touch) tools = tools.OrderBy(_ => Random.value).ToList();
             if (tools.Count > 0) DockRow(dock, tools, 150);
 
             // 第二排：献祭、远行、躲到天亮
@@ -385,6 +384,11 @@ namespace ThirtyNights
             {
                 var ps = NewText("Passive", dock, 24, TextDim, TextAnchor.MiddleLeft);
                 ps.text = Nb("随身：" + string.Join("、", passives));
+            }
+            if (gm.SenseLoss() is string loss)
+            {
+                var sl = NewText("SenseLoss", dock, 24, new Color(0.73f, 0.65f, 1f), TextAnchor.MiddleLeft);
+                sl.text = Nb(loss);
             }
         }
 
@@ -537,12 +541,12 @@ namespace ThirtyNights
         void CleanLabel(RectTransform rr, int i, Vector2 v, bool me, bool can)
         {
             var s = gm.S; var m = gm.Map;
-            string nm = s.sight && !s.teleport && !me ? Garble(m.Node(i).name, 0.6f) : m.Node(i).name;
+            string nm = m.Node(i).name;
             string who = gm.PersonAt(i), extra = null, dot = null;
             if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
             else if (i == gm.JobNode) { extra = s.jobMap != s.map ? "坐夜车" : "今晚的事"; dot = "#FF9A3C"; }
             else if (s.qnodes.Contains(i)) { var k = gm.QKind(i); extra = k == "letter" ? (gm.LetterFrom() ?? "有人找你") : GameManager.QName(k); dot = k == "shoe" ? "#73FF80" : k == "key" ? "#FFD140" : k == "mask" ? "#EAF2FF" : k == "eye" ? "#59E6FF" : "#FF8CBF"; }
-            else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = s.nightType == "timed" && !s.hasKey ? (op ? $"第 {GameManager.TimedClose} 步前要进门" : "门锁上了") : op ? (s.hasKey ? "有钥匙，能进" : "门开了") : $"还要 {gm.DoorAt - s.moves} 步开门"; dot = op ? "#4DFF80" : "#FF4D5A"; }
+            else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = s.nightType == "timed" && !s.hasKey ? (op ? $"第 {gm.TimedClose} 步前要进门" : "门锁上了") : op ? (s.hasKey ? "有钥匙，能进" : "门开了") : $"还要 {gm.DoorAt - s.moves} 步开门"; dot = op ? "#4DFF80" : "#FF4D5A"; }
             else if (gm.Burnt(i)) { extra = "烧掉的便利店"; dot = "#8A8A8A"; }
             else if (gm.IsLair(i)) { extra = "猎人窝"; dot = "#FF3B4E"; }
             var pill = NewImage("Pill", rr, new Color(0.02f, 0.02f, 0.04f, me ? 0.82f : 0.62f)); pill.sprite = FX.Round; pill.type = Image.Type.Sliced; pill.pixelsPerUnitMultiplier = 2.6f; pill.raycastTarget = false;
