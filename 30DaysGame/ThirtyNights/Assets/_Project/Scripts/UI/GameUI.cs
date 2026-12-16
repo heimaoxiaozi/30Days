@@ -389,40 +389,55 @@ namespace ThirtyNights
             var log = string.Join("\n", logLines.Skip(Mathf.Max(0, logLines.Count - 2)));
             lt.text = NbTags(log);
 
-            // 第一排：鬼眼 + 今晚带的权柄（中间写功效，右上角写代价）
-            var tools = new List<Choice>();
-            if (s.night >= 2 && !gm.Blind) tools.Add(new Choice("鬼眼", gm.ToggleEye, s.eye ? "开着，走一步就闭上" : "看见藏起来的猎人和降头陷阱") { Enabled = !s.eye, Style = "eye", Cost = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}" });
-            foreach (var id in s.loadout)
+            // 技能栏：一排墓碑（鬼眼、带着的权柄和道具、抢来的装备、捏碎碎片、献祭）。按一下看说明卡，再按一下使用
+            var skills = new List<Skill>();
+            if (s.night >= 2 && !gm.Blind)
+                skills.Add(new Skill { key = "eye", glyph = "眼", name = "鬼眼", col = "red", chip = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}", ready = !s.eye, reason = s.eye ? "已经开着，走一步就闭上" : null,
+                    desc = "睁开鬼眼：这一步看得见藏起来的猎人（破煞组）和路上的降头陷阱。", detail = $"鬼化 +{(m.id == "melaka" ? 2 : 4)} · 走一步就闭上", act = gm.ToggleEye });
+            foreach (var id in s.loadout.Concat(s.gear))
             {
-                var c = GameData.Card(id); if (c.passive || s.night < 3) continue;
-                bool used = s.usedCards.Contains(id); string cid = id;
+                var c = GameData.Card(id); if (c == null || c.passive) continue;
+                if (s.night < 3 && !s.gear.Contains(id)) continue;
+                string cid = id, kind = gm.KindOf(id);
+                bool pend = s.pendingCard == id, ready = pend || gm.CardReady(id);
+                string chip, detail, reason = null;
                 if (c.pool)
                 {
-                    string why = gm.CardBlock(id); int left = gm.UsesLeft(id); int gh = gm.CardGhost(id);
-                    tools.Add(new Choice(c.name + (s.Lv(id) > 0 ? $"+{s.Lv(id)}" : ""), () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : why ?? c.desc)
-                        { Enabled = s.pendingCard == id || gm.CardReady(id), Style = "card", Cost = "权柄·" + (left <= 0 ? "已用完" : s.pendingCard == id ? "选目标中" : why != null ? "不能用" : gh > 0 ? $"鬼化+{gh}" : $"剩 {left} 次") });
-                    continue;
+                    int left = gm.UsesLeft(id), gh = gm.CardGhost(id); string why = gm.CardBlock(id);
+                    chip = kind == "装备" ? "一次" : left <= 0 ? "已用完" : gh > 0 ? $"鬼化+{gh}" : $"剩{left}次";
+                    detail = (kind == "装备" ? "抢来的装备 · 用一次就没了" : $"{(c.rarity == "" ? "" : c.rarity + " · ")}鬼化 +{gh} · 今晚还能用 {Mathf.Max(0, left)} 次") + (string.IsNullOrEmpty(c.weak) ? "" : $"\n弱点：{c.weak}");
+                    reason = left <= 0 ? "今晚已经用完了" : why;
                 }
-                tools.Add(new Choice(c.name, () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : CardShort(id))
-                    { Enabled = !used, Style = "card", Cost = gm.KindOf(id) + "·" + (used ? "已用" : s.pendingCard == id ? "选目标中" : gm.IsItem(id) ? $"剩 {s.Charges(id)} 次" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次") });
+                else
+                {
+                    bool used = s.usedCards.Contains(id);
+                    chip = used ? "已用" : gm.IsItem(id) ? $"剩{s.Charges(id)}" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚1";
+                    detail = gm.IsItem(id) ? $"道具 · 还剩 {s.Charges(id)} 次，用完就没了 · 每晚最多一次" : (c.ghost > 0 ? $"鬼化 +{c.ghost} · " : "") + "每晚一次";
+                    if (used) reason = "今晚已经用过了";
+                }
+                if (pend) chip = "选目标中";
+                skills.Add(new Skill { key = id, glyph = c.name.Substring(0, 1), name = c.name + (s.Lv(id) > 0 ? $"+{s.Lv(id)}" : ""), kind = kind, col = kind == "装备" ? "red" : "gold", chip = chip, ready = ready, reason = ready ? null : reason ?? "现在不能用",
+                    desc = c.desc + (c.target ? "（按「使用」以后，再点地图上一个发光的地点）" : ""), detail = detail, act = () => gm.UseCard(cid), pending = pend });
             }
-            foreach (var gid in s.gear)
-            {
-                var gc = GameData.Card(gid); if (gc == null) continue; string g2 = gid;
-                tools.Add(new Choice(gc.name, () => gm.UseCard(g2), s.pendingCard == gid ? "点地图选地点" : gc.desc) { Enabled = s.pendingCard == gid || gm.CardReady(gid), Style = "eye", Cost = s.pendingCard == gid ? "选目标中" : "抢来的·一次" });
-            }
-            if (gm.CanFreeze) tools.Add(new Choice("捏碎碎片", gm.FragFreeze, "所有猎人停一步") { Style = "sense", Cost = $"碎片 -1（剩 {s.frags}）" });
-            if (tools.Count > 0) DockRow(dock, tools, 150);
-
-            // 第二排：献祭、远行、躲到天亮
-            var row2 = new List<Choice>();
+            if (s.night >= 3)
+                skills.Add(new Skill { key = "freeze", glyph = "捏", name = "捏碎碎片", col = "pur", chip = "碎片-1", ready = gm.CanFreeze, reason = s.frags <= 0 ? "没有契约碎片" : "现在不能用",
+                    desc = "捏碎一片契约碎片：所有猎人停一步（拿铜钱剑的不怕）。", detail = $"碎片 -1（你有 {s.frags} 片）", act = gm.FragFreeze });
             bool anySense = gm.SenseReady("hearing") || gm.SenseReady("sight") || gm.SenseReady("touch");
-            if (s.night >= 3) row2.Add(new Choice("献祭感官", gm.SacrificeMenu, "献出听觉/视觉/触觉，换鬼的力量") { Enabled = anySense, Style = "sense", Cost = anySense ? "鬼化+15" : "冷却中" });
+            if (s.night >= 3)
+                skills.Add(new Skill { key = "sacrifice", glyph = "祭", name = "献祭", col = "pur", chip = anySense ? "鬼化+15" : "冷却中", ready = anySense, reason = "三种感官都在冷却",
+                    desc = "献出听觉、视觉或触觉，换今晚一次很强的鬼力。", detail = "鬼化 +15 · 之后 3 夜那种感官都不会回来", act = gm.SacrificeMenu });
+            if (selSkill != null && !skills.Any(k => k.key == selSkill)) selSkill = null;
+            if (skills.Count > 0) StoneBar(dock, skills);
+            var sel = skills.FirstOrDefault(k => k.key == selSkill);
+            if (sel != null) SkillCard(boardView, sel, dockH);
+
+            // 下面一排：搜一搜、远行、在门口等 / 躲到天亮
+            var row2 = new List<Choice>();
             if (gm.CanSearch) row2.Add(new Choice("搜一搜", gm.Search, "翻一翻这里，会发出声音") { Style = "plain", Cost = "1 步" });
             if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "坐夜班巴士去别的州") { Cost = "结束今晚" });
             if (gm.CanWait) row2.Add(new Choice("在门口等", gm.Wait, "等一步，附近的猎人会看到你") { Style = "plain", Cost = "1 步" });
             else row2.Add(new Choice("躲到天亮", gm.HideHere, "原地过夜，可能被找到") { Style = "plain", Cost = "露宿" });
-            DockRow(dock, row2, 140);
+            DockRow(dock, row2, 124);
 
             var passives = s.loadout.Where(x => GameData.Card(x).passive).Select(x => GameData.Card(x).name).ToList();
             if (s.hasKey) passives.Add("<color=#FFD140>安全屋钥匙</color>");
@@ -443,6 +458,97 @@ namespace ThirtyNights
                 var sl = NewText("SenseLoss", dock, 29, new Color(0.73f, 0.65f, 1f), TextAnchor.MiddleLeft);
                 sl.text = Nb(loss);
             }
+        }
+
+        class Skill { public string key, glyph, name, kind = "", col, chip, desc, detail, reason; public bool ready, pending; public System.Action act; }
+        string selSkill;
+        static readonly Dictionary<string, Texture2D> stoneTex = new Dictionary<string, Texture2D>();
+        static Texture2D Stone(string col) { if (!stoneTex.TryGetValue(col, out var t)) { t = Resources.Load<Texture2D>("UI/stone_" + col); stoneTex[col] = t; } return t; }
+
+        void TapSkill(Skill k)
+        {
+            if (selSkill == k.key)
+            {
+                if (k.ready) { selSkill = null; Sfx.Play("tap", 0.6f); k.act(); return; }
+            }
+            else { selSkill = k.key; Sfx.Play("tap", 0.4f); }
+            Render();
+        }
+
+        /// <summary>一排墓碑按钮（墓园包的 3D 墓碑）：字刻在碑面上，上面是种类和代价，下面是名字。</summary>
+        void StoneBar(Transform parent, List<Skill> list)
+        {
+            var rowGo = new GameObject("Stones", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            rowGo.transform.SetParent(parent, false);
+            rowGo.GetComponent<LayoutElement>().minHeight = 214;
+            var hl = rowGo.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 0; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true; hl.childAlignment = TextAnchor.MiddleCenter;
+            float w = Mathf.Min(170f, 1016f / Mathf.Max(1, list.Count));
+            foreach (var k in list)
+            {
+                var kk = k; bool sel = selSkill == k.key || k.pending;
+                var cell = new GameObject("Stone_" + k.key, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+                cell.transform.SetParent(rowGo.transform, false);
+                cell.GetComponent<Image>().color = new Color(0, 0, 0, 0.001f);
+                cell.GetComponent<LayoutElement>().preferredWidth = w;
+                cell.GetComponent<Button>().onClick.AddListener(() => TapSkill(kk));
+                var cr = (RectTransform)cell.transform;
+                float sz = Mathf.Min(150f, w + 6f);
+                if (sel)
+                {
+                    var glow = NewImage("Glow", cr, new Color(1f, 0.78f, 0.35f, 0.55f)); glow.sprite = FX.Circle; glow.raycastTarget = false;
+                    var gr = glow.rectTransform; gr.anchorMin = gr.anchorMax = new Vector2(0.5f, 1); gr.pivot = new Vector2(0.5f, 1); gr.sizeDelta = new Vector2(sz * 0.95f, sz * 0.95f); gr.anchoredPosition = new Vector2(0, -26);
+                    var br = glow.gameObject.AddComponent<Breathe>(); br.img = glow; br.min = 0.25f; br.max = 0.6f; br.speed = 4f;
+                }
+                var st = new GameObject("Tomb", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>(); st.transform.SetParent(cr, false);
+                st.texture = Stone(k.ready || k.pending ? k.col : "grey"); st.raycastTarget = false;
+                if (!k.ready && !k.pending) st.color = new Color(0.55f, 0.55f, 0.6f, 0.85f);
+                var sr = st.rectTransform; sr.anchorMin = sr.anchorMax = new Vector2(0.5f, 1); sr.pivot = new Vector2(0.5f, 1); sr.sizeDelta = new Vector2(sz, sz); sr.anchoredPosition = new Vector2(0, sel ? -2 : -14);
+                Color gc = !k.ready && !k.pending ? new Color(0.7f, 0.7f, 0.75f) : k.col == "red" ? new Color(1f, 0.85f, 0.86f) : k.col == "pur" ? new Color(0.95f, 0.9f, 1f) : new Color(1f, 0.95f, 0.8f);
+                var gl = NewText("Glyph", sr, Mathf.RoundToInt(sz * 0.32f), gc, TextAnchor.MiddleCenter); gl.text = "<b>" + k.glyph + "</b>"; gl.raycastTarget = false;
+                var glr = gl.rectTransform; glr.anchorMin = new Vector2(0, 0); glr.anchorMax = new Vector2(1, 1); glr.offsetMin = new Vector2(0, sz * 0.18f); glr.offsetMax = new Vector2(0, -sz * 0.2f);
+                var gsh = gl.gameObject.AddComponent<Shadow>(); gsh.effectColor = new Color(0, 0, 0, 0.7f); gsh.effectDistance = new Vector2(0, -3);
+                // 代价（左上）、种类（右上）
+                if (!string.IsNullOrEmpty(k.chip)) Chip(cr, k.chip, k.col == "pur" ? Purple : k.col == "red" ? Accent : Gold, new Vector2(0, 1), new Vector2(4, -2));
+                if (!string.IsNullOrEmpty(k.kind)) Chip(cr, k.kind, k.kind == "权柄" ? Purple : Gold, new Vector2(1, 1), new Vector2(-4, -2));
+                var nm = NewText("Name", cr, 25, sel ? Gold : !k.ready && !k.pending ? TextDim : TextBody, TextAnchor.LowerCenter); nm.text = "<b>" + Nb(k.name) + "</b>"; nm.raycastTarget = false;
+                nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var nr = nm.rectTransform; nr.anchorMin = new Vector2(0, 0); nr.anchorMax = new Vector2(1, 0); nr.pivot = new Vector2(0.5f, 0); nr.sizeDelta = new Vector2(0, 34); nr.anchoredPosition = new Vector2(0, 2);
+            }
+        }
+
+        void Chip(RectTransform parent, string text, Color col, Vector2 anchor, Vector2 pos)
+        {
+            var chip = NewImage("Chip", parent, new Color(col.r * 0.22f, col.g * 0.16f, col.b * 0.2f, 0.95f)); chip.sprite = FX.Round; chip.type = Image.Type.Sliced; chip.pixelsPerUnitMultiplier = 3f; chip.raycastTarget = false;
+            var ol = chip.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(col.r, col.g, col.b, 0.8f); ol.effectDistance = new Vector2(1.5f, -1.5f);
+            var t = NewText("T", chip.transform, 20, Color.Lerp(col, Color.white, 0.45f), TextAnchor.MiddleCenter); t.text = "<b>" + Nb(text) + "</b>"; Stretch(t.rectTransform); t.raycastTarget = false;
+            var r = chip.rectTransform; r.anchorMin = r.anchorMax = anchor; r.pivot = anchor; r.sizeDelta = new Vector2(t.preferredWidth + 16, 30); r.anchoredPosition = pos;
+        }
+
+        /// <summary>说明卡：名字、种类、效果、代价、弱点；「收起」和「使用」。</summary>
+        void SkillCard(RectTransform parent, Skill k, float dockH)
+        {
+            var card = NewImage("SkillCard", parent, new Color32(0x1E, 0x17, 0x22, 0xF5)); card.sprite = FX.Round; card.type = Image.Type.Sliced; card.pixelsPerUnitMultiplier = 1.2f;
+            var ol = card.gameObject.AddComponent<Outline>(); ol.effectColor = Gold; ol.effectDistance = new Vector2(2.5f, -2.5f);
+            var r = card.rectTransform; r.anchorMin = new Vector2(0, 0); r.anchorMax = new Vector2(1, 0); r.pivot = new Vector2(0.5f, 0); r.anchoredPosition = new Vector2(0, dockH + 14); r.sizeDelta = new Vector2(-52, 0);
+            var vl = card.gameObject.AddComponent<VerticalLayoutGroup>(); vl.padding = new RectOffset(30, 30, 22, 22); vl.spacing = 8; vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
+            card.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var t = NewText("Title", card.transform, 42, Gold, TextAnchor.MiddleLeft); t.text = $"<b>{Nb(k.name)}</b>" + (string.IsNullOrEmpty(k.kind) ? "" : $"  <size=26><color=#C9A0FF>{k.kind}</color></size>");
+            var d = NewText("Desc", card.transform, 31, TextBody, TextAnchor.UpperLeft); d.text = Nb(k.desc); d.lineSpacing = 1.15f;
+            var dt = NewText("Detail", card.transform, 27, new Color(1f, 0.62f, 0.66f), TextAnchor.UpperLeft); dt.text = Nb(k.detail ?? "");
+            if (!k.ready && !string.IsNullOrEmpty(k.reason)) { var rs = NewText("Reason", card.transform, 27, TextDim, TextAnchor.UpperLeft); rs.text = Nb("现在不能用：" + k.reason); }
+            var row = new GameObject("Btns", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement)); row.transform.SetParent(card.transform, false);
+            row.GetComponent<LayoutElement>().minHeight = 84;
+            var hl = row.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 18; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
+            CardBtn(row.transform, "收起", false, true, () => { selSkill = null; Render(); });
+            CardBtn(row.transform, k.pending ? "取消选地点" : "使用", true, k.ready, () => { selSkill = null; k.act(); });
+        }
+
+        void CardBtn(Transform parent, string label, bool main, bool on, System.Action act)
+        {
+            var img = NewImage("Btn_" + label, parent, main && on ? new Color32(0x8A, 0x45, 0x20, 0xFF) : new Color32(0x1C, 0x18, 0x20, 0xFF)); img.sprite = FX.Round; img.type = Image.Type.Sliced; img.pixelsPerUnitMultiplier = 2f;
+            var ol = img.gameObject.AddComponent<Outline>(); ol.effectColor = main && on ? new Color(1f, 0.69f, 0.44f) : new Color(0.35f, 0.31f, 0.38f); ol.effectDistance = new Vector2(2, -2);
+            var b = img.gameObject.AddComponent<Button>(); b.interactable = on; b.onClick.AddListener(() => act());
+            var t = NewText("T", img.transform, 32, on ? new Color(1f, 0.9f, 0.78f) : TextDim, TextAnchor.MiddleCenter); t.text = "<b>" + label + "</b>"; Stretch(t.rectTransform);
         }
 
         /// <summary>操作区的按钮：圆角卡片、左边一个图标章、名字、下面一颗代价小标签。</summary>
