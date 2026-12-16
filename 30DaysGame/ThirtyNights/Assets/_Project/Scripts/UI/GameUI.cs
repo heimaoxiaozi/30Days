@@ -404,7 +404,7 @@ namespace ThirtyNights
                     continue;
                 }
                 tools.Add(new Choice(c.name, () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : CardShort(id))
-                    { Enabled = !used, Style = "card", Cost = used ? "已用" : s.pendingCard == id ? "选目标中" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次" });
+                    { Enabled = !used, Style = "card", Cost = used ? "已用" : s.pendingCard == id ? "选目标中" : gm.IsItem(id) ? $"剩 {s.Charges(id)} 次" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次" });
             }
             foreach (var gid in s.gear)
             {

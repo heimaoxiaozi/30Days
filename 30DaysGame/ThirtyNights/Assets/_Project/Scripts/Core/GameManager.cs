@@ -428,8 +428,22 @@ namespace ThirtyNights
         {
             GameState.DeleteSave();
             S = new GameState();
-            foreach (var c in Memo.cards) if (!S.cards.Contains(c)) S.cards.Add(c);
+            foreach (var it in ItemIds) if (S.cards.Contains(it)) S.SetCharges(it, 3);
             Memo.checkpoint = ""; GameState.SaveMemo(Memo);
+            var legacy = Memo.cards.Where(c => Legacy.Contains(c) && !S.cards.Contains(c)).Distinct().ToList();
+            if (legacy.Count > 0 && !S.Has("legacyPicked"))
+            {
+                S.Flag("legacyPicked");
+                var lp = new Page { Title = "旧局留下的东西", Body = "上一次的你留下了一些东西。挑一样带进这一局（其他的要在这一局重新找）。" };
+                foreach (var c in legacy) { var cc = c; var cd = GameData.Card(c); lp.Choices.Add(new Choice(cd.name, () => { GainCard(cc); NewGameIntro(); }, cd.desc)); }
+                lp.Choices.Add(new Choice("什么都不带", NewGameIntro));
+                Show(lp); return;
+            }
+            NewGameIntro();
+        }
+
+        void NewGameIntro()
+        {
             var p = new Page { Title = "终夜通告", Image = "title_main",
                 Notice = "【终夜通告】马影彬将于下一个月圆之夜化为厉鬼。在此之前，杀死他的人，将继承他的一切。",
                 Body = "全吉隆坡的手机同时震了一下。\n\n你叫马影彬，二十七岁，在 Bangsar South 写代码。农历七月十五，中元节。从今晚开始，全城都在找你。\n\n" +
@@ -506,9 +520,20 @@ namespace ThirtyNights
             return string.Join(" · ", sum.Select(Paint));
         }
 
+        static readonly string[] ItemIds = { "decoy", "seal", "block", "bell" };   // 实体道具：有次数
+        static readonly string[] Legacy = { "seal", "block", "bell", "bike", "copper" };
+        public bool IsItem(string id) => ItemIds.Contains(id);
+        void UseCharge(string id)
+        {
+            if (!IsItem(id)) return;
+            int n = S.Charges(id) - 1; S.SetCharges(id, n);
+            if (n <= 0) { S.cards.Remove(id); S.loadout.Remove(id); Log($"<color=#8B93A3>「{GameData.Card(id).name}」用完了。</color>"); }
+        }
         bool GainCard(string id)
         {
-            if (GameData.Card(id) == null || S.cards.Contains(id)) return false;
+            if (GameData.Card(id) == null) return false;
+            if (IsItem(id)) { bool had = S.cards.Contains(id); S.SetCharges(id, S.Charges(id) + 3); if (had) return true; }
+            if (S.cards.Contains(id)) return false;
             S.cards.Add(id); if (S.loadout.Count < 3) S.loadout.Add(id);
             if (!Memo.cards.Contains(id)) { Memo.cards.Add(id); GameState.SaveMemo(Memo); }
             return true;
@@ -777,7 +802,7 @@ namespace ThirtyNights
             var m = Map;
             // 一步 = 一小时：21:00 出门，9 步走到 06:00 天亮；第 15 夜起 11 步
             S.steps = 9 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0) + (S.nightType == "siege" ? 2 : 0) + (S.night >= 15 ? 2 : 0);
-            S.trail.Clear(); S.nets.Clear(); S.sealedNodes.Clear(); S.gear.Clear();
+            S.trail.Clear(); S.nets.Clear(); S.sealedNodes.Clear(); S.gear.Clear(); S.watchAll = false; S.agentBlind = false;
             S.hideMoves = 0; S.doorBonus = 0; S.restHere = -1; S.autoEscape = false; S.noTrap = false; S.fogNight = false; S.revealHidden = false; S.restHeal = false; S.fogStep = false; S.haunts.Clear();
             S.midnight = false; S.sideDone = false; S.sideNode = -1; S.sideText = ""; S.marketNode = -1;
             S.eyeNight = false; S.spotted = false; S.safeMoved = false; S.n0ghost = S.ghost; S.n0exp = S.exposure; S.n0frag = S.frags; S.nCatch = 0; S.nGot.Clear();
@@ -974,17 +999,51 @@ namespace ThirtyNights
         /// <summary>苏棠、陈砚那里：进去拿一样东西，每晚一次。不能过夜。</summary>
         void HavenVisit(string place, bool friend, bool roam = false)
         {
+            string who = friend ? ActiveHavens().FirstOrDefault(h => h.node == S.node)?.who : null;
+            int trust = who == null ? 0 : S.Intimacy(who);
             if (friend) S.Flag($"haven{S.night}");
-            var p = new Page { Title = place, Body = friend ? $"{place}。有人替你开了一条门缝，塞给你一样东西。\n\n<color=#8B93A3>这里不能过夜——天亮前还是要回安全屋，不然就是露宿街头。</color>"
-                                     : roam ? "一辆没挂牌的货车停在路边，后厢的门开着一条缝。里面的人戴着口罩，不问你是谁：「一样。快点挑。」\n\n<color=#8B93A3>流动黑市每晚换一个地方。只能拿一样。</color>"
-                                     : "码头的铁皮屋里堆满走私烟。阿坤叼着烟：「Boss，今晚要什么？一样，不讲价。」\n\n<color=#8B93A3>黑市每晚可以拿一样。不能过夜。</color>" };
-            void Done(string msg) { Log($"<color=#FFC857>{msg}</color>"); Did(); Current = null; foreach (var h in S.hunters) h.next = ComputeNext(h); if (S.steps <= 0) { Log("天快亮了。"); EndNight(false); return; } Push(); }
-            p.Choices.Add(new Choice("一包药和绷带", () => { S.life = Mathf.Min(S.maxLife, S.life + 1); Done("你包好了伤口。生命 +1。"); }, "生命 +1") { Enabled = S.life < S.maxLife });
-            p.Choices.Add(new Choice("新的口罩和帽子", () => { S.maskCharges++; Done("你换上新的口罩和帽子。今晚口罩能多挡一次。"); }, "口罩 +1 次"));
-            p.Choices.Add(new Choice("安全屋的后门钥匙", () => { S.hasKey = true; Done("你拿到一把后门钥匙。今晚随时都能打开安全屋的门。"); }, "今晚随时开门") { Enabled = !S.hasKey });
-            if (friend) p.Choices.Add(new Choice("在阿嫲的照片前上一炷香", () => { AddGhost(-5); Done("香烧完的时候，身上的黑气淡了一点。鬼化 -5。"); }, "鬼化 -5"));
-            else p.Choices.Add(new Choice("一张新的身份证", () => { AddExposure(-15); Done("你换了一个名字。暴露 -15。"); }, "暴露 -15"));
-            Show(p);
+            var opts = new List<(string name, string sub, Func<bool> ok, Action act)>();
+            void Add(string n, string sub, Func<bool> ok, Action act) => opts.Add((n, sub, ok, act));
+            if (who == "苏棠")
+            {
+                Add("一包药和绷带", "生命 +1", () => S.life < S.maxLife, () => { S.life = Mathf.Min(S.maxLife, S.life + 1); Log("<color=#FFC857>你包好了伤口。生命 +1。</color>"); });
+                Add("新的口罩和帽子", "口罩 +1 次", () => true, () => { S.maskCharges++; Log("<color=#FFC857>你换上新的口罩和帽子。今晚口罩能多挡一次。</color>"); });
+                Add("在阿嫲的照片前上一炷香", "鬼化 -5", () => S.ghost > 0, () => { AddGhost(-5); Log("<color=#FFC857>香烧完的时候，身上的黑气淡了一点。鬼化 -5。</color>"); });
+                if (trust >= 6) Add("「我帮你看着街上」", "今晚剩下的时间，看得到所有猎人", () => true, () => { S.watchAll = true; Log("<color=#FFC857>苏棠打开店里的监视器，一个一个告诉你外面的人在哪。</color>"); });
+            }
+            else if (who != null)   // 陈砚
+            {
+                Add("新的口罩和帽子", "口罩 +1 次", () => true, () => { S.maskCharges++; Log("<color=#FFC857>她丢给你一顶帽子和口罩。今晚口罩能多挡一次。</color>"); });
+                Add("内部巡逻表", "今晚特别事务署的人认不出你", () => true, () => { S.agentBlind = true; Log("<color=#FFC857>你记下了巡逻表。今晚特别事务署的人不会注意你。</color>"); });
+                Add("急救包", "生命 +1", () => S.life < S.maxLife, () => { S.life = Mathf.Min(S.maxLife, S.life + 1); Log("<color=#FFC857>她替你处理了伤口。生命 +1。</color>"); });
+                if (trust >= 6) Add("内线消息", "今晚安全屋提早 1 步开门", () => true, () => { S.doorBonus += 1; Log("<color=#FFC857>「今晚那栋楼的门禁会早一点关掉。」安全屋提早 1 步开门。</color>"); });
+            }
+            else
+            {
+                Add("一包药", "生命 +1", () => S.life < S.maxLife, () => { S.life = Mathf.Min(S.maxLife, S.life + 1); Log("<color=#FFC857>生命 +1。</color>"); });
+                Add("一张新的身份证", "暴露 -15", () => S.exposure > 0, () => { AddExposure(-15); Log("<color=#FFC857>你换了一个名字。暴露 -15。</color>"); });
+                Add("烟雾弹", "接下来 2 步，猎人发现不了你", () => true, () => { S.hideMoves = Mathf.Max(S.hideMoves, 2); Log("<color=#FFC857>你捏着一颗烟雾弹。接下来 2 步，猎人发现不了你。</color>"); });
+                var lowItem = S.cards.Where(IsItem).FirstOrDefault();
+                if (lowItem != null) Add($"补充「{GameData.Card(lowItem).name}」", "这样道具 +2 次", () => true, () => { S.SetCharges(lowItem, S.Charges(lowItem) + 2); Log($"<color=#FFC857>「{GameData.Card(lowItem).name}」补了 2 次。</color>"); });
+            }
+            var show = opts.OrderBy(_ => rng.Next()).Take(2).ToList();
+            int picks = friend && trust >= 8 ? 2 : 1;
+            string body = friend ? $"{place}。有人替你开了一条门缝。{(picks > 1 ? "今晚可以拿两样。" : "今晚只能拿一样。")}\n\n<color=#8B93A3>信任 {trust}/10 · 这里不能过夜，天亮前还是要回安全屋。</color>"
+                        : roam ? "一辆没挂牌的货车停在路边，后厢的门开着一条缝。里面的人戴着口罩，不问你是谁：「一样。快点挑。」\n\n<color=#8B93A3>流动黑市每晚换一个地方。</color>"
+                        : "码头的铁皮屋里堆满走私烟。阿坤叼着烟：「Boss，今晚要什么？一样，不讲价。」";
+            void Close() { Did(); Current = null; foreach (var h in S.hunters) h.next = ComputeNext(h); if (S.steps <= 0) { Log("天快亮了。"); EndNight(false); return; } Push(); }
+            void Page(List<(string name, string sub, Func<bool> ok, Action act)> list, int left)
+            {
+                var p = new Page { Title = place, Body = body };
+                foreach (var o in list)
+                {
+                    var oo = o;
+                    p.Choices.Add(new Choice(oo.name, () => { oo.act(); var rest = list.Where(x => x.name != oo.name).ToList(); if (left > 1 && rest.Count > 0) Page(rest, left - 1); else Close(); }, oo.sub) { Enabled = oo.ok() });
+                }
+                p.Choices.Add(new Choice("不用了，走了", Close));
+                Show(p);
+            }
+            Page(show, picks);
         }
 
         int ComputeNext(Hunter h)
@@ -1054,7 +1113,7 @@ namespace ThirtyNights
         public bool Visible(Hunter h)
         {
             if (!h.alive) return false;
-            if (S.hearing || S.peek) return true;
+            if (S.hearing || S.peek || S.watchAll) return true;
             if (Blind || S.fogNight || S.fogStep) return Dist(S.node, h.at) <= 2;
             if (h.Hidden && S.revealHidden) return true;
             if (S.eye) return Map.id != "pahang" || Dist(S.node, h.at) <= 2;   // 云顶的雾：鬼眼也只看得到两格
@@ -1307,6 +1366,7 @@ namespace ThirtyNights
             foreach (var h in S.hunters.Where(x => x.alive && !x.alert && x.lured < 0 && x.stun == 0 && !Tutorial))
             {
                 bool special = h.type == "dog" || h.type == "thermal";
+                if (S.agentBlind && h.type == "agent") continue;
                 if (hidden && !special) continue;
                 int r = Mathf.Min(1, h.NoticeRange);
                 if (S.fogNight) r = 0;
@@ -1472,7 +1532,7 @@ namespace ThirtyNights
             var c = GameData.Card(id);
             if (c.target) { S.pendingCard = S.pendingCard == id ? "" : id; Log(S.pendingCard == "" ? "收起了权柄。" : $"「{c.name}」：点地图上一个发光的地点。"); Push(); return; }
             if (c.pool) { UseAbility(c, -1); return; }
-            S.usedCards.Add(id); AddGhost(c.ghost);
+            S.usedCards.Add(id); AddGhost(c.ghost); UseCharge(id);
             switch (id)
             {
                 case "decoy": S.decoy = S.node; S.decoyTurns = 2; Log("你把纸人放在脚边。它慢慢长成你的样子。"); break;
@@ -1586,7 +1646,7 @@ namespace ThirtyNights
         {
             var id = S.pendingCard; S.pendingCard = ""; var c = GameData.Card(id);
             if (c.pool) { UseAbility(c, i); return; }
-            S.usedCards.Add(id); AddGhost(c.ghost);
+            S.usedCards.Add(id); AddGhost(c.ghost); UseCharge(id);
             if (id == "block") { S.blocked = i; Log($"你把封路符贴在通往{Map.Node(i).name}的路口。今晚猎人进不去。"); }
             if (id == "bell")
             {
@@ -1701,6 +1761,8 @@ namespace ThirtyNights
                 if (S.hasKey) { S.hasKey = false; lost = "钥匙被抢走了"; }
                 else if (S.maskCharges > 0) { S.maskCharges = 0; lost = "口罩被扯掉了，今晚挡不了了"; }
                 else { AddGhost(5); lost = "伤口渗出黑气，鬼化 +5"; }
+                var pv = S.loadout.Where(x => GameData.Card(x) is CardDef pc && pc.passive && !pc.pool).ToList();
+                if (pv.Count > 0 && rng.Next(100) < 25) { var gone = pv[rng.Next(pv.Count)]; S.cards.Remove(gone); S.loadout.Remove(gone); lost += $"，「{GameData.Card(gone).name}」在扭打中弄丢了"; }
                 Log($"<color=#FF3B4E>{h?.name}一把抓住你。你挣脱跑开，可是挨了一顿，还被拍了照。生命 -1，暴露 +12，{lost}。</color>");
                 if (S.life <= 0) { Death(h); return; }
             }
@@ -2011,7 +2073,7 @@ namespace ThirtyNights
                 {
                     if (on) S.loadout.Remove(id); else if (S.loadout.Count < 3) S.loadout.Add(id); else Toast = "最多带 3 样，先放下一样。";
                     LoadoutPage();
-                }, c.desc + (c.pool ? extra : (c.ghost > 0 ? $"　鬼化 +{c.ghost}" : ""))));
+                }, c.desc + (c.pool ? extra : (c.ghost > 0 ? $"　鬼化 +{c.ghost}" : "")) + (IsItem(id) ? $"\n<size=26>道具：还剩 {S.Charges(id)} 次</size>" : "")));
             }
             p.Choices.Add(new Choice("好了", () => RestPage(true)));
             Show(p);
@@ -2054,7 +2116,7 @@ namespace ThirtyNights
             S.ended = true;
             p.Choices.Add(new Choice(cp != null ? $"从第 {cp.night} 夜重来" : "从第 1 夜重来", () =>
             {
-                if (cp != null) { S = cp; foreach (var c in Memo.cards) if (!S.cards.Contains(c)) S.cards.Add(c); S.ended = false; StartNight(); }
+                if (cp != null) { S = cp; S.ended = false; StartNight(); }
                 else NewGame();
             }, "带着解锁的权柄"));
             Current = p; Changed?.Invoke();
