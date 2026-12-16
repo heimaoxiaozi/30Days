@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using UnityEngine;
 
@@ -64,7 +65,13 @@ namespace ThirtyNights
         public string nightType = "";          // "" 平常 / timed 限时 / siege 死守 / move 搬家
         public bool eyeNight, spotted, safeMoved;
         public int deafTo, blindTo, numbTo, timedClose = 4;
-        public bool midnight; public int reinforce = 1;      // 午夜转折、午夜会多来几个猎人
+        public bool midnight; public int reinforce = 1;
+        // 权柄：等级（"id:等级"）、今晚的效果
+        public List<string> cardLv = new List<string>();
+        public int hideMoves, doorBonus, restHere = -1; public bool autoEscape, noTrap, fogNight, revealHidden, restHeal, revived, fogStep;
+        public List<int> haunts = new List<int>();
+        public int Lv(string id) { var k = cardLv.FirstOrDefault(x => x.StartsWith(id + ":")); return k == null ? 0 : int.Parse(k.Substring(k.IndexOf(':') + 1)); }
+        public void SetLv(string id, int lv) { cardLv.RemoveAll(x => x.StartsWith(id + ":")); if (lv > 0) cardLv.Add(id + ":" + lv); }      // 午夜转折、午夜会多来几个猎人
         public int sideNode = -1, marketNode = -1; public string sideText = "", sideReward = ""; public bool sideDone;   // 献祭的后遗症：到第几夜为止
         public int n0ghost, n0exp, n0frag, nCatch;
         public List<string> nGot = new List<string>();

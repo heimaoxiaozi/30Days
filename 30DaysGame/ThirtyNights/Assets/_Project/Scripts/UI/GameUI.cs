@@ -394,6 +394,13 @@ namespace ThirtyNights
             {
                 var c = GameData.Card(id); if (c.passive || s.night < 3) continue;
                 bool used = s.usedCards.Contains(id); string cid = id;
+                if (c.pool)
+                {
+                    string why = gm.CardBlock(id); int left = gm.UsesLeft(id); int gh = gm.CardGhost(id);
+                    tools.Add(new Choice(c.name + (s.Lv(id) > 0 ? $"+{s.Lv(id)}" : ""), () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : why ?? c.desc)
+                        { Enabled = s.pendingCard == id || gm.CardReady(id), Style = "card", Cost = left <= 0 ? "已用完" : s.pendingCard == id ? "选目标中" : why != null ? "不能用" : gh > 0 ? $"鬼化+{gh}" : $"剩 {left} 次" });
+                    continue;
+                }
                 tools.Add(new Choice(c.name, () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : CardShort(id))
                     { Enabled = !used, Style = "card", Cost = used ? "已用" : s.pendingCard == id ? "选目标中" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次" });
             }
@@ -417,6 +424,12 @@ namespace ThirtyNights
             {
                 var ps = NewText("Passive", dock, 24, TextDim, TextAnchor.MiddleLeft);
                 ps.text = Nb("随身：" + string.Join("、", passives));
+            }
+            var hereTags = m.nodes[s.node].tags;
+            if (!string.IsNullOrEmpty(hereTags))
+            {
+                var tg = NewText("HereTags", dock, 24, new Color(0.79f, 0.63f, 1f), TextAnchor.MiddleLeft);
+                tg.text = Nb("这里是：" + string.Join("、", hereTags.Split(',').Where(x => GameData.TagName.ContainsKey(x)).Select(x => GameData.TagName[x])));
             }
             if (gm.SenseLoss() is string loss)
             {
@@ -584,6 +597,12 @@ namespace ThirtyNights
             else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = s.nightType == "timed" && !s.hasKey ? (op ? $"第 {gm.TimedClose} 步前要进门" : "门锁上了") : op ? (s.hasKey ? "有钥匙，能进" : "门开了") : $"还要 {gm.DoorAt - s.moves} 步开门"; dot = op ? "#4DFF80" : "#FF4D5A"; }
             else if (gm.Burnt(i)) { extra = "烧掉的便利店"; dot = "#8A8A8A"; }
             else if (gm.IsLair(i)) { extra = "猎人窝"; dot = "#FF3B4E"; }
+            else if (s.haunts.Contains(i)) { extra = "凶宅"; dot = "#C9A0FF"; }
+            else
+            {
+                var need = s.loadout.Select(x => GameData.Card(x)).Where(c => c != null && c.pool).SelectMany(c => new[] { c.tag, c.eff.StartsWith("tpTag:") ? c.eff.Split(';')[0].Split(':')[1] : "" }).Where(x => !string.IsNullOrEmpty(x) && GameData.HasTag(m, i, x)).Distinct().ToList();
+                if (need.Count > 0) { extra = string.Join("·", need.Select(x => GameData.TagName[x])); dot = "#C9A0FF"; }
+            }
             var pill = NewImage("Pill", rr, new Color(0.02f, 0.02f, 0.04f, me ? 0.82f : 0.62f)); pill.sprite = FX.Round; pill.type = Image.Type.Sliced; pill.pixelsPerUnitMultiplier = 2.6f; pill.raycastTarget = false;
             var t = NewText("Label", pill.transform, me ? 30 : 26, me ? Teal : can ? Color.white : new Color(0.8f, 0.83f, 0.9f), TextAnchor.MiddleCenter);
             t.text = (me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm)) + (extra != null ? $"  <color={dot}>●</color> <size={(me ? 26 : 23)}>{Nb(extra)}</size>" : "");

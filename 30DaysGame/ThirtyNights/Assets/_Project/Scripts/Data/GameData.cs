@@ -10,6 +10,7 @@ namespace ThirtyNights
     {
         public int id; public string name; public float x, y;
         public int unlock; // 第几夜之后才出现在地图上（吉隆坡会越来越大）
+        public string tags = ""; // 地点标签：shrine 神龛 / shophouse 五脚基老街 / market 巴刹夜市 / mamak Mamak 档 / tower 高楼 / water 水边 / trees 树林
         public string kind = ""; // station 车站 / cave 可以藏身 / crowd 人多 / border 国境 / spring 温泉 / cafe 网吧 / checkpoint 关卡
         public NodeDef(int id, string name, float x, float y, string kind = "") { this.id = id; this.name = name; this.x = x; this.y = y; this.kind = kind; }
     }
@@ -40,9 +41,16 @@ namespace ThirtyNights
     public class CardDef
     {
         public string id, name, desc; public bool passive; public bool target; public int ghost;
+        // 权柄池（抽卡、融合）才有的
+        public string rarity = "", kind = "", weak = "", eff = "", tgt = "", tag = "", cond = ""; public int uses = 1; public bool pool, fused;
+        public CardDef() { }
         public CardDef(string id, string name, string desc, bool passive = false, bool target = false, int ghost = 0)
         { this.id = id; this.name = name; this.desc = desc; this.passive = passive; this.target = target; this.ghost = ghost; }
     }
+
+    [Serializable] public class AbilityDef { public string id, name, rarity, kind, desc, weak, eff, tgt, tag, cond; public int ghost, uses; public bool passive; }
+    [Serializable] public class FusionDef { public string a, b, id, name, desc, eff, tgt; public int ghost; public bool passive; }
+    [Serializable] public class AbilityList { public AbilityDef[] abilities; public FusionDef[] fusions; }
 
     /// <summary>血契的一条条文。用契约碎片改写，改了规则就真的变。</summary>
     public class ClauseDef
@@ -99,8 +107,41 @@ namespace ThirtyNights
             new CardDef("bike", "摩托钥匙", "被动：每夜多走 1 步。", passive: true),
             new CardDef("copper", "铜铃", "被动：附近有降头陷阱就会响，不开鬼眼也看得见。", passive: true),
         };
-        public static CardDef Card(string id) => Cards.FirstOrDefault(c => c.id == id);
-        public static CardDef CardByName(string name) => Cards.FirstOrDefault(c => c.name == name);
+        public static CardDef Card(string id) => Cards.FirstOrDefault(c => c.id == id) ?? Pool.FirstOrDefault(c => c.id == id);
+        public static CardDef CardByName(string name) => Cards.FirstOrDefault(c => c.name == name) ?? Pool.FirstOrDefault(c => c.name == name);
+        /// <summary>权柄池：抽卡用的权柄 + 融合出来的权柄。</summary>
+        public static List<CardDef> Pool = new List<CardDef>();
+        public static List<FusionDef> Fusions = new List<FusionDef>();
+        public static readonly Dictionary<string, string> TagName = new Dictionary<string, string>
+            { { "shrine", "神龛" }, { "shophouse", "五脚基" }, { "market", "巴刹" }, { "mamak", "Mamak" }, { "tower", "高楼" }, { "water", "水边" }, { "trees", "树林" } };
+        public static bool HasTag(MapDef m, int i, string tag) => !string.IsNullOrEmpty(tag) && i >= 0 && i < m.nodes.Length && ("," + m.nodes[i].tags + ",").Contains("," + tag + ",");
+
+        static readonly Dictionary<string, string[]> Tags = new Dictionary<string, string[]>
+        {
+            { "kl", new[] { "shophouse,shrine,market", "shophouse", "market,mamak", "tower,mamak", "market,shophouse", "tower,trees", "mamak", "", "mamak,trees", "tower", "shophouse,shrine", "shophouse", "market", "shrine,market",
+                            "mamak", "trees", "trees,shrine", "water", "water,trees", "shrine", "mamak", "tower", "market", "shophouse", "tower", "trees" } },
+            { "pahang", new[] { "trees", "", "tower", "trees,shrine", "shophouse", "water", "", "trees", "", "water,trees", "market" } },
+            { "melaka", new[] { "shophouse,market", "shrine,trees", "water", "shophouse", "water", "water", "", "trees", "shophouse", "water", "water,shrine" } },
+            { "perak", new[] { "shophouse,mamak", "", "shrine", "water", "", "shophouse", "", "shophouse,market", "", "water", "trees,shrine" } },
+            { "johor", new[] { "tower,mamak", "market", "water", "water", "trees,water", "water", "", "", "shophouse,shrine", "", "water" } },
+            { "penang", new[] { "shophouse,shrine", "shophouse", "", "water", "trees", "trees,shrine", "water", "water", "water,trees", "water", "water" } },
+        };
+        static GameData()
+        {
+            foreach (var m in Maps) if (Tags.TryGetValue(m.id, out var t)) for (int i = 0; i < m.nodes.Length && i < t.Length; i++) m.nodes[i].tags = t[i];
+        }
+
+        public static void LoadAbilities(string json)
+        {
+            var l = JsonUtility.FromJson<AbilityList>(json); Pool.Clear(); Fusions.Clear();
+            if (l?.abilities != null) foreach (var x in l.abilities)
+                Pool.Add(new CardDef { id = x.id, name = x.name, desc = x.desc, passive = x.passive, target = !string.IsNullOrEmpty(x.tgt), ghost = x.ghost, rarity = x.rarity, kind = x.kind, weak = x.weak, eff = x.eff, tgt = x.tgt, tag = x.tag, cond = x.cond, uses = Math.Max(1, x.uses), pool = true });
+            if (l?.fusions != null) foreach (var f in l.fusions)
+            {
+                Fusions.Add(f);
+                Pool.Add(new CardDef { id = f.id, name = f.name, desc = f.desc, passive = f.passive, target = !string.IsNullOrEmpty(f.tgt), ghost = 0, rarity = "融合", kind = "融合", eff = f.eff, tgt = f.tgt ?? "", uses = 1, fused = true });
+            }
+        }
 
         public static readonly ClauseDef[] Clauses =
         {
@@ -180,6 +221,8 @@ namespace ThirtyNights
             if (nt != null) Nights = JsonUtility.FromJson<NightList>(nt.text).nights.ToList();
             var qt = Resources.Load<TextAsset>("Data/quests");
             if (qt != null) LoadQuests(qt.text);
+            var ab = Resources.Load<TextAsset>("Data/abilities");
+            if (ab != null) LoadAbilities(ab.text);
             var et = Resources.Load<TextAsset>("Data/events_kl_batch1");
             if (et != null) LoadEvents(et.text);
         }
