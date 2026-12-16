@@ -65,7 +65,7 @@ namespace ThirtyNights
         public string nightType = "";          // "" 平常 / timed 限时 / siege 死守 / move 搬家
         public bool eyeNight, spotted, safeMoved;
         public int deafTo, blindTo, numbTo, timedClose = 4;
-        public bool midnight; public int reinforce = 1;
+        public bool midnight; public int reinforce = 1; public int tutStep;
         // 权柄：等级（"id:等级"）、今晚的效果
         public List<string> cardLv = new List<string>();
         public int hideMoves, doorBonus, restHere = -1; public bool autoEscape, noTrap, fogNight, revealHidden, restHeal, revived, fogStep;
@@ -144,6 +144,8 @@ namespace ThirtyNights
             public int deaths;
             public string nemesisType = ""; public int nemesisLevel;
             public string checkpoint = ""; // 上一个存档点的整局状态
+            public List<string> tips = new List<string>();   // 看过的说明卡
+            public bool tutDone;
         }
 
         public static Memo LoadMemo()

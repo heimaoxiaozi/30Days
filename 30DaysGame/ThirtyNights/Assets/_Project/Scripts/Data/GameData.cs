@@ -208,6 +208,12 @@ namespace ThirtyNights
                 edges = new[] { E(0,1),E(1,2),E(0,3),E(0,7),E(7,3),E(0,4),E(1,4),E(2,4),E(4,8),E(8,5),E(5,9),E(3,6),E(6,8),E(6,10),E(10,3),E(2,5) },
                 layouts = new[] { new[] { E(1,2),E(0,3),E(0,7),E(0,4),E(1,4),E(4,8),E(8,5),E(5,9),E(3,6),E(6,8),E(6,10),E(10,3),E(2,5),E(3,8) }, new[] { E(0,1),E(0,3),E(0,7),E(7,3),E(1,4),E(2,4),E(4,8),E(8,5),E(5,9),E(3,6),E(6,8),E(6,10),E(2,5),E(3,8) } },
                 ferry = new[] { E(10,9) }, safeCandidates = new[] { 0, 1, 5, 7, 9 }, station = 6 },
+            // 序章（第 0 夜）：教学用的小地图
+            new MapDef { id = "tutorial", name = "茨厂街 · 序章", rule = "",
+                nodes = new[] { new NodeDef(0, "家门口", 0.18f, 0.88f), new NodeDef(1, "茨厂街口", 0.18f, 0.48f), new NodeDef(2, "后巷", 0.52f, 0.66f),
+                                new NodeDef(3, "五脚基", 0.52f, 0.28f), new NodeDef(4, "巷尾", 0.86f, 0.58f), new NodeDef(5, "安全屋", 0.86f, 0.14f) },
+                edges = new[] { E(0,1), E(0,2), E(1,2), E(1,3), E(2,3), E(2,4), E(3,5), E(4,5) },
+                safeCandidates = new[] { 5 }, station = 99 },
         };
         public static MapDef Map(string id) => Maps.FirstOrDefault(m => m.id == id) ?? Maps[0];
 

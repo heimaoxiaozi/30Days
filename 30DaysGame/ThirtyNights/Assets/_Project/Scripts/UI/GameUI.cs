@@ -334,7 +334,8 @@ namespace ThirtyNights
             // 横幅：危险、选目标、瞬移、气息
             string banner = null; Color bc = Accent;
             bool danger = gm.Danger;
-            if (danger) banner = "下一步会被抓！快走，或者用权柄";
+            if (gm.TutorialHint != null) { banner = gm.TutorialHint; bc = Gold; }
+            else if (danger) banner = "下一步会被抓！快走，或者用权柄";
             else if (gm.Aiming != null && gm.Visible(gm.Aiming)) banner = "钉枪在瞄准你！这一步走到他 3 格以外";
             else if (!string.IsNullOrEmpty(s.pendingCard)) { banner = $"点一个发光的地点使用「{GameData.Card(s.pendingCard).name}」· 再按一次取消"; bc = Gold; }
             else if (s.teleport) { banner = "点任何一个没有猎人的地点（安全屋除外），直接出现在那里"; bc = Purple; }

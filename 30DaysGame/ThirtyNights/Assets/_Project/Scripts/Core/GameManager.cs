@@ -190,7 +190,7 @@ namespace ThirtyNights
         /// <summary>洞穴能不能躲：霹雳的洞，躲过一夜就会被记住。</summary>
         public bool CaveSafe(int i) => Map.Node(i).kind == "cave" && !(Map.id == "perak" && S.Has($"cave:{S.map}:{i}:used"));
 
-        public int DoorAt => S.nightType == "timed" ? 0 : Mathf.Max(1, (S.rewritten.Contains("steps") ? 5 : 7) + (S.nightType == "siege" ? 2 : 0) - S.doorBonus);
+        public int DoorAt => Tutorial ? 5 : S.nightType == "timed" ? 0 : Mathf.Max(1, (S.rewritten.Contains("steps") ? 5 : 7) + (S.nightType == "siege" ? 2 : 0) - S.doorBonus);
         public int TimedClose => S.timedClose;   // 限时夜：安全屋的距离 + 1 步之后门就锁上
         public bool DoorOpen(int i) => S.hasKey || (S.nightType == "timed" ? S.moves <= TimedClose : S.moves >= DoorAt);
         // 献祭的后遗症（献出那晚之后的 3 夜）
@@ -311,7 +311,82 @@ namespace ThirtyNights
         /// <summary>彭亨的雾：看不见，但听得到脚步声。</summary>
         public bool Heard(Hunter h) => h.alive && !Visible(h) && Map.id == "pahang" && Dist(S.node, h.at) <= 2;
         public void SetSeed(int seed) => rng = new System.Random(seed);
-        void Push() { if (S != null && !S.ended) S.Save(); Changed?.Invoke(); }
+        void Push()
+        {
+            if (S != null && !S.ended && !Tutorial) S.Save();
+            if (S != null && Current == null && S.phase == "board" && tipQueue.Count > 0) { var t = tipQueue.Dequeue(); ShowTip(t.title, t.body); return; }
+            Changed?.Invoke();
+        }
+
+        // ================= 序章（新手教学）和说明卡 =================
+
+        public bool Tutorial => S != null && S.map == "tutorial";
+        static readonly string[] TutHints =
+        {
+            "序章 1/5　你刚收到终夜通告。点发亮的「茨厂街口」走一步——你走一步，猎人也走一步。路上的「？」可以拿东西。",
+            "序章 2/5　看后巷那个猎人脚下的箭头：那是他下一步要去的地方，不要走过去。现在按下面的「搜一搜」：花 1 步翻这里，会发出声音。",
+            "序章 3/5　五脚基那个猎人背对着你，还没发现你。从背后走过去，就能扑倒他、抢他的东西。点「五脚基」。",
+            "序章 4/5　安全屋要走够步数才开门（看地点下面的倒数）。走到「安全屋」门口。",
+            "序章 5/5　门还锁着。按「在门口等」等一步，门就开了。",
+        };
+        static readonly int[] TutAllowed = { 1, -1, 3, 5, -1 };
+        public string TutorialHint => Tutorial && S.phase == "board" && Current == null ? TutHints[Mathf.Clamp(S.tutStep, 0, TutHints.Length - 1)] : null;
+
+        public void StartTutorial()
+        {
+            S = new GameState { map = "tutorial", night = 0, node = 0, phase = "board", steps = 9, hour = 21 };
+            S.loadout.Clear(); S.cards.Clear(); S.maskCharges = 0; S.deafTo = S.blindTo = S.numbTo = -1;
+            S.safes.Add(5); S.qnodes.Add(1); S.qkinds.Add("1:mask");
+            S.hunters.Add(new Hunter { type = "bounty", name = "拾骨人", at = 4 });
+            S.hunters.Add(new Hunter { type = "bounty", name = "拾骨人", at = 3 });
+            S.tutStep = 0; S.log.Clear();
+            Log("21:00　农历七月十五。全城的手机同时震了一下。");
+            foreach (var h in S.hunters) h.next = ComputeNext(h);
+            Current = null; Push();
+        }
+
+        void TutorialEnd()
+        {
+            Memo.tutDone = true; GameState.SaveMemo(Memo);
+            var p = new Page { Title = "序章结束", Body = "你闪进安全屋，背靠着门喘气。\n\n<b>记住这几件事：</b>\n· 你走一步，猎人走一步。看箭头，不要走到他下一步要去的地方。\n· 每晚 9 步，一步一个小时；天亮前走进安全屋（门要走够步数才开）。\n· 凌晨 1 点以后，猎人会变多、变积极。\n· 问号、搜一搜、小事、黑市都能拿到东西；从背后扑倒猎人可以抢碎片。\n· 被抓时可以用碎片或口罩挣脱，不然就要屏住呼吸。\n· 天亮前没进安全屋，就只能露宿，可能被找到。\n\n之后遇到新东西，都会再跳一张小卡告诉你。" };
+            p.Choices.Add(new Choice("开始第 1 夜", NewGameReal));
+            p.Choices.Add(new Choice("回到标题", Boot));
+            Show(p);
+        }
+
+        readonly Queue<(string title, string body)> tipQueue = new Queue<(string, string)>();
+        /// <summary>第一次遇到某个系统：跳一张小卡（整个游戏只出现一次）。</summary>
+        void Tip(string key, string title, string body)
+        {
+            if (Memo == null || Tutorial || Memo.tips.Contains(key)) return;
+            Memo.tips.Add(key); GameState.SaveMemo(Memo);
+            tipQueue.Enqueue((title, body));
+        }
+        void ShowTip(string title, string body)
+        {
+            var p = new Page { Title = title, Body = body };
+            p.Choices.Add(new Choice("知道了", () => { Current = null; Push(); }));
+            Current = p; Changed?.Invoke();
+        }
+        static readonly (string title, string body)[] HelpCards =
+        {
+            ("走路和箭头", "你走一步，所有猎人走一步。猎人脚下的箭头是他下一步要去的地方：红色是发现你的，灰色是在巡逻的。追你的人连追 3 步会冲刺一次（双箭头）。"),
+            ("安全屋", "每晚只有一间安全屋，门要走够步数才开（地点下面有倒数）。拿到钥匙可以提早进去。天亮前没进去，就是露宿，可能被找到。"),
+            ("上半夜、下半夜", "每晚 9 步（第 15 夜起 11 步），一步一小时。凌晨 1 点（第 4 步）以后，会多出猎人，所有猎人更积极往你那边靠。"),
+            ("拿东西", "问号点、搜一搜、小事、流动黑市、苏棠和陈砚那里，都能拿到碎片、口罩、药、钥匙。搜一搜会发出声音，附近的猎人会过来看。"),
+            ("扑倒猎人", "从背后走到没发现你的猎人身上，可以扑倒他：你能再走 2 步他都不会动，还可能抢到碎片或装备。正面撞上就会被抓。"),
+            ("被抓", "被抓时可以捏碎一片碎片、或甩掉口罩挣脱；不然就玩屏息小游戏，失败生命 -1。"),
+            ("鬼眼、献祭、鬼化", "鬼眼看得见藏起来的猎人和陷阱；献祭感官换今晚的强力效果，之后 3 夜要付代价。用鬼力会让鬼化上升，鬼化满了就变成厉鬼。"),
+            ("权柄", "办完今晚的事，可以在安全屋的规约屋三选一拿权柄；没办完要付 1 片碎片。每晚最多带 3 样出门。很多权柄要站在对的地方（神龛、五脚基、巴刹……）才能用。两个配方权柄都有，可以融合。"),
+            ("契约", "契约碎片可以在安全屋改写血契条文，真的改变游戏规则。"),
+        };
+        void HelpPage()
+        {
+            var p = new Page { IsTitle = false, Title = "玩法说明", Body = string.Join("\n\n", HelpCards.Select(c => $"<b>{c.title}</b>\n{c.body}")) };
+            p.Choices.Add(new Choice("重玩序章", StartTutorial));
+            p.Choices.Add(new Choice("回到标题", Boot));
+            Show(p);
+        }
         void Show(Page p) { Current = p; Push(); }
 
         // ================= 开始 =================
@@ -325,6 +400,7 @@ namespace ThirtyNights
             if (saved != null && !saved.ended)
                 p.Choices.Add(new Choice($"继续　第 {saved.night} 夜", () => { S = saved; Resume(); }));
             p.Choices.Add(new Choice("新的一局", NewGame));
+            p.Choices.Add(new Choice("玩法说明 · 序章", () => { S = null; HelpPage(); }));
             if (Memo.endings.Count > 0) p.Body = $"看过的结局：{Memo.endings.Count} / 6";
             S = null; Current = p; Changed?.Invoke();
         }
@@ -337,6 +413,18 @@ namespace ThirtyNights
         }
 
         public void NewGame()
+        {
+            if (!Memo.tutDone)
+            {
+                var q = new Page { Title = "第一次玩？", Body = "先玩 3 分钟的序章，学会怎么躲猎人。序章不会死，随时可以跳过。" };
+                q.Choices.Add(new Choice("玩序章", StartTutorial));
+                q.Choices.Add(new Choice("跳过，直接开始", () => { Memo.tutDone = true; GameState.SaveMemo(Memo); NewGameReal(); }));
+                S = null; Current = q; Changed?.Invoke(); return;
+            }
+            NewGameReal();
+        }
+
+        void NewGameReal()
         {
             GameState.DeleteSave();
             S = new GameState();
@@ -549,6 +637,7 @@ namespace ThirtyNights
         {
             S.midnight = true;
             Toast = "凌晨一点 · 有人把你的位置贴上网了";
+            Tip("midnight", "下半夜", "凌晨 1 点以后是下半夜：会多出猎人（常常从猎人窝出来），所有猎人更积极往你那边靠。上半夜拿东西，下半夜往安全屋跑。");
             Log("<color=#FF3B4E>01:00　手机震个不停。有人把你刚刚的照片贴上网了——下半夜开始了。</color>");
             var d = Bfs(S.node, null);
             var spots = Enumerable.Range(0, Map.nodes.Length).Where(i => Map.On(i) && d[i] >= 3 && !S.safes.Contains(i) && !S.hunters.Any(h => h.alive && h.at == i))
@@ -566,7 +655,7 @@ namespace ThirtyNights
             foreach (var h in S.hunters) h.next = ComputeNext(h);
         }
 
-        public bool CanSearch => S != null && S.phase == "board" && Current == null && S.steps > 0 && S.night >= 2 && !S.Has($"search{S.night}:{S.map}:{S.node}") && !S.safes.Contains(S.node);
+        public bool CanSearch => S != null && S.phase == "board" && Current == null && S.steps > 0 && (Tutorial ? S.tutStep == 1 : S.night >= 2) && !S.Has($"search{S.night}:{S.map}:{S.node}") && !S.safes.Contains(S.node);
 
         /// <summary>搜一搜：花 1 步翻这个地方，会发出声音。</summary>
         public void Search()
@@ -574,7 +663,8 @@ namespace ThirtyNights
             if (!CanSearch) return;
             S.Flag($"search{S.night}:{S.map}:{S.node}");
             S.steps--; S.moves++; S.hour++; S.eye = false; S.peek = false;
-            int r = rng.Next(100); string got = null;
+            int r = Tutorial ? 30 : rng.Next(100); string got = null;
+            if (Tutorial) S.tutStep = 2;
             if (r < 25) Log("你翻遍了垃圾桶和后巷，什么都没有。");
             else if (r < 45) { S.frags++; got = "碎片"; Log("<color=#FFC857>水沟盖下面压着一张发黄的纸——是一片契约碎片。</color>"); }
             else if (r < 65) { S.maskCharges++; got = "口罩"; Log("<color=#FFC857>你在晾衣架上扯下一顶帽子和口罩。今晚口罩多挡一次。</color>"); }
@@ -764,6 +854,9 @@ namespace ThirtyNights
             }
             { var dd = Bfs(S.node, null); S.timedClose = S.safes.Count > 0 && dd[S.safes[0]] > 0 ? dd[S.safes[0]] + 1 : 4; }
             if (SenseLoss() is string loss) Log("<color=#B9A6FF>" + loss + "</color>");
+            if (!string.IsNullOrEmpty(S.nightType)) Tip("nighttype", "特别的夜", "有些夜晚规矩不一样：\n· 限时夜：门一开始就开着，可是绕路就会锁上。\n· 死守夜：门晚 2 步才开，可是多给你 2 步。\n· 搬家夜：走到第 3 步，安全屋会换地方。\n看开场「今晚的城市」就知道今晚是哪一种。");
+            if (S.loadout.Any(x => GameData.Card(x) is CardDef cd && cd.pool && !string.IsNullOrEmpty(cd.tag))) Tip("tags", "地点标签", "有些权柄要站在对的地方才能用：神龛、五脚基老街、巴刹、Mamak 档、高楼、水边、树林。地图上能用的地点会出现紫色标签，按钮下面也会写你现在站的地方是什么。");
+            if (S.frags > 0 && S.night >= 3) Tip("frags", "契约碎片", "碎片有很多用处：被抓时捏碎一片一定挣脱；按「捏碎碎片」让所有猎人停一步；在规约屋拿权柄；在安全屋改写契约条文。要自己决定用在哪里。");
             if (m.id == "kl" && (S.night == 22 || S.night == 26 || S.night == 29))
             {
                 var dq = Bfs(S.node, null);
@@ -895,6 +988,12 @@ namespace ThirtyNights
 
         int ComputeNext(Hunter h)
         {
+            if (Tutorial)   // 序章：猎人照剧本走
+            {
+                if (h.stun > 0) return h.at;
+                if (h == S.hunters[0]) return h.alert && h.next >= 0 && h.next != h.at ? h.next : S.tutStep == 0 && h.at == 4 ? 2 : h.at;
+                return h.at;
+            }
             int n = ComputeNextReal(h);
             h.fake = -1;
             if (Deaf && n != h.at)
@@ -1003,6 +1102,7 @@ namespace ThirtyNights
             if (S == null || S.phase != "board" || Current != null) return false;
             if (!string.IsNullOrEmpty(S.pendingCard)) return CardTargetOk(S.pendingCard, i);
             if (S.teleport) return i != S.node && !S.safes.Contains(i) && !S.hunters.Any(h => h.alive && h.at == i);
+            if (Tutorial) return Map.Linked(S.node, i) && TutAllowed[Mathf.Clamp(S.tutStep, 0, TutAllowed.Length - 1)] == i;
             return Map.Linked(S.node, i) && !S.sealedNodes.Contains(i);
         }
 
@@ -1054,7 +1154,8 @@ namespace ThirtyNights
                         h.stun = 3; h.alert = false; h.sprint = false; h.chase = 0; h.cast = -1; h.aim = false; h.next = h.at; AddExposure(5);
                         string loot = GearFrom(h.type);
                         if (loot != null && !S.gear.Contains(loot)) { S.gear.Add(loot); Log($"<color=#FFC857>你从{h.name}身上抢到「{GameData.Card(loot).name}」，可以用一次。</color>"); }
-                        bool frag = Map.id == "penang" || rng.Next(2) == 0; if (frag) S.frags++;   // 槟城：偷袭一定抢到碎片
+                        bool frag = Map.id == "penang" || Tutorial || rng.Next(2) == 0; if (frag) S.frags++;   // 槟城：偷袭一定抢到碎片
+                        if (Tutorial) { var a0 = S.hunters[0]; a0.alert = true; a0.next = i; S.tutStep = 3; }
                         Log($"<color=#FFC857>你从背后扑倒了{h.name}。{(frag ? "从他身上摸出一张契约碎片。" : "他身上什么都没有。")}你还能走 2 步他才爬得起来，而且他起来会晕，不知道你跑去哪。</color>");
                         var dA = Bfs(i, null);
                         foreach (var o in S.hunters.Where(o => o != h && o.alive && dA[o.at] >= 0 && dA[o.at] <= 2)) { o.lured = i; o.lureTurns = 3; }
@@ -1092,7 +1193,8 @@ namespace ThirtyNights
         void AfterMove2(int from)
         {
             var n = Map.Node(S.node);
-            if (!S.midnight && S.moves >= 4) Midnight();
+            if (Tutorial) { if (S.tutStep == 0 && S.node == 1) S.tutStep = 1; if (S.tutStep == 3 && S.node == 5) S.tutStep = 4; }
+            else if (!S.midnight && S.moves >= 4) Midnight();
             if (!S.jobDone && string.IsNullOrEmpty(S.jobScene) && S.jobMap == S.map && S.jobNode == S.node) JobDone();
             if (!S.sideDone && S.sideNode == S.node && !string.IsNullOrEmpty(S.sideText))
             {
@@ -1201,7 +1303,7 @@ namespace ThirtyNights
                        || (S.HasCard("ji_hou_feng") && (S.weather == "rain" || GameData.HasTag(Map, S.node, "trees")));
             if (S.hideMoves > 0) S.hideMoves--;
             bool scentGone = GameData.HasTag(Map, S.node, "water") || GameData.HasTag(Map, S.node, "market");
-            foreach (var h in S.hunters.Where(x => x.alive && !x.alert && x.lured < 0 && x.stun == 0))
+            foreach (var h in S.hunters.Where(x => x.alive && !x.alert && x.lured < 0 && x.stun == 0 && !Tutorial))
             {
                 bool special = h.type == "dog" || h.type == "thermal";
                 if (hidden && !special) continue;
@@ -1286,6 +1388,7 @@ namespace ThirtyNights
             int cost = Map.id == "melaka" || S.weather == "rain" ? 2 : 4;
             S.eye = true; S.eyeNight = true; AddGhost(cost);
             Log($"你睁开鬼眼。世界变红了。鬼化 +{cost}。");
+            Tip("eye", "鬼眼", "鬼眼开着的这一步，看得见藏起来的破煞组和路上的降头陷阱（红色的瓮）。走一步就会闭上。踩到陷阱会少 1 条命，还会把附近的猎人引过来。每次开鬼眼鬼化都会上升，鬼化满了就变成厉鬼。");
             CompassPing();
             var d = Bfs(S.node, null);
             foreach (var h in S.hunters.Where(x => x.alive && x.type == "pozhazu" && !x.alert && d[x.at] >= 0 && d[x.at] <= 2))
@@ -1512,7 +1615,7 @@ namespace ThirtyNights
         {
             if (!CanTravel) return;
             var p = new Page { Title = "远行", Body = "坐夜班巴士离开。今晚就在车上度过；到了别的州，吉隆坡的猎人会跟丢你一阵子。" };
-            foreach (var m in GameData.Maps.Where(x => x.id != S.map))
+            foreach (var m in GameData.Maps.Where(x => x.id != S.map && x.id != "tutorial"))
             {
                 var mm = m;
                 p.Choices.Add(new Choice(mm.name, () => Travel(mm.id), GameData.TripText(S.map, mm.id)));
@@ -1538,7 +1641,7 @@ namespace ThirtyNights
             Show(p);
         }
 
-        public void HideHere() { if (S.phase == "board" && Current == null) { Log("你缩进一个角落，打算熬到天亮。"); EndNight(false); } }
+        public void HideHere() { if (S.phase == "board" && Current == null && !Tutorial) { Tip("rest", "露宿", "躲到天亮 = 在外面过夜：有机会被找到（人多的地方、Mamak 据点、洞穴比较安全）。走满 3 步才回 1 条命，暴露不会降。连续露宿会越来越危险。"); Log("你缩进一个角落，打算熬到天亮。"); EndNight(false); } }
 
         // ================= 被抓：屏息 =================
 
@@ -1558,7 +1661,7 @@ namespace ThirtyNights
                 S.autoEscape = false; Log("<color=#C9A0FF>抓住你的那一刻，他手里只剩一个纸扎人／一具空壳。你已经跑开了。</color>");
                 CatchResult(true); return;
             }
-            if (S.night >= 3 && !Numb && (S.frags > 0 || S.maskCharges > 0))
+            if ((S.night >= 3 || Tutorial) && !Numb && (S.frags > 0 || S.maskCharges > 0))
             {
                 var cp = new Page { Title = $"{h.name}来了", Body = $"{h.name}已经走到你面前。你还有一点时间做决定。" };
                 cp.Choices.Add(new Choice("捏碎一片契约碎片", () => { S.frags--; Log("碎片在你手里化成黑烟。他眼前一花，你趁机跑开。"); CatchResult(true); }, $"一定挣脱 · 碎片 -1（剩 {S.frags}）") { Enabled = S.frags > 0 });
@@ -1580,6 +1683,12 @@ namespace ThirtyNights
         {
             var h = catcher ?? S.hunters.FirstOrDefault(x => x.alive && x.at == S.node);
             Current = null;
+            if (Tutorial)
+            {
+                if (h != null) { h.stun = 9; h.alert = false; h.next = h.at; }
+                Log(ok ? "你挣脱了。正式开始以后，被抓到又没挣脱，会少 1 条命。" : "这次是教学，不算。正式开始以后，失败会少 1 条命。");
+                Push(); return;
+            }
             if (h != null) { h.stun = 1; h.alert = true; }
             string lair = S.map + ":" + S.node;
             if (!S.lairs.Contains(lair)) { S.lairs.Add(lair); if (S.lairs.Count > 4) S.lairs.RemoveAt(0); Log($"<color=#FF3B4E>{Map.Node(S.node).name}被猎人记住了，变成了猎人窝。</color>"); }
@@ -1708,6 +1817,7 @@ namespace ThirtyNights
 
         void EndNight(bool safe)
         {
+            if (Tutorial) { TutorialEnd(); return; }
             S.phase = "rest"; S.eye = false;
             restNote = "";
             if (S.eyeNight && !S.spotted) { AddGhost(-2); restNote += "\n<color=#8B93A3>你开了鬼眼，可是整夜没被任何人发现。鬼气退回去一点。鬼化 -2</color>"; }
@@ -1804,6 +1914,7 @@ namespace ThirtyNights
         void DraftPage()
         {
             S.Flag($"draft{S.night}");
+            if (Memo != null && !Memo.tips.Contains("draft")) { Memo.tips.Add("draft"); GameState.SaveMemo(Memo); }
             if (!S.jobDone) { S.frags--; Toast = "付了 1 片碎片"; }
             // 传说只从剧情拿；装备只从猎人身上抢
             var pool = GameData.Pool.Where(c => !c.fused && S.Lv(c.id) < 2 && c.rarity != "传说" && c.rarity != "装备").ToList();
