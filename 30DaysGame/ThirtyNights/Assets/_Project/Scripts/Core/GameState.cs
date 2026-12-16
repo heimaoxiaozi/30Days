@@ -59,7 +59,8 @@ namespace ThirtyNights
         public bool maskUsed;                                // 口罩今晚挡过一次了
         // ---- 「？」类型、钥匙、开门 ----
         public List<string> qkinds = new List<string>();     // "地点:类型"（shoe 鞋 / key 钥匙 / mask 口罩 / eye 眼睛 / letter 信）
-        public bool hasKey, peek;
+        public bool hasKey, peek, hurt;
+        public int hideStreak;                               // 连续露宿几夜了
         public int moves, maskCharges;
         // ---- 事件连锁 ----
         public List<string> threadKeys = new List<string>(); public List<int> threadVals = new List<int>();

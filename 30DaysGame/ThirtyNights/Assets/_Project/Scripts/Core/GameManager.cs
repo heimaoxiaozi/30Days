@@ -567,11 +567,13 @@ namespace ThirtyNights
         {
             S.phase = "board"; Current = null;
             var m = Map;
-            S.steps = 6 + (S.HasCard("bike") ? 1 : 0);
+            S.steps = 6 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0);
+            bool hurtNow = S.hurt; S.hurt = false;
             S.moves = 0; S.hasKey = false; S.peek = false; S.maskCharges = S.HasCard("mask") ? 1 : 0;
             S.hour = 21; S.eye = false; S.usedCards.Clear(); S.blocked = -1; S.decoy = -1; S.decoyTurns = 0;
             S.touchCharge = false; S.glimpseTraps = false; S.hearing = false; S.sight = false; S.touch = false; S.teleport = false; S.pendingCard = "";
             S.log.Clear(); S.cut.Clear(); S.seenTonight.Clear(); S.didSomething = false; S.maskUsed = false;
+            if (hurtNow) Log("<color=#FF3B4E>昨晚的伤还在痛。今晚少走 1 步。</color>");
 
             for (int tries = 0; tries < 40; tries++)
             {
@@ -1116,7 +1118,11 @@ namespace ThirtyNights
                 if (S.life <= 0) { Death(h); return; }
             }
             foreach (var x in S.hunters) x.next = ComputeNext(x);
-            if (S.phase == "rest") { RestPage(false); return; }
+            if (S.phase == "rest")
+            {
+                if (!ok) { S.hurt = true; restNote += "\n<color=#FF3B4E>你被拖出巷子打了一顿。明晚你一身是伤，少走 1 步。</color>"; }
+                RestPage(false); return;
+            }
             if (S.steps <= 0) { EndNight(false); return; }
             Push();
         }
@@ -1229,7 +1235,7 @@ namespace ThirtyNights
             if (!S.didSomething) { AddGhost(3); restNote += "\n<color=#FF3B4E>今晚你只是在躲。鬼气在身体里一点一点积起来。鬼化 +3</color>"; }
             if (safe)
             {
-                S.life = Mathf.Min(S.maxLife, S.life + 1); AddExposure(-10);
+                S.life = Mathf.Min(S.maxLife, S.life + 1); AddExposure(-10); S.hideStreak = 0;
                 if (S.lastSafeMap == S.map && S.lastSafe == S.node) { AddExposure(10); restNote += "\n<color=#FF3B4E>连续两夜躲在同一个地方，楼下的人开始注意你了。暴露 +10</color>"; }
                 S.lastSafe = S.node; S.lastSafeMap = S.map;
                 if (CheckGhost()) return;
@@ -1239,8 +1245,14 @@ namespace ThirtyNights
             if (CheckGhost()) return;
             var kind = Map.Node(S.node).kind;
             float risk = CaveSafe(S.node) || S.dens.Contains(S.map + ":" + S.node) ? 0.05f : (kind == "crowd" ? 0.15f : 0.25f) + S.exposure / 300f;
+            // 连续露宿越来越危险；一步都没走就躲，广播说的地方就是你在的地方
+            risk += 0.15f * S.hideStreak;
+            if (S.moves == 0) { risk += 0.2f; restNote += "\n<color=#FF3B4E>你一步都没走。广播说的地方，就是你躲的地方。</color>"; }
+            if (S.hideStreak > 0) restNote += $"\n<color=#FF3B4E>你已经连续 {S.hideStreak + 1} 夜睡在街上，猎人开始摸清你的习惯。</color>";
+            S.hideStreak++;
             if (kind == "cave" && Map.id == "perak" && CaveSafe(S.node)) { S.Flag($"cave:{S.map}:{S.node}:used"); restNote += "\n<color=#B9A6FF>这个洞你躲过了。下次再来，他们会先搜这里。</color>"; }
-            S.life = Mathf.Min(S.maxLife, S.life + 1); AddExposure(-5);
+            if (S.moves >= 3) { S.life = Mathf.Min(S.maxLife, S.life + 1); restNote += "\n<color=#8B93A3>你跑了一整夜，倒在路边睡着了。生命 +1，暴露不会降。</color>"; }
+            else restNote += "\n<color=#8B93A3>在外面睡不好：不回血，暴露也不会降。</color>";
             if (rng.NextDouble() < risk)
             {
                 var h = new Hunter { type = "bounty", name = "拾骨人", at = S.node };
