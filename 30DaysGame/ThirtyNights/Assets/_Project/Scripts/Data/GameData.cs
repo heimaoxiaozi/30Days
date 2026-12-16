@@ -10,7 +10,7 @@ namespace ThirtyNights
     {
         public int id; public string name; public float x, y;
         public int unlock; // 第几夜之后才出现在地图上（吉隆坡会越来越大）
-        public string kind = ""; // station 车站 / cave 可以藏身 / crowd 人多 / border 国境 / spring 温泉 / cafe 网吧
+        public string kind = ""; // station 车站 / cave 可以藏身 / crowd 人多 / border 国境 / spring 温泉 / cafe 网吧 / checkpoint 关卡
         public NodeDef(int id, string name, float x, float y, string kind = "") { this.id = id; this.name = name; this.x = x; this.y = y; this.kind = kind; }
     }
 
@@ -23,6 +23,7 @@ namespace ThirtyNights
         public int[] safeCandidates; // 可以当安全屋的点
         public int station;           // 车站（远行从这里出发、到这里）
         public int[][][] layouts;     // 外州：另外几种连法，每次到达随机挑一种
+        public int[][] ferry;         // 渡轮：只在双数夜开的路
         // ---- 以下是「今晚的地图」才有的 ----
         public bool[] off;            // 还没开放的地点
         public int[][] closed = new int[0][], extra = new int[0][]; // 今晚被封的路、今晚多出来的路
@@ -127,46 +128,31 @@ namespace ThirtyNights
                 edges = new[] { E(0,1),E(0,4),E(0,7),E(1,10),E(1,11),E(11,2),E(2,10),E(2,8),E(10,7),E(10,3),E(7,4),E(7,3),E(3,8),E(8,5),E(3,5),E(3,9),E(5,9),E(9,12),E(9,13),E(12,6),E(12,4),E(4,6),E(6,13),E(3,12),
                                 E(14,0),E(14,4),E(14,6),E(15,14),E(15,0),E(16,2),E(16,11),E(17,15),E(17,1) },
                 safeCandidates = new[] { 2, 6, 11, 13, 8, 0, 9, 14, 15, 16, 17 }, station = 7 },
-            new MapDef { id = "pahang", name = "彭亨州 · 云顶和文冬", rule = "山上有雾：不开鬼眼时，只看得见身边一格的猎人。",
-                nodes = new[] {
-                    new NodeDef(0, "云顶缆车站", 0.20f, 0.15f), new NodeDef(1, "山上的旧酒店", 0.55f, 0.10f, "cave"), new NodeDef(2, "赌场后门", 0.85f, 0.25f, "crowd"),
-                    new NodeDef(3, "山路弯道", 0.45f, 0.45f), new NodeDef(4, "文冬老街", 0.25f, 0.75f), new NodeDef(5, "温泉", 0.75f, 0.70f, "spring"), new NodeDef(6, "文冬车站", 0.50f, 0.92f, "station") },
-                edges = new[] { E(0,1),E(1,2),E(0,3),E(1,3),E(2,3),E(3,4),E(3,5),E(4,6),E(5,6),E(4,5) },
-                layouts = new[] { new[] { E(0,1),E(1,2),E(0,4),E(2,5),E(1,3),E(3,4),E(3,5),E(4,6),E(5,6) },
-                                  new[] { E(0,1),E(0,3),E(2,3),E(2,5),E(3,4),E(1,2),E(4,6),E(5,6),E(0,4) } },
-                safeCandidates = new[] { 1, 4, 5 }, station = 6 },
-            new MapDef { id = "melaka", name = "马六甲州 · 古城和葡萄牙村", rule = "降头的源头：降头陷阱特别多，开鬼眼的代价比较低。",
-                nodes = new[] {
-                    new NodeDef(0, "鸡场街", 0.20f, 0.20f, "crowd"), new NodeDef(1, "三宝山", 0.70f, 0.12f), new NodeDef(2, "马六甲河畔", 0.45f, 0.40f),
-                    new NodeDef(3, "红屋广场", 0.15f, 0.55f, "crowd"), new NodeDef(4, "葡萄牙村", 0.72f, 0.62f), new NodeDef(5, "老渔村码头", 0.85f, 0.88f, "cave"), new NodeDef(6, "马六甲车站", 0.35f, 0.88f, "station") },
-                edges = new[] { E(0,1),E(0,2),E(1,2),E(0,3),E(2,3),E(2,4),E(1,4),E(4,5),E(3,6),E(6,4),E(6,5) },
-                layouts = new[] { new[] { E(0,1),E(0,3),E(1,2),E(2,3),E(1,4),E(2,6),E(4,5),E(3,6),E(5,6) },
-                                  new[] { E(0,2),E(0,3),E(1,2),E(1,4),E(2,4),E(3,6),E(2,6),E(4,5),E(5,6) } },
-                safeCandidates = new[] { 3, 5, 1 }, station = 6 },
-            new MapDef { id = "perak", name = "霹雳州 · 怡保和金宝", rule = "石灰岩洞：站在洞里，猎人走过也发现不了你。",
-                nodes = new[] {
-                    new NodeDef(0, "旧街场", 0.25f, 0.15f, "crowd"), new NodeDef(1, "怡保旧火车站", 0.70f, 0.15f), new NodeDef(2, "石灰岩洞", 0.50f, 0.40f, "cave"),
-                    new NodeDef(3, "锡矿湖", 0.15f, 0.55f), new NodeDef(4, "采石场", 0.80f, 0.55f), new NodeDef(5, "金宝老街", 0.45f, 0.75f), new NodeDef(6, "怡保车站", 0.80f, 0.90f, "station") },
-                edges = new[] { E(0,1),E(0,2),E(1,2),E(0,3),E(2,3),E(2,4),E(1,4),E(3,5),E(2,5),E(4,6),E(5,6) },
-                layouts = new[] { new[] { E(0,1),E(0,3),E(1,2),E(2,3),E(1,4),E(3,5),E(2,5),E(5,6),E(4,6) },
-                                  new[] { E(0,2),E(1,2),E(1,4),E(0,3),E(3,5),E(2,4),E(2,5),E(5,6),E(4,6) } },
-                safeCandidates = new[] { 0, 3, 5 }, station = 6 },
-            new MapDef { id = "johor", name = "柔佛州 · 新山和边佳兰", rule = "国境：长堤边就是国境线。契约没改写之前，踩上去会被契约拉回来。",
-                nodes = new[] {
-                    new NodeDef(0, "新山市区", 0.30f, 0.20f), new NodeDef(1, "新山夜市", 0.70f, 0.15f, "crowd"), new NodeDef(2, "长堤边", 0.50f, 0.05f, "border"),
-                    new NodeDef(3, "走私码头", 0.80f, 0.50f), new NodeDef(4, "红树林", 0.55f, 0.60f, "cave"), new NodeDef(5, "边佳兰海边", 0.85f, 0.85f), new NodeDef(6, "新山车站", 0.20f, 0.70f, "station") },
-                edges = new[] { E(0,1),E(0,2),E(1,2),E(1,3),E(0,4),E(3,4),E(3,5),E(4,5),E(0,6),E(4,6) },
-                layouts = new[] { new[] { E(0,1),E(0,2),E(1,3),E(1,4),E(3,5),E(4,5),E(0,6),E(4,6),E(1,2) },
-                                  new[] { E(0,2),E(1,2),E(0,1),E(0,4),E(3,4),E(3,5),E(5,6),E(4,6),E(0,6) } },
-                safeCandidates = new[] { 4, 5, 0 }, station = 6 },
-            new MapDef { id = "penang", name = "槟城州 · 乔治市和升旗山", rule = "游客多：在人多的地方，猎人要走到你同一格才认得出你。",
-                nodes = new[] {
-                    new NodeDef(0, "乔治市老巷子", 0.25f, 0.20f), new NodeDef(1, "打铜街", 0.60f, 0.12f), new NodeDef(2, "网吧", 0.85f, 0.35f, "cafe"),
-                    new NodeDef(3, "姓周桥", 0.20f, 0.55f, "crowd"), new NodeDef(4, "升旗山脚", 0.55f, 0.50f, "crowd"), new NodeDef(5, "升旗山顶", 0.80f, 0.80f, "crowd"), new NodeDef(6, "槟城码头", 0.35f, 0.88f, "station") },
-                edges = new[] { E(0,1),E(1,2),E(0,3),E(0,4),E(1,4),E(2,4),E(4,5),E(3,6),E(4,6),E(5,6) },
-                layouts = new[] { new[] { E(0,1),E(1,2),E(0,3),E(3,4),E(1,4),E(2,5),E(4,5),E(3,6),E(5,6) },
-                                  new[] { E(0,1),E(0,4),E(2,4),E(1,2),E(0,3),E(4,5),E(4,6),E(3,6),E(2,5) } },
-                safeCandidates = new[] { 0, 1, 5 }, station = 6 },
+            new MapDef { id = "pahang", name = "彭亨州 · 云顶和文冬", rule = "山上有雾：不开鬼眼只看得见身边一格的猎人；开了鬼眼也只看得到两格内。",
+                nodes = new[] { new NodeDef(0, "云顶缆车站", 0.20f, 0.15f), new NodeDef(1, "山上的旧酒店", 0.55f, 0.08f, "cave"), new NodeDef(2, "赌场后门", 0.86f, 0.22f, "crowd"), new NodeDef(3, "山路弯道", 0.45f, 0.45f), new NodeDef(4, "文冬老街", 0.25f, 0.78f), new NodeDef(5, "温泉", 0.76f, 0.72f, "spring"), new NodeDef(6, "文冬车站", 0.50f, 0.96f, "station"), new NodeDef(7, "高原菜园", 0.08f, 0.44f), new NodeDef(8, "废弃游乐园", 0.84f, 0.48f), new NodeDef(9, "山泉瀑布", 0.62f, 0.28f), new NodeDef(10, "文冬夜市", 0.22f, 1.06f, "crowd") },
+                edges = new[] { E(0,1),E(0,7),E(7,3),E(7,4),E(1,9),E(9,2),E(9,3),E(2,8),E(8,5),E(3,5),E(3,4),E(4,10),E(10,6),E(5,6),E(8,3) },
+                layouts = new[] { new[] { E(0,1),E(0,7),E(7,3),E(1,9),E(9,3),E(2,8),E(8,5),E(3,5),E(3,4),E(4,10),E(5,6),E(8,3),E(8,9) }, new[] { E(0,7),E(7,3),E(1,9),E(9,2),E(9,3),E(2,8),E(8,5),E(3,5),E(4,10),E(10,6),E(5,6),E(8,3),E(1,2) } },
+                safeCandidates = new[] { 1, 4, 5, 7, 8 }, station = 6 },
+            new MapDef { id = "melaka", name = "马六甲州 · 古城和葡萄牙村", rule = "降头的源头：陷阱特别多，降头师的徒弟在夜里一路埋新的降头瓮；开鬼眼比较便宜。",
+                nodes = new[] { new NodeDef(0, "鸡场街", 0.20f, 0.20f, "crowd"), new NodeDef(1, "三宝山", 0.72f, 0.12f), new NodeDef(2, "马六甲河畔", 0.48f, 0.42f), new NodeDef(3, "红屋广场", 0.15f, 0.58f, "crowd"), new NodeDef(4, "葡萄牙村", 0.74f, 0.64f), new NodeDef(5, "老渔村码头", 0.86f, 0.92f, "cave"), new NodeDef(6, "马六甲车站", 0.40f, 0.92f, "station"), new NodeDef(7, "圣保罗山", 0.44f, 0.14f), new NodeDef(8, "荷兰红屋后巷", 0.24f, 0.38f), new NodeDef(9, "海堤", 0.10f, 1.04f), new NodeDef(10, "河上游旧码头", 0.90f, 0.36f) },
+                edges = new[] { E(0,7),E(7,1),E(0,8),E(8,2),E(8,3),E(2,7),E(1,10),E(10,4),E(2,4),E(3,6),E(3,9),E(9,6),E(6,4),E(4,5),E(6,5),E(2,6) },
+                layouts = new[] { new[] { E(0,7),E(7,1),E(0,8),E(8,2),E(8,3),E(2,7),E(1,10),E(10,4),E(2,4),E(3,9),E(6,4),E(4,5),E(2,6),E(0,2) }, new[] { E(0,7),E(7,1),E(8,2),E(8,3),E(2,7),E(1,10),E(10,4),E(2,4),E(3,6),E(3,9),E(6,4),E(6,5),E(2,6),E(0,3) } },
+                safeCandidates = new[] { 3, 5, 1, 9, 10 }, station = 6 },
+            new MapDef { id = "perak", name = "霹雳州 · 怡保和金宝", rule = "石灰岩洞：站在洞里，猎人走过也发现不了你；可是每个洞只能躲一次，躲过就会被记住。",
+                nodes = new[] { new NodeDef(0, "旧街场", 0.25f, 0.15f, "crowd"), new NodeDef(1, "怡保旧火车站", 0.72f, 0.15f), new NodeDef(2, "石灰岩洞", 0.50f, 0.42f, "cave"), new NodeDef(3, "锡矿湖", 0.15f, 0.58f), new NodeDef(4, "采石场", 0.82f, 0.56f), new NodeDef(5, "金宝老街", 0.45f, 0.78f), new NodeDef(6, "怡保车站", 0.82f, 0.94f, "station"), new NodeDef(7, "二奶巷", 0.46f, 0.10f, "crowd"), new NodeDef(8, "怡保老戏院", 0.62f, 0.30f), new NodeDef(9, "废弃锡矿船", 0.10f, 0.90f, "cave"), new NodeDef(10, "宋溪甘榜", 0.60f, 1.04f) },
+                edges = new[] { E(0,7),E(7,1),E(0,3),E(0,2),E(7,8),E(8,2),E(8,1),E(2,4),E(1,4),E(2,3),E(3,9),E(9,5),E(2,5),E(5,10),E(10,6),E(4,6) },
+                layouts = new[] { new[] { E(0,7),E(7,1),E(0,3),E(0,2),E(7,8),E(8,1),E(2,4),E(1,4),E(2,3),E(3,9),E(2,5),E(10,6),E(4,6),E(1,2) }, new[] { E(0,7),E(7,1),E(0,3),E(0,2),E(7,8),E(8,2),E(2,4),E(1,4),E(3,9),E(9,5),E(2,5),E(5,10),E(4,6),E(4,8) } },
+                safeCandidates = new[] { 0, 3, 5, 9, 10 }, station = 6 },
+            new MapDef { id = "johor", name = "柔佛州 · 新山和边佳兰", rule = "国境：长堤边就是国境线，契约没改写之前踩上去会被拉回来；移民局关卡附近有人巡逻，经过会暴露。",
+                nodes = new[] { new NodeDef(0, "新山市区", 0.30f, 0.22f), new NodeDef(1, "新山夜市", 0.72f, 0.16f, "crowd"), new NodeDef(2, "长堤边", 0.52f, 0.04f, "border"), new NodeDef(3, "走私码头", 0.82f, 0.52f), new NodeDef(4, "红树林", 0.56f, 0.62f, "cave"), new NodeDef(5, "边佳兰海边", 0.86f, 0.90f), new NodeDef(6, "新山车站", 0.20f, 0.74f, "station"), new NodeDef(7, "移民局关卡", 0.24f, 0.04f, "checkpoint"), new NodeDef(8, "新山老街", 0.10f, 0.42f), new NodeDef(9, "旧火车站", 0.44f, 0.38f), new NodeDef(10, "渔村高脚屋", 0.52f, 0.98f) },
+                edges = new[] { E(0,7),E(7,2),E(0,1),E(1,2),E(0,8),E(8,6),E(0,9),E(9,4),E(1,3),E(9,3),E(3,4),E(3,5),E(4,5),E(4,10),E(10,6),E(6,9) },
+                layouts = new[] { new[] { E(0,7),E(7,2),E(0,1),E(1,2),E(0,8),E(8,6),E(9,4),E(9,3),E(3,5),E(4,5),E(4,10),E(10,6),E(6,9),E(2,9) }, new[] { E(0,7),E(0,1),E(1,2),E(0,8),E(8,6),E(0,9),E(9,4),E(1,3),E(9,3),E(3,4),E(3,5),E(4,10),E(10,6),E(5,10) } },
+                safeCandidates = new[] { 4, 5, 0, 8, 10 }, station = 6 },
+            new MapDef { id = "penang", name = "槟城州 · 乔治市和升旗山", rule = "游客多：在人多的地方，猎人要走到你同一格才认得出你。渡轮只在双数夜开。",
+                nodes = new[] { new NodeDef(0, "乔治市老巷子", 0.25f, 0.20f), new NodeDef(1, "打铜街", 0.60f, 0.12f), new NodeDef(2, "网吧", 0.86f, 0.36f, "cafe"), new NodeDef(3, "姓周桥", 0.20f, 0.56f, "crowd"), new NodeDef(4, "升旗山脚", 0.55f, 0.50f, "crowd"), new NodeDef(5, "升旗山顶", 0.80f, 0.80f, "crowd"), new NodeDef(6, "槟城码头", 0.36f, 0.90f, "station"), new NodeDef(7, "峇都丁宜海边", 0.06f, 0.34f), new NodeDef(8, "亚依淡水坝", 0.50f, 0.72f), new NodeDef(9, "大桥桥头", 0.88f, 1.02f), new NodeDef(10, "渡轮码头", 0.12f, 0.98f) },
+                edges = new[] { E(0,1),E(1,2),E(0,3),E(0,7),E(7,3),E(0,4),E(1,4),E(2,4),E(4,8),E(8,5),E(5,9),E(3,6),E(6,8),E(6,10),E(10,3),E(2,5) },
+                layouts = new[] { new[] { E(1,2),E(0,3),E(0,7),E(0,4),E(1,4),E(4,8),E(8,5),E(5,9),E(3,6),E(6,8),E(6,10),E(10,3),E(2,5),E(3,8) }, new[] { E(0,1),E(0,3),E(0,7),E(7,3),E(1,4),E(2,4),E(4,8),E(8,5),E(5,9),E(3,6),E(6,8),E(6,10),E(2,5),E(3,8) } },
+                ferry = new[] { E(10,9) }, safeCandidates = new[] { 0, 1, 5, 7, 9 }, station = 6 },
         };
         public static MapDef Map(string id) => Maps.FirstOrDefault(m => m.id == id) ?? Maps[0];
 

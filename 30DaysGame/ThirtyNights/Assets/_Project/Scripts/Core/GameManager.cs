@@ -75,6 +75,7 @@ namespace ThirtyNights
             var on = b.nodes.Select(n => S.night >= n.unlock).ToArray();
             int[][] es = b.edges;
             if (b.layouts != null && S.layout > 0 && S.layout <= b.layouts.Length) es = b.layouts[S.layout - 1];
+            if (b.ferry != null && S.night % 2 == 0) es = es.Concat(b.ferry).ToArray();   // 渡轮只在双数夜开
             var baseE = es.Where(e => on[e[0]] && on[e[1]]).ToArray();
             var closed = baseE.Where(e => S.closedEdges.Contains(GameState.TrapKey(e[0], e[1]))).ToArray();
             var extra = S.extraEdges.Select(k => new[] { k / 100, k % 100 }).Where(e => e[0] < on.Length && e[1] < on.Length && on[e[0]] && on[e[1]]).ToArray();
@@ -169,11 +170,15 @@ namespace ThirtyNights
             if (S.night == 8 && S.map == "kl") lines.Add("城市变大了：Bangsar 和八打灵再也今晚开始出现在地图上。");
             if (S.night == 15 && S.map == "kl") lines.Add("城市变大了：甲洞和巴生港也开始出现在地图上。");
             if (S.night == 10) lines.Add("路灯一盏一盏灭了。这座城市越来越黑。");
+            if (Map.ferry != null) lines.Add(S.night % 2 == 0 ? "渡轮今晚有开：渡轮码头直达大桥桥头。" : "渡轮今晚停航。");
             if (S.night == 20) lines.Add("整条街只剩几盏路灯还亮着。");
             return lines.Count == 0 ? "" : "\n\n<b>今晚的城市</b>\n" + string.Join("\n", lines.Select(x => "· " + x));
         }
 
         // ================= 安全屋的门、「？」的类型 =================
+
+        /// <summary>洞穴能不能躲：霹雳的洞，躲过一夜就会被记住。</summary>
+        public bool CaveSafe(int i) => Map.Node(i).kind == "cave" && !(Map.id == "perak" && S.Has($"cave:{S.map}:{i}:used"));
 
         public int DoorAt => S.rewritten.Contains("steps") ? 3 : 5;
         public bool DoorOpen(int i) => S.hasKey || S.moves >= DoorAt || ActiveHavens().Any(h => h.node == i && S.Intimacy(h.who) >= 6);
@@ -574,16 +579,19 @@ namespace ThirtyNights
                 var dist = Bfs(S.node, null);
                 // 安全屋：离你至少两格
                 int act = ActiveCount;
-                int far = act >= 16 ? 4 : act >= 10 ? 3 : 2;
-                var cands = m.safeCandidates.Where(i => i != S.node && dist[i] >= far).OrderBy(_ => rng.Next()).ToList();
+                int far = act >= 10 ? 3 : 2;
+                // 只有一间时：放在 far 到 far+1 步、至少有两条路能到的地方（不会被一个猎人堵死）
+                var cands = m.safeCandidates.Where(i => i != S.node && dist[i] >= far && m.Adj(i).Count() >= 2).OrderBy(i => (dist[i] <= far + 1 ? 0 : 1) + rng.NextDouble()).ToList();
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= far && !cands.Contains(i)).OrderBy(_ => rng.Next()));
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= far - 1 && !cands.Contains(i)).OrderBy(_ => rng.Next()));
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= 2 && !cands.Contains(i)).OrderBy(_ => rng.Next()));
-                // 安全屋最多两间：信任够了的人那里可以顶替其中一间（每夜最多一个人收留你）
-                int maxSafe = S.weather == "blackout" ? 1 : 2;
-                var haven = ActiveHavens().Where(hv => hv.node != S.node && dist[hv.node] >= 2).OrderBy(_ => rng.Next()).FirstOrDefault();
-                if (haven != null) { S.safes.Add(haven.node); cands.Remove(haven.node); }
-                S.safes.AddRange(cands.Take(maxSafe - S.safes.Count));
+                // 平常只有一间安全屋。第二间只在：有人收留你（苏棠/陈砚）、今晚猎人特别多、吉隆坡封城。停电和外州永远只有一间。
+                int expect = 1 + S.night / 7 + S.exposure / 30 - (S.rewritten.Contains("broadcast") ? 1 : 0) - (S.rewritten.Contains("inherit") ? 1 : 0) - (S.lostTrack ? 1 : 0) - (m.id != "kl" ? 1 : 0);
+                var haven = m.id == "kl" ? ActiveHavens().Where(hv => hv.node != S.node && dist[hv.node] >= 2).OrderBy(_ => rng.Next()).FirstOrDefault() : null;
+                int maxSafe = S.weather == "blackout" || m.id != "kl" ? 1 : (haven != null || expect >= 4 || Lockdown) ? 2 : 1;
+                S.safes.AddRange(cands.Take(1));
+                if (haven != null && S.weather != "blackout" && !S.safes.Contains(haven.node)) S.safes.Add(haven.node);
+                if (S.safes.Count < maxSafe) S.safes.AddRange(cands.Where(i => !S.safes.Contains(i)).Take(maxSafe - S.safes.Count));
                 // 降头陷阱
                 int trapN = 2 + S.night / 10 + (m.id == "melaka" ? 2 : 0);
                 foreach (var e in m.edges.OrderBy(_ => rng.Next()))
@@ -597,7 +605,7 @@ namespace ThirtyNights
                 if (S.rewritten.Contains("broadcast")) count--;
                 if (S.rewritten.Contains("inherit")) count--;
                 if (S.lostTrack) count--;
-                if (m.id != "kl") count--;
+                if (m.id != "kl") count--;   // 外州的人比较少
                 if (Lockdown) count += 2;
                 if (m.id == "kl" && act >= 18 && S.night >= 25) count++;
                 if (m.id == "kl" && S.night >= 20) count = Mathf.Max(count, 2);   // 后期再怎么改条文，也至少两个猎人    // 最后几夜，地图最大，猎人也多一个
@@ -734,7 +742,8 @@ namespace ThirtyNights
         public bool Visible(Hunter h)
         {
             if (!h.alive) return false;
-            if (S.eye || S.hearing || S.peek) return true;
+            if (S.hearing || S.peek) return true;
+            if (S.eye) return Map.id != "pahang" || Dist(S.node, h.at) <= 2;   // 云顶的雾：鬼眼也只看得到两格
             if (h.Hidden) return false;
             if (Map.id == "pahang") return Dist(S.node, h.at) <= 1;
             return true;
@@ -877,6 +886,13 @@ namespace ThirtyNights
                 S.node = from;
                 if (S.life <= 0) { Death(null); return; }
             }
+            if (n.kind == "checkpoint") { AddExposure(5); Log("<color=#FF3B4E>移民局关卡的人朝你多看了两眼。暴露 +5。</color>"); }
+            if (Map.id == "melaka" && S.moves % 3 == 0)
+            {
+                // 降头师的徒弟在夜里一路埋新的降头瓮
+                var e = Map.edges.Where(x => x[0] != S.node && x[1] != S.node && !S.traps.Contains(GameState.TrapKey(x[0], x[1]))).OrderBy(_ => rng.Next()).FirstOrDefault();
+                if (e != null) { S.traps.Add(GameState.TrapKey(e[0], e[1])); Log("远处有人在挖土。又一个降头瓮被埋进了路里。"); }
+            }
             if (n.kind == "spring" && !S.Has($"spring{S.night}")) { S.Flag($"spring{S.night}"); S.life = Mathf.Min(S.maxLife, S.life + 2); Log("你把脚泡进温泉。生命 +2。"); }
             if (n.kind == "cafe" && !S.Has($"cafe{S.night}")) { S.Flag($"cafe{S.night}"); AddExposure(-15); Log("你在网吧里删掉了几百张偷拍你的照片。暴露 -15。"); }
             if (S.qnodes.Contains(S.node))
@@ -899,7 +915,7 @@ namespace ThirtyNights
         bool HunterPhase()
         {
             Hunter caught = null;
-            bool cave = Map.Node(S.node).kind == "cave";
+            bool cave = CaveSafe(S.node);
             foreach (var h in S.hunters.Where(x => x.alive))
             {
                 if (h.stun > 0) { h.stun--; continue; }
@@ -924,7 +940,7 @@ namespace ThirtyNights
                 if (S.weather == "rain") r--;
                 if (atDoor) r = Mathf.Max(r, 1);   // 站在锁着的门口，口罩也没用
                 if (kind == "crowd") r = 0;
-                if (kind == "cave") r = -1;
+                if (kind == "cave" && CaveSafe(S.node)) r = -1;
                 if (d[h.at] >= 0 && d[h.at] <= r && maskOn)
                 {
                     // 口罩每夜只能挡一次
@@ -1222,7 +1238,8 @@ namespace ThirtyNights
             S.lastSafe = -1;
             if (CheckGhost()) return;
             var kind = Map.Node(S.node).kind;
-            float risk = kind == "cave" || S.dens.Contains(S.map + ":" + S.node) ? 0.05f : (kind == "crowd" ? 0.15f : 0.25f) + S.exposure / 300f;
+            float risk = CaveSafe(S.node) || S.dens.Contains(S.map + ":" + S.node) ? 0.05f : (kind == "crowd" ? 0.15f : 0.25f) + S.exposure / 300f;
+            if (kind == "cave" && Map.id == "perak" && CaveSafe(S.node)) { S.Flag($"cave:{S.map}:{S.node}:used"); restNote += "\n<color=#B9A6FF>这个洞你躲过了。下次再来，他们会先搜这里。</color>"; }
             S.life = Mathf.Min(S.maxLife, S.life + 1); AddExposure(-5);
             if (rng.NextDouble() < risk)
             {
