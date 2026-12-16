@@ -18,6 +18,8 @@ namespace ThirtyNights
         string builtMap;
         Material opaque, glow;
         static Texture2D glowTex, ringTex, windowTex, groundTex, shadowTex;
+        /// <summary>样图开关：网址带 ?clean 时用减法版画面（背景压暗、少光点、只有能走的路会亮）。</summary>
+        public static bool Clean;
         readonly Dictionary<string, Transform> pawns = new Dictionary<string, Transform>();
         readonly Dictionary<string, Vector3> pawnTarget = new Dictionary<string, Vector3>();
         readonly List<(Transform t, float phase)> pulses = new List<(Transform, float)>();
@@ -151,7 +153,7 @@ namespace ThirtyNights
             var pts = m.nodes.Select(World).ToArray();
             // 路：Kenney City Kit 的马路，一段一段铺过去；地点底下是十字路口
             var rndL = new System.Random(m.id.GetHashCode() + 7);
-            var roadTint = new Color(0.46f, 0.48f, 0.58f);
+            var roadTint = Clean ? new Color(0.27f, 0.28f, 0.34f) : new Color(0.46f, 0.48f, 0.58f);
             foreach (var e in m.edges)
             {
                 Vector3 a = pts[e[0]], b = pts[e[1]]; var dir = (b - a).normalized; float len = (b - a).magnitude;
@@ -161,22 +163,22 @@ namespace ThirtyNights
                     ok = CityModel("road-straight", staticRoot, a + dir * (seg * (k + 0.5f)), Quaternion.FromToRotation(Vector3.right, dir), new Vector3(seg * 1.02f, 1f, 0.48f), roadTint) != null;
                 if (!ok) Road(staticRoot, a, b, 0.16f, new Color(0.20f, 0.22f, 0.28f), 0.005f);
                 // 路灯：每条路中间一支，灯下有一圈暖光
-                if (rndL.NextDouble() < 0.5 && len > 1.4f)
+                if (rndL.NextDouble() < (Clean ? 0.18 : 0.5) && len > 1.4f)
                 {
                     var perp = Vector3.Cross(Vector3.up, dir).normalized * (rndL.NextDouble() < 0.5 ? 1f : -1f);
                     var lp = (a + b) / 2 + perp * 0.36f;
                     if (CityModel("light-curved", staticRoot, lp, Quaternion.LookRotation(perp), Vector3.one * 1.4f, new Color(0.7f, 0.72f, 0.85f)) != null)
                     {
                         var head = lp - perp * 0.26f + Vector3.up * 0.9f;
-                        Glow(staticRoot, head, 0.38f, new Color(1f, 0.8f, 0.45f, 0.8f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
-                        Glow(staticRoot, lp - perp * 0.3f + Vector3.up * 0.025f, 0.8f, new Color(1f, 0.75f, 0.4f, 0.18f));
+                        Glow(staticRoot, head, 0.38f, new Color(1f, 0.8f, 0.45f, Clean ? 0.35f : 0.8f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                        if (!Clean) Glow(staticRoot, lp - perp * 0.3f + Vector3.up * 0.025f, 0.8f, new Color(1f, 0.75f, 0.4f, 0.18f));
                     }
                 }
             }
             for (int i = 0; i < pts.Length; i++)
             {
                 CityModel("road-crossroad", staticRoot, pts[i] + new Vector3(0, 0.002f, 0), Quaternion.identity, new Vector3(0.8f, 1f, 0.8f), roadTint);
-                double r = rndL.NextDouble();
+                double r = Clean ? 1.0 : rndL.NextDouble();
                 var side = new Vector3(0.5f, 0, -0.45f);
                 if (r < 0.18) CityModel("traffic-light", staticRoot, pts[i] + side, Quaternion.Euler(0, 200, 0), Vector3.one * 1.5f, new Color(0.8f, 0.8f, 0.9f));
                 else if (r < 0.32) CityModel("dumpster", staticRoot, pts[i] + new Vector3(-0.55f, 0, 0.45f), Quaternion.Euler(0, rndL.Next(360), 0), Vector3.one * 1.3f, new Color(0.7f, 0.75f, 0.8f));
@@ -191,7 +193,7 @@ namespace ThirtyNights
             string[] tall = { "building-m", "building-skyscraper-a", "building-skyscraper-b", "building-skyscraper-c", "building-skyscraper-d", "building-skyscraper-e" };
             Vector3 hub = m.id == "kl" ? World(m.Node(5)) : (m.id == "penang" ? World(m.Node(1)) : new Vector3(0, 0, Scale * 0.6f));
             int placed = 0; var spots = new List<(Vector3 p, float r)>();
-            for (int tries = 0; tries < 1400 && placed < (m.id == "kl" ? 95 : 60); tries++)
+            for (int tries = 0; tries < 1400 && placed < (m.id == "kl" ? (Clean ? 55 : 95) : (Clean ? 35 : 60)); tries++)
             {
                 var p = new Vector3((float)(rnd.NextDouble() - 0.5) * Scale * 1.55f, 0, (float)(rnd.NextDouble() - 0.5) * Scale * 1.6f);
                 float near = (p - hub).magnitude;
@@ -211,14 +213,14 @@ namespace ThirtyNights
                 }
                 var face = best - p; face.y = 0; if (face.sqrMagnitude < 0.0001f) face = Vector3.back;
                 float yaw = Mathf.Round(Quaternion.LookRotation(face.normalized).eulerAngles.y / 90f) * 90f;
-                float shade = 0.36f + (float)rnd.NextDouble() * 0.1f;
-                var bgo = CityModel("Commercial/" + name, staticRoot, p, Quaternion.Euler(0, yaw, 0), Vector3.one * sc, new Color(shade, shade * 1.03f, shade * 1.25f));
+                float shade = Clean ? 0.2f + (float)rnd.NextDouble() * 0.07f : 0.36f + (float)rnd.NextDouble() * 0.1f;
+                var bgo = CityModel("Commercial/" + name, staticRoot, p, Quaternion.Euler(0, yaw, 0), Vector3.one * sc, Clean ? new Color(shade, shade * 1.02f, shade * 1.12f) : new Color(shade, shade * 1.03f, shade * 1.25f));
                 if (bgo == null)
                 {
                     float h = 0.3f + (float)rnd.NextDouble() * 1.6f; float w = rad * 1.4f;
                     Prim(PrimitiveType.Cube, staticRoot, p + new Vector3(0, h / 2, 0), new Vector3(w, h, w), new Color(0.8f, 0.8f, 0.9f), windowTex, new Vector2(1, Mathf.Max(1, Mathf.Round(h))));
                 }
-                else if (rnd.NextDouble() < 0.35)
+                else if (!Clean && rnd.NextDouble() < 0.35)
                 {
                     // 有些窗户还亮着灯
                     var fwd = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
@@ -231,7 +233,7 @@ namespace ThirtyNights
                 var kp = World(m.Node(5)) + new Vector3(1.1f, 0, 0.9f);
                 foreach (var off in new[] { -0.28f, 0.28f })
                 {
-                    var tw = CityModel("Commercial/building-skyscraper-d", staticRoot, kp + new Vector3(off, 0, 0), Quaternion.identity, new Vector3(0.42f, 0.8f, 0.42f), new Color(0.6f, 0.65f, 0.8f));
+                    var tw = CityModel("Commercial/building-skyscraper-d", staticRoot, kp + new Vector3(off, 0, 0), Quaternion.identity, new Vector3(0.42f, 0.8f, 0.42f), Clean ? new Color(0.34f, 0.36f, 0.45f) : new Color(0.6f, 0.65f, 0.8f));
                     if (tw == null) Prim(PrimitiveType.Cylinder, staticRoot, kp + new Vector3(off, 2.2f, 0), new Vector3(0.36f, 2.2f, 0.36f), new Color(0.75f, 0.8f, 0.95f), windowTex, new Vector2(2, 8));
                     Prim(PrimitiveType.Cylinder, staticRoot, kp + new Vector3(off, 4.75f, 0), new Vector3(0.05f, 0.4f, 0.05f), new Color(0.9f, 0.9f, 1f));
                     Glow(staticRoot, kp + new Vector3(off, 5.1f, 0), 0.35f, new Color(1f, 0.3f, 0.3f, 0.8f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
@@ -369,8 +371,11 @@ namespace ThirtyNights
                 if (i == s.decoy) Pawn(dynRoot, p + new Vector3(-0.4f, 0, 0), new Color(0.9f, 0.85f, 0.7f), 1.5f);
                 if (gm.CanMoveTo(i))
                 {
-                    var ring = Glow(dynRoot, p + new Vector3(0, 0.16f, 0), 1.25f, new Color(1f, 0.78f, 0.3f, 0.95f), ringTex);
+                    var ring = Glow(dynRoot, p + new Vector3(0, 0.16f, 0), Clean ? 1.1f : 1.25f, Clean ? new Color(0.92f, 0.96f, 1f, 0.9f) : new Color(1f, 0.78f, 0.3f, 0.95f), ringTex);
                     pulses.Add((ring, i * 0.7f));
+                    // 减法版：只有这一步走得到的路才亮
+                    if (Clean && m.edges.Any(e => (e[0] == s.node && e[1] == i) || (e[1] == s.node && e[0] == i)))
+                        Road(dynRoot, pts[s.node], pts[i], 0.07f, new Color(0.85f, 0.92f, 1f), 0.04f);
                 }
             }
 

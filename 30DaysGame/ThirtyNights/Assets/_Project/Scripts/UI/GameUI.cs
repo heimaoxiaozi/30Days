@@ -66,8 +66,11 @@ namespace ThirtyNights
             BuildLayout();
             gm = new GameManager();
             gm.Changed += Render;
+            string url = Application.absoluteURL ?? "";
+            Board3D.Clean = url.Contains("clean");
+            BtnStyle = url.Contains("btn=flat") ? "flat" : url.Contains("btn=slim") ? "slim" : "";
             gm.Boot();
-            if ((Application.absoluteURL ?? "").Contains("breathtest")) gm.DebugBreath();
+            if (url.Contains("breathtest")) gm.DebugBreath();
         }
 
         void Update()
@@ -267,12 +270,18 @@ namespace ThirtyNights
             board3d.Refresh(gm);
             raw.texture = board3d.RT;
             var click = rawGo.AddComponent<BoardClick>(); click.ui = this;
+            if (Board3D.Clean)
+            {
+                var vg0 = new GameObject("Vignette", typeof(RectTransform), typeof(RawImage)); vg0.transform.SetParent(rr, false);
+                var vgi = vg0.GetComponent<RawImage>(); vgi.texture = Vignette(); vgi.raycastTarget = false; Stretch(vgi.rectTransform);
+            }
 
             // 地名（贴在立体沙盘上方）
             for (int i = 0; i < m.nodes.Length; i++)
             {
                 var v = board3d.Viewport(i);
                 bool me = i == s.node, can = gm.CanMoveTo(i);
+                if (Board3D.Clean) { CleanLabel(rr, i, v, me, can); continue; }
                 var lb = NewText("Label", rr, me ? 30 : 26, me ? Teal : can ? Gold : new Color(0.78f, 0.82f, 0.9f, 0.9f), TextAnchor.UpperCenter);
                 string nm = s.sight && !s.teleport && !me ? Garble(m.Node(i).name, 0.6f) : m.Node(i).name;
                 lb.text = me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm);
@@ -320,7 +329,8 @@ namespace ThirtyNights
 
             // 图例
             var leg = NewText("Legend", boardView, 24, TextDim, TextAnchor.MiddleCenter);
-            leg.text = $"<color=#4FE0C8>●</color> 你　<color={GoldHex}>◎</color> 可以走　<color=#B36BFF>●</color> 安全屋　<color=#FF9A3C>●</color> 今晚的事　<color={GoldHex}>？</color> 事件　<color={AccentHex}>●</color> 猎人　<color={AccentHex}>◆</color> 降头陷阱";
+            if (Board3D.Clean) { leg.fontSize = 22; leg.text = $"<color=#4FE0C8>●</color> 你　○ 可走　<color=#B36BFF>●</color> 安全屋　<color=#FF9A3C>●</color> 今晚　<color={GoldHex}>？</color> 事件　<color={AccentHex}>●</color> 猎人　<color={AccentHex}>◆</color> 陷阱"; }
+            else leg.text = $"<color=#4FE0C8>●</color> 你　<color={GoldHex}>◎</color> 可以走　<color=#B36BFF>●</color> 安全屋　<color=#FF9A3C>●</color> 今晚的事　<color={GoldHex}>？</color> 事件　<color={AccentHex}>●</color> 猎人　<color={AccentHex}>◆</color> 降头陷阱";
             var lgr = leg.rectTransform; lgr.anchorMin = new Vector2(0, 1); lgr.anchorMax = new Vector2(1, 1); lgr.pivot = new Vector2(0.5f, 1);
             lgr.sizeDelta = new Vector2(0, 40); lgr.anchoredPosition = new Vector2(0, -8);
 
@@ -336,7 +346,8 @@ namespace ThirtyNights
             logBox.gameObject.AddComponent<LayoutElement>().minHeight = 118;
             var lvl = logBox.gameObject.AddComponent<VerticalLayoutGroup>(); lvl.padding = new RectOffset(24, 24, 14, 14); lvl.childControlHeight = true; lvl.childControlWidth = true;
             var lt = NewText("LogText", logBox.transform, 28, TextBody, TextAnchor.UpperLeft); lt.lineSpacing = 1.2f;
-            var log = string.Join("\n", s.log.Skip(Mathf.Max(0, s.log.Count - 2)));
+            var logLines = Board3D.Clean ? s.log.Where(x => !x.Contains("今晚：")).ToList() : s.log;
+            var log = string.Join("\n", logLines.Skip(Mathf.Max(0, logLines.Count - 2)));
             lt.text = s.hearing ? Garble(log, 0.3f) : NbTags(log);
 
             // 第一排：鬼眼 + 今晚带的权柄（中间写功效，右上角写代价）
@@ -378,6 +389,10 @@ namespace ThirtyNights
             foreach (var c in items) DockButton(rowGo.transform, c);
         }
 
+        static string OneLine(string label) => label.StartsWith("鬼眼") ? "看见猎人和陷阱" : label.Contains("纸人") ? "骗走追你的人" : label.Contains("阴视") ? "免费看陷阱"
+            : label.Contains("镇煞") ? "定住身边猎人" : label.Contains("封路") ? "封住一个路口" : label.Contains("引魂") ? "把猎人引开" : label.Contains("献祭") ? "换鬼的力量"
+            : label.Contains("远行") ? "去别的州" : label.Contains("躲") ? "原地过夜" : null;
+
         static string CardShort(string id) => id switch
         {
             "decoy" => "放纸人，骗走追你的人",
@@ -390,6 +405,24 @@ namespace ThirtyNights
 
         static string IconFor(Choice c) => c.Label.StartsWith("鬼眼") ? "眼" : c.Label.Contains("纸人") ? "纸" : c.Label.Contains("阴视") ? "阴" : c.Label.Contains("镇煞") ? "镇"
             : c.Label.Contains("封路") ? "封" : c.Label.Contains("引魂") ? "铃" : c.Label.Contains("献祭") ? "祭" : c.Label.Contains("远行") ? "车" : c.Label.Contains("躲") ? "躲" : c.Label.Substring(0, 1);
+
+        /// <summary>样图开关：""=现在的回纹框；"slim"=回纹框变细变暗、说明一行；"flat"=没有框、简洁黑漆加一条色边。</summary>
+        static string BtnStyle = "";
+        static Texture2D vignetteTex;
+        static Texture2D Vignette()
+        {
+            if (vignetteTex != null) return vignetteTex;
+            const int n = 128; vignetteTex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2 - 1, dy = (y + 0.5f) / n * 2 - 1;
+                    float d = Mathf.Sqrt(dx * dx * 1.1f + dy * dy * 0.9f);
+                    float a = Mathf.Clamp01((d - 0.55f) / 0.6f); a = a * a * 0.85f;
+                    vignetteTex.SetPixel(x, y, new Color(0.01f, 0.005f, 0.02f, a));
+                }
+            vignetteTex.Apply(); return vignetteTex;
+        }
 
         static Sprite fretSprite;
         static Sprite Fret()
@@ -432,13 +465,19 @@ namespace ThirtyNights
             body.sprite = FX.Round; body.type = Image.Type.Sliced; body.pixelsPerUnitMultiplier = 1.6f; body.raycastTarget = false; Stretch(body.rectTransform);
             var sheen = NewImage("Sheen", face, new Color(1f, 0.88f, 0.75f, on ? 0.09f : 0.03f));
             sheen.sprite = FX.RoundSheen; sheen.type = Image.Type.Sliced; sheen.pixelsPerUnitMultiplier = 1.6f; sheen.raycastTarget = false; Stretch(sheen.rectTransform);
-            var fret = Fret();
+            var fret = BtnStyle == "flat" ? null : Fret();
             if (fret != null)
             {
-                var fr = NewImage("Fret", face, copper); fr.sprite = fret; fr.type = Image.Type.Sliced; fr.pixelsPerUnitMultiplier = 0.55f; fr.raycastTarget = false;
+                var fr = NewImage("Fret", face, BtnStyle == "slim" ? new Color(copper.r, copper.g, copper.b, 0.55f) : copper); fr.sprite = fret; fr.type = Image.Type.Sliced; fr.pixelsPerUnitMultiplier = BtnStyle == "slim" ? 1.0f : 0.55f; fr.raycastTarget = false;
                 var frr = fr.rectTransform; Stretch(frr); frr.offsetMin = new Vector2(5, 5); frr.offsetMax = new Vector2(-5, -5);
             }
-            if (on)
+            if (BtnStyle == "flat")
+            {
+                var edge = NewImage("Edge", face, on ? new Color(acc.r, acc.g, acc.b, 0.9f) : new Color(0.3f, 0.28f, 0.28f)); edge.raycastTarget = false;
+                var er = edge.rectTransform; er.anchorMin = new Vector2(0, 0); er.anchorMax = new Vector2(0, 1); er.pivot = new Vector2(0, 0.5f); er.sizeDelta = new Vector2(7, -20); er.anchoredPosition = new Vector2(8, 0);
+                var ol0 = body.gameObject.AddComponent<Outline>(); ol0.effectColor = new Color(1, 1, 1, on ? 0.08f : 0.04f); ol0.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+            if (on && BtnStyle == "")
             {
                 var bar = NewImage("Light", face, new Color(acc.r, acc.g, acc.b, 0.85f)); bar.raycastTarget = false;
                 var bar2 = bar.rectTransform; bar2.anchorMin = new Vector2(0.18f, 0); bar2.anchorMax = new Vector2(0.82f, 0); bar2.pivot = new Vector2(0.5f, 0); bar2.sizeDelta = new Vector2(0, 4); bar2.anchoredPosition = new Vector2(0, 16);
@@ -452,7 +491,7 @@ namespace ThirtyNights
 
             var badge = NewImage("Seal", group, on ? new Color32(0x28, 0x18, 0x0E, 0xFF) : new Color32(0x18, 0x16, 0x16, 0xFF)); badge.sprite = FX.Circle; badge.raycastTarget = false;
             var ble = badge.gameObject.AddComponent<LayoutElement>(); ble.preferredWidth = ble.minWidth = 58; ble.preferredHeight = ble.minHeight = 58;
-            var ring = NewImage("Ring", badge.transform, copper); ring.sprite = FX.Circle; ring.raycastTarget = false; Stretch(ring.rectTransform); ring.rectTransform.offsetMin = new Vector2(-3, -3); ring.rectTransform.offsetMax = new Vector2(3, 3); ring.transform.SetAsFirstSibling();
+            var ring = NewImage("Ring", badge.transform, BtnStyle == "flat" ? new Color(acc.r, acc.g, acc.b, on ? 0.7f : 0.2f) : copper); ring.sprite = FX.Circle; ring.raycastTarget = false; Stretch(ring.rectTransform); ring.rectTransform.offsetMin = new Vector2(-3, -3); ring.rectTransform.offsetMax = new Vector2(3, 3); ring.transform.SetAsFirstSibling();
             var inner = NewImage("Inner", badge.transform, on ? new Color32(0x28, 0x18, 0x0E, 0xFF) : new Color32(0x18, 0x16, 0x16, 0xFF)); inner.sprite = FX.Circle; inner.raycastTarget = false; Stretch(inner.rectTransform);
             var ic = NewText("Glyph", badge.transform, 30, on ? acc : new Color(0.4f, 0.38f, 0.38f), TextAnchor.MiddleCenter); ic.text = "<b>" + IconFor(c) + "</b>"; Stretch(ic.rectTransform);
 
@@ -464,7 +503,9 @@ namespace ThirtyNights
             if (!string.IsNullOrEmpty(c.Sub))
             {
                 Color tc = !on ? new Color32(0x69, 0x60, 0x58, 0xFF) : Color.Lerp(acc, Color.white, 0.3f);
-                var tg = NewText("Tag", col, 21, tc, TextAnchor.MiddleLeft); tg.text = c.Sub; tg.horizontalOverflow = HorizontalWrapMode.Wrap; tg.lineSpacing = 1.05f;
+                string sub = BtnStyle != "" ? (OneLine(c.Label) ?? c.Sub) : c.Sub;
+                if (BtnStyle != "" && (c.Sub.StartsWith("开着") || c.Sub.StartsWith("点地图"))) sub = c.Sub;
+                var tg = NewText("Tag", col, 21, tc, TextAnchor.MiddleLeft); tg.text = sub; tg.horizontalOverflow = HorizontalWrapMode.Wrap; tg.lineSpacing = 1.05f;
                 wTag = Mathf.Min(tg.preferredWidth, Mathf.Max(wName, 170f));
             }
             var cle = col.gameObject.AddComponent<LayoutElement>(); cle.preferredWidth = Mathf.Min(Mathf.Max(wName, wTag), 520f);
@@ -481,6 +522,22 @@ namespace ThirtyNights
             }
 
             if (on) { var ps = root.gameObject.AddComponent<PressSink>(); ps.face = face; }
+        }
+
+        /// <summary>减法版地名：黑色半透明小胶囊 + 白字；重要的人或事在下面加一颗小彩点。</summary>
+        void CleanLabel(RectTransform rr, int i, Vector2 v, bool me, bool can)
+        {
+            var s = gm.S; var m = gm.Map;
+            string nm = s.sight && !s.teleport && !me ? Garble(m.Node(i).name, 0.6f) : m.Node(i).name;
+            string who = gm.PersonAt(i), extra = null, dot = null;
+            if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
+            else if (i == gm.JobNode) { extra = s.jobMap != s.map ? "坐夜车" : "今晚的事"; dot = "#FF9A3C"; }
+            var pill = NewImage("Pill", rr, new Color(0.02f, 0.02f, 0.04f, me ? 0.82f : 0.62f)); pill.sprite = FX.Round; pill.type = Image.Type.Sliced; pill.pixelsPerUnitMultiplier = 2.6f; pill.raycastTarget = false;
+            var t = NewText("Label", pill.transform, me ? 26 : 22, me ? Teal : can ? Color.white : new Color(0.8f, 0.83f, 0.9f), TextAnchor.MiddleCenter);
+            t.text = (me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm)) + (extra != null ? $"  <color={dot}>●</color> <size={(me ? 22 : 20)}>{Nb(extra)}</size>" : "");
+            t.horizontalOverflow = HorizontalWrapMode.Overflow; Stretch(t.rectTransform);
+            var pr = pill.rectTransform; pr.anchorMin = pr.anchorMax = v; pr.pivot = new Vector2(0.5f, 1f);
+            pr.sizeDelta = new Vector2(t.preferredWidth + 26, me ? 40 : 34); pr.anchoredPosition = new Vector2(0, -34);
         }
 
         bool S_pending(Choice c) => gm != null && gm.S != null && !string.IsNullOrEmpty(gm.S.pendingCard) && c.Cost == "选目标中";
