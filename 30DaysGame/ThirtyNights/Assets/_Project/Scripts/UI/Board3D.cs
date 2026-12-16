@@ -470,6 +470,7 @@ namespace ThirtyNights
             }
             foreach (var k in pawns.Keys.ToList()) if (!alive.Contains(k)) { Destroy(pawns[k].gameObject); pawns.Remove(k); pawnTarget.Remove(k); }
             if (snap) foreach (var kv in pawns) kv.Value.localPosition = pawnTarget[kv.Key];
+            if (snap && pawns.TryGetValue("me", out var meT)) YouMarker(meT);
         }
 
         static string NpcModel(string who) => who switch
@@ -708,6 +709,33 @@ namespace ThirtyNights
             pulses.Add((Glow(parent, p + new Vector3(-0.45f, 0.03f, 0.35f), 0.9f, new Color(1f, 0.4f, 0.1f, 0.5f)), 0.7f));
         }
 
+        // 每夜开始时，头上一个往下指的青色箭头闪几下：「这是你」
+        Transform youMark; float youT0;
+        void YouMarker(Transform me)
+        {
+            if (youMark != null) Destroy(youMark.gameObject);
+            youMark = new GameObject("YouMark").transform; youMark.SetParent(me, false); youMark.localPosition = new Vector3(0, 1.75f, 0); youMark.gameObject.layer = Layer;
+            var col = new Color(0.3f, 0.95f, 0.85f);
+            var shape = new GameObject("Shape").transform; shape.SetParent(youMark, false); shape.gameObject.layer = Layer;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var arm = Prim(PrimitiveType.Cube, shape, new Vector3(side * 0.11f, 0.1f, 0), new Vector3(0.09f, 0.32f, 0.09f), col).transform;
+                arm.localRotation = Quaternion.Euler(0, 0, side * 35f);
+            }
+            Prim(PrimitiveType.Cube, shape, new Vector3(0, 0.38f, 0), new Vector3(0.09f, 0.3f, 0.09f), col);
+            Glow(youMark, new Vector3(0, 0.2f, 0), 1.1f, new Color(0.3f, 0.95f, 0.85f, 0.6f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            shape.gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            youT0 = Time.time;
+        }
+        void YouMarkerUpdate()
+        {
+            if (youMark == null) return;
+            float a = Time.time - youT0;
+            if (a > 4f) { Destroy(youMark.gameObject); youMark = null; return; }
+            youMark.localPosition = new Vector3(0, 1.75f + Mathf.Abs(Mathf.Sin(a * 5f)) * 0.3f, 0);     // 上下弹跳
+            youMark.gameObject.SetActive(a > 3.2f || Mathf.Repeat(a, 0.5f) < 0.36f);                    // 闪几下
+        }
+
         /// <summary>一串会流动的「>」箭头，从 a 流向 b。</summary>
         void FlowArrows(Vector3 a, Vector3 b, Color col, int count, float size)
         {
@@ -896,6 +924,7 @@ namespace ThirtyNights
             StageUpdate();
             if (Cam == null || !Cam.enabled) return;
             WeatherUpdate();
+            YouMarkerUpdate();
             foreach (var (tr, fa, fb, ph) in flows)
             {
                 if (tr == null) continue;
