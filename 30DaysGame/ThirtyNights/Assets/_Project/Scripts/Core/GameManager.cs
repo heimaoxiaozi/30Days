@@ -465,9 +465,11 @@ namespace ThirtyNights
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= far && !cands.Contains(i)).OrderBy(_ => rng.Next()));
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= far - 1 && !cands.Contains(i)).OrderBy(_ => rng.Next()));
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= 2 && !cands.Contains(i)).OrderBy(_ => rng.Next()));
-                S.safes.AddRange(cands.Take(S.weather == "blackout" ? 1 : 2));
-                // 信任够了的人，那里也能躲
-                foreach (var hv in ActiveHavens()) if (hv.node != S.node && !S.safes.Contains(hv.node)) S.safes.Add(hv.node);
+                // 安全屋最多两间：信任够了的人那里可以顶替其中一间（每夜最多一个人收留你）
+                int maxSafe = S.weather == "blackout" ? 1 : 2;
+                var haven = ActiveHavens().Where(hv => hv.node != S.node && dist[hv.node] >= 2).OrderBy(_ => rng.Next()).FirstOrDefault();
+                if (haven != null) { S.safes.Add(haven.node); cands.Remove(haven.node); }
+                S.safes.AddRange(cands.Take(maxSafe - S.safes.Count));
                 // 降头陷阱
                 int trapN = 2 + S.night / 10 + (m.id == "melaka" ? 2 : 0);
                 foreach (var e in m.edges.OrderBy(_ => rng.Next()))
