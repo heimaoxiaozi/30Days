@@ -426,6 +426,14 @@ namespace ThirtyNights
             if (s.night >= 3)
                 skills.Add(new Skill { key = "sacrifice", glyph = "祭", name = "献祭", col = "pur", chip = anySense ? "鬼化+15" : "冷却中", ready = anySense, reason = "三种感官都在冷却",
                     desc = "献出听觉、视觉或触觉，换今晚一次很强的鬼力。", detail = "鬼化 +15 · 之后 3 夜那种感官都不会回来", act = gm.SacrificeMenu });
+            foreach (var who in new[] { "苏棠", "陈砚" })
+            {
+                if (s.Intimacy(who) < 4 || !s.Has(who == "苏棠" ? "scene:su1" : "scene:cy1") || (who == "苏棠" && s.Has("苏棠出卖"))) continue;
+                string w2 = who; bool ok = gm.CanCall(who);
+                skills.Add(new Skill { key = "call_" + who, glyph = who.Substring(0, 1), name = "打给" + who, kind = "求援", col = "gold", chip = "信任-1", ready = ok, reason = s.Has($"call{s.night}") ? "今晚已经打过电话了" : "现在打不通",
+                    desc = who == "苏棠" ? "苏棠帮你盯着店里的监视器：今晚剩下的时间看得到所有猎人，无人机和热成像也找不到你。" : "陈砚发一条假指令：特别事务署和破煞组的人全部被调去远处 3 步，也跟丢你。",
+                    detail = $"信任 -1（现在 {s.Intimacy(who)}/10）· 每晚只能打一通电话", act = () => gm.Call(w2) });
+            }
             if (selSkill != null && !skills.Any(k => k.key == selSkill)) selSkill = null;
             if (skills.Count > 0) StoneBar(dock, skills);
             var sel = skills.FirstOrDefault(k => k.key == selSkill);
@@ -434,6 +442,7 @@ namespace ThirtyNights
             // 下面一排：搜一搜、远行、在门口等 / 躲到天亮
             var row2 = new List<Choice>();
             if (gm.CanSearch) row2.Add(new Choice("搜一搜", gm.Search, "翻一翻这里，会发出声音") { Style = "plain", Cost = "1 步" });
+            if (gm.CanBang) row2.Add(new Choice(GameData.HasTag(m, s.node, "water") ? "推倒油桶" : "掀翻摊子", gm.Bang, "3 格内的猎人全被吸过来，也跟丢你") { Style = "plain", Cost = "1 步·暴露+5" });
             if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "坐夜班巴士去别的州") { Cost = "结束今晚" });
             if (gm.CanWait) row2.Add(new Choice("在门口等", gm.Wait, "等一步，附近的猎人会看到你") { Style = "plain", Cost = "1 步" });
             else row2.Add(new Choice("躲到天亮", gm.HideHere, "原地过夜，可能被找到") { Style = "plain", Cost = "露宿" });

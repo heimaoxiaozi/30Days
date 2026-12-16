@@ -15,7 +15,7 @@ namespace ThirtyNights
         public int at, next = -1, prev = -1;
         public bool alert, alive = true, nemesis;
         public int stun, lured = -1, lureTurns, slowTick;
-        public int chase, next2 = -1, fake = -1, cast = -1; public bool aim; public bool sprint, rest, guarding;   // 连追 3 步后冲刺一次（走 2 格），之后喘一步
+        public int chase, lost, next2 = -1, fake = -1, cast = -1; public bool aim; public bool sprint, rest, guarding;   // 连追 3 步后冲刺一次（走 2 格），之后喘一步
         public bool Hidden => type == "pozhazu";
         public int NoticeRange => type == "agent" ? 2 : 1;
     }
@@ -73,7 +73,8 @@ namespace ThirtyNights
         public List<string> charges = new List<string>();   // 道具剩几次（"id:次数"）
         public int Charges(string id) { var k = charges.FirstOrDefault(x => x.StartsWith(id + ":")); return k == null ? 0 : int.Parse(k.Substring(k.IndexOf(':') + 1)); }
         public void SetCharges(string id, int n) { charges.RemoveAll(x => x.StartsWith(id + ":")); if (n > 0) charges.Add(id + ":" + n); }
-        public bool watchAll, agentBlind;   // 苏棠帮你留意街上的人、陈砚的巡逻表
+        public bool watchAll, agentBlind, allyCover;
+        public int drafts;   // 这一局从规约屋拿了几次   // 苏棠帮你留意街上的人、陈砚的巡逻表
         public List<int> trail = new List<int>(), nets = new List<int>(), sealedNodes = new List<int>();
         public List<string> gear = new List<string>();   // 从猎人身上抢来的装备（用一次就没了）   // 搜犬闻的足迹、执剑破煞官留下的符网
         public int Lv(string id) { var k = cardLv.FirstOrDefault(x => x.StartsWith(id + ":")); return k == null ? 0 : int.Parse(k.Substring(k.IndexOf(':') + 1)); }
