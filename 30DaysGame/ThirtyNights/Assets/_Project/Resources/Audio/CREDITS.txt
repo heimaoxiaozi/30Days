@@ -3,3 +3,5 @@
 - breath, weird, fall, grunt：Creature 音效包（CC0）
 - click, tap, switch：Kenney UI Pack（CC0，www.kenney.nl）
 - heartbeat, vibrate, phone_ring, broadcast, rain_loop, windchime, tick, success, fail, drone：用程序合成（本项目自制）
+- shatter：Breaking/Falling/Hit 音效包（CC0）
+- bark：Creature 音效包（CC0）

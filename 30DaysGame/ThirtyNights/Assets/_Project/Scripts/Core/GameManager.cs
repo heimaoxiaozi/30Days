@@ -813,6 +813,7 @@ namespace ThirtyNights
                     }
                     else
                     {
+                        Sfx("shatter");
                         S.life--; Log("<color=#FF3B4E>你踩碎了埋在路上的降头瓮。一股黑气缠上脚踝。生命 -1。</color>");
                         // 瓮碎的声音会把附近的猎人叫过来
                         var dT = Bfs(i, null); bool any = false;
@@ -965,7 +966,7 @@ namespace ThirtyNights
             if (S.Has("狗"))
             {
                 var near = S.hunters.FirstOrDefault(x => x.alive && x.stun <= 0 && Dist(S.node, x.at) == 1);
-                if (near != null) Log($"流浪狗对着{Map.Node(near.at).name}的方向低声叫。");
+                if (near != null) { Log($"流浪狗对着{Map.Node(near.at).name}的方向低声叫。"); Sfx("bark"); }
             }
             return false;
         }

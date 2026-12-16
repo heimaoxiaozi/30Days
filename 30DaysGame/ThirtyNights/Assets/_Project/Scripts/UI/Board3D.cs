@@ -19,6 +19,9 @@ namespace ThirtyNights
         int darkTier; string weather = "";
         Material opaque, glow;
         static Texture2D glowTex, ringTex, windowTex, groundTex, shadowTex;
+        static Texture2D smokeBlack, smokeWhite;
+        static Texture2D SmokeBlack => smokeBlack != null ? smokeBlack : (smokeBlack = Resources.Load<Texture2D>("FX/blackSmoke05")) ?? glowTex;
+        static Texture2D SmokeWhite => smokeWhite != null ? smokeWhite : (smokeWhite = Resources.Load<Texture2D>("FX/whitePuff05")) ?? glowTex;
         /// <summary>样图开关：网址带 ?clean 时用减法版画面（背景压暗、少光点、只有能走的路会亮）。</summary>
         public static bool Clean;
         readonly Dictionary<string, Transform> pawns = new Dictionary<string, Transform>();
@@ -231,6 +234,13 @@ namespace ThirtyNights
                 var face = best - p; face.y = 0; if (face.sqrMagnitude < 0.0001f) face = Vector3.back;
                 float yaw = Mathf.Round(Quaternion.LookRotation(face.normalized).eulerAngles.y / 90f) * 90f;
                 float shade = Clean ? 0.2f + (float)rnd.NextDouble() * 0.07f : 0.36f + (float)rnd.NextDouble() * 0.1f;
+                // 外州：很多地方是树林、石头，不是楼
+                string nat = NaturePick(m.id, rnd);
+                if (nat != null)
+                {
+                    float ns = 0.55f + (float)rnd.NextDouble() * 0.35f;
+                    if (CityModel("Nature/" + nat, staticRoot, p, Quaternion.Euler(0, rnd.Next(360), 0), Vector3.one * ns, new Color(0.42f, 0.48f, 0.55f)) != null) { spots.Add((p, rad)); placed++; continue; }
+                }
                 var bgo = CityModel("Commercial/" + name, staticRoot, p, Quaternion.Euler(0, yaw, 0), Vector3.one * sc, Clean ? new Color(shade, shade * 1.02f, shade * 1.12f) : new Color(shade, shade * 1.03f, shade * 1.25f));
                 if (bgo == null)
                 {
@@ -257,6 +267,45 @@ namespace ThirtyNights
                 }
                 Prim(PrimitiveType.Cube, staticRoot, kp + new Vector3(0, 2.6f, 0), new Vector3(0.5f, 0.06f, 0.1f), new Color(0.8f, 0.85f, 1f));
             }
+
+            // 路边停着的车
+            var rndC = new System.Random(m.id.GetHashCode() + 11);
+            string[] cars = { "taxi", "sedan", "van", "truck", "sedan", "taxi" };
+            int carN = m.id == "kl" ? 7 : m.id == "pahang" ? 1 : 3;
+            foreach (var e in roads.OrderBy(_ => rndC.Next()).Take(carN))
+            {
+                Vector3 a = pts[e[0]], b = pts[e[1]]; var dir = (b - a).normalized; if ((b - a).magnitude < 1.4f) continue;
+                var perp = Vector3.Cross(Vector3.up, dir).normalized * (rndC.Next(2) == 0 ? 1f : -1f);
+                var cp = Vector3.Lerp(a, b, 0.3f + (float)rndC.NextDouble() * 0.4f) + perp * 0.17f;
+                CityModel("Cars/" + cars[rndC.Next(cars.Length)], staticRoot, cp, Quaternion.LookRotation(dir), Vector3.one * 0.28f, new Color(0.5f, 0.52f, 0.6f));
+            }
+            if (weather == "blackout" && m.id == "kl")
+            {
+                var e0 = roads[rndC.Next(roads.Length)]; var d0 = (pts[e0[1]] - pts[e0[0]]).normalized;
+                CityModel("Cars/ambulance", staticRoot, (pts[e0[0]] + pts[e0[1]]) / 2 + Vector3.Cross(Vector3.up, d0) * 0.18f, Quaternion.LookRotation(d0), Vector3.one * 0.3f, new Color(0.8f, 0.8f, 0.85f));
+            }
+            // 马六甲三宝山：一片旧坟
+            if (m.id == "melaka")
+            {
+                var hp = pts[1]; string[] graves = { "gravestone-round", "gravestone-broken", "gravestone-bevel", "gravestone-wide" };
+                for (int k = 0; k < 9; k++)
+                {
+                    float ang = k * 0.7f + 0.3f, rr = 0.55f + (k % 3) * 0.22f;
+                    var gp = hp + new Vector3(Mathf.Cos(ang) * rr, 0, Mathf.Sin(ang) * rr);
+                    if (roads.Any(e => DistSeg(gp, pts[e[0]], pts[e[1]]) < 0.22f)) continue;
+                    CityModel("Graveyard/" + graves[k % graves.Length], staticRoot, gp, Quaternion.Euler(0, 180 + k * 17, 0), Vector3.one * 0.32f, new Color(0.55f, 0.55f, 0.62f));
+                }
+                CityModel("Graveyard/pine-crooked", staticRoot, hp + new Vector3(-0.9f, 0, 0.6f), Quaternion.identity, Vector3.one * 0.6f, new Color(0.45f, 0.45f, 0.5f));
+                CityModel("Graveyard/lantern-candle", staticRoot, hp + new Vector3(0.45f, 0, -0.4f), Quaternion.identity, Vector3.one * 0.4f, new Color(1f, 0.9f, 0.8f));
+                Glow(staticRoot, hp + new Vector3(0.45f, 0.35f, -0.4f), 0.5f, new Color(1f, 0.7f, 0.3f, 0.7f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            }
+            // 云顶的雾：几团很淡的白烟贴着地面
+            if (m.id == "pahang")
+                for (int k = 0; k < 10; k++)
+                {
+                    var fp = new Vector3((float)(rndC.NextDouble() - 0.5) * Scale * 1.2f, 0.35f + (float)rndC.NextDouble() * 0.4f, (float)(rndC.NextDouble() - 0.5) * Scale * 1.3f);
+                    Glow(staticRoot, fp, 3f + (float)rndC.NextDouble() * 2f, new Color(0.75f, 0.8f, 0.9f, 0.18f), SmokeWhite, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                }
 
             // 地点：两层圆台
             for (int i = 0; i < pts.Length; i++)
@@ -287,6 +336,29 @@ namespace ThirtyNights
             mpb.SetColor("_BaseColor", tint); mpb.SetColor("_Color", tint);
             if (cityTex != null) { mpb.SetTexture("_BaseMap", cityTex); mpb.SetTexture("_MainTex", cityTex); }
             mpb.SetVector("_BaseMap_ST", new Vector4(1, 1, 0, 0)); mpb.SetVector("_MainTex_ST", new Vector4(1, 1, 0, 0));
+            if (cityTex == null)
+            {
+                // 自然包：每一块（树叶、树干）用它原本材质的颜色，再乘上夜色
+                foreach (var r in go.GetComponentsInChildren<Renderer>())
+                {
+                    var src = r.sharedMaterials;
+                    var mats = new Material[Mathf.Max(1, src.Length)];
+                    for (int k = 0; k < mats.Length; k++) mats[k] = opaque;
+                    r.sharedMaterials = mats;
+                    for (int k = 0; k < mats.Length; k++)
+                    {
+                        var m0 = k < src.Length ? src[k] : null;
+                        Color c = m0 == null ? Color.white : m0.HasProperty("_BaseColor") ? m0.GetColor("_BaseColor") : m0.HasProperty("_Color") ? m0.color : Color.white;
+                        var mk = new MaterialPropertyBlock();
+                        var cc = new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, 1f);
+                        mk.SetColor("_BaseColor", cc); mk.SetColor("_Color", cc);
+                        mk.SetTexture("_BaseMap", Texture2D.whiteTexture); mk.SetTexture("_MainTex", Texture2D.whiteTexture);
+                        r.SetPropertyBlock(mk, k);
+                    }
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                return go;
+            }
             foreach (var r in go.GetComponentsInChildren<Renderer>())
             {
                 var mats = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
@@ -322,6 +394,21 @@ namespace ThirtyNights
             if (inside) return true;
             for (int i = 0; i < h.Count; i++) if (DistSeg(p, h[i], h[(i + 1) % h.Count]) < margin) return true;
             return false;
+        }
+
+        /// <summary>外州要放树或石头的机会（吉隆坡不放）。</summary>
+        static string NaturePick(string map, System.Random r)
+        {
+            double x = r.NextDouble();
+            switch (map)
+            {
+                case "pahang": return x < 0.85 ? (r.Next(2) == 0 ? "tree_pineTallA" : "tree_pineRoundB") : null;
+                case "perak": return x < 0.35 ? (r.Next(2) == 0 ? "rock_tallB" : "rock_largeA") : x < 0.6 ? "tree_default_dark" : null;
+                case "johor": return x < 0.5 ? (r.Next(3) == 0 ? "plant_bushLarge" : r.Next(2) == 0 ? "tree_fat_darkh" : "tree_palmBend") : null;
+                case "melaka": return x < 0.35 ? (r.Next(2) == 0 ? "tree_palmTall" : "tree_thin_dark") : null;
+                case "penang": return x < 0.35 ? (r.Next(2) == 0 ? "tree_palmTall" : "tree_palmBend") : x < 0.42 ? "rock_largeC" : null;
+                default: return null;
+            }
         }
 
         static float DistSeg(Vector3 p, Vector3 a, Vector3 b)
@@ -686,6 +773,7 @@ namespace ThirtyNights
                 Prim(PrimitiveType.Cube, g, new Vector3(k * 0.32f + k * 0.05f, 0.27f, 0), new Vector3(0.1f, 0.07f, 0.01f), red);
             }
             Prim(PrimitiveType.Cube, g, new Vector3(0, 0.09f, 0), new Vector3(0.64f, 0.012f, 0.012f), red); // 红线
+            CityModel("Graveyard/candle-multiple", g, new Vector3(0.18f, 0, 0.12f), Quaternion.identity, Vector3.one * 0.35f, new Color(1f, 0.9f, 0.85f));
             Glow(g, new Vector3(0, 0.42f, 0), 0.5f, new Color(1f, 0.15f, 0.2f, 0.45f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
         }
 
@@ -698,6 +786,7 @@ namespace ThirtyNights
                 Prim(PrimitiveType.Cube, parent, p + new Vector3(0, 0.12f, 0), new Vector3(0.5f, 0.2f, 0.06f), new Color(1f, 0.85f, 0.3f)).transform.localRotation = rot;
             CityModel("construction-barrier", parent, p - perp * 0.12f, rot, Vector3.one * 1.5f, new Color(1f, 0.9f, 0.85f));
             CityModel("construction-cone", parent, p + dir * 0.2f, Quaternion.identity, Vector3.one * 1.6f, Color.white);
+            CityModel("Cars/police", parent, p + dir * 0.5f + perp * 0.18f, Quaternion.LookRotation(perp), Vector3.one * 0.32f, new Color(0.85f, 0.85f, 0.95f));
             Glow(parent, p + perp * 0.22f + Vector3.up * 0.4f, 0.4f, new Color(1f, 0.2f, 0.25f, 0.8f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
             Glow(parent, p - perp * 0.22f + Vector3.up * 0.4f, 0.4f, new Color(0.25f, 0.45f, 1f, 0.8f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
             Glow(parent, p + Vector3.up * 0.02f, 1.0f, new Color(1f, 0.25f, 0.3f, 0.25f));
@@ -707,6 +796,10 @@ namespace ThirtyNights
         void Lair(Transform parent, Vector3 p)
         {
             pulses.Add((Glow(parent, p + new Vector3(0, 0.03f, 0), 1.6f, new Color(0.7f, 0.05f, 0.08f, 0.6f)), p.x));
+            CityModel("Graveyard/fire-basket", parent, p + new Vector3(-0.5f, 0, 0.3f), Quaternion.identity, Vector3.one * 0.5f, new Color(0.9f, 0.7f, 0.6f));
+            Glow(parent, p + new Vector3(-0.5f, 0.35f, 0.3f), 0.45f, new Color(1f, 0.45f, 0.15f, 0.8f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            CityModel("Graveyard/fence-damaged", parent, p + new Vector3(0.45f, 0, -0.35f), Quaternion.Euler(0, 30, 0), Vector3.one * 0.45f, new Color(0.6f, 0.5f, 0.5f));
+            Glow(parent, p + new Vector3(-0.5f, 0.9f, 0.3f), 0.9f, new Color(1f, 1f, 1f, 0.5f), SmokeBlack, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
             for (int k = 0; k < 4; k++)
             {
                 var a = k * Mathf.PI / 2 + 0.4f; var q = p + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 0.5f;
@@ -720,7 +813,7 @@ namespace ThirtyNights
         {
             Prim(PrimitiveType.Cube, parent, p + new Vector3(-0.45f, 0.18f, 0.35f), new Vector3(0.5f, 0.36f, 0.4f), new Color(0.06f, 0.05f, 0.05f));
             for (int k = 0; k < 4; k++)
-                Glow(parent, p + new Vector3(-0.45f + k * 0.05f, 0.5f + k * 0.35f, 0.35f), 0.5f + k * 0.25f, new Color(0.05f, 0.04f, 0.05f, 0.55f - k * 0.1f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                Glow(parent, p + new Vector3(-0.45f + k * 0.06f, 0.55f + k * 0.4f, 0.35f), 0.6f + k * 0.3f, new Color(1f, 1f, 1f, 0.75f - k * 0.15f), SmokeBlack, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
             pulses.Add((Glow(parent, p + new Vector3(-0.45f, 0.03f, 0.35f), 0.9f, new Color(1f, 0.4f, 0.1f, 0.5f)), 0.7f));
         }
 
