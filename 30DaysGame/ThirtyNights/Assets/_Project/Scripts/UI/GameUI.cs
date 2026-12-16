@@ -293,7 +293,7 @@ namespace ThirtyNights
             boardLabels.Clear();
             var s = gm.S; var m = gm.Map;
             Canvas.ForceUpdateCanvases();
-            float dockH = 600f;
+            float dockH = 660f;
 
             // 立体沙盘
             var rawGo = new GameObject("Board", typeof(RectTransform), typeof(RawImage));
@@ -384,7 +384,7 @@ namespace ThirtyNights
             var logBox = NewImage("Log", dock, new Color32(0x0B, 0x0D, 0x11, 0xFF)); logBox.sprite = FX.Round; logBox.type = Image.Type.Sliced; logBox.pixelsPerUnitMultiplier = 1.4f;
             logBox.gameObject.AddComponent<LayoutElement>().minHeight = 118;
             var lvl = logBox.gameObject.AddComponent<VerticalLayoutGroup>(); lvl.padding = new RectOffset(24, 24, 14, 14); lvl.childControlHeight = true; lvl.childControlWidth = true;
-            var lt = NewText("LogText", logBox.transform, 28, TextBody, TextAnchor.UpperLeft); lt.lineSpacing = 1.2f;
+            var lt = NewText("LogText", logBox.transform, 33, TextBody, TextAnchor.UpperLeft); lt.lineSpacing = 1.2f;
             var logLines = Board3D.Clean ? s.log.Where(x => !x.Contains("今晚：")).ToList() : s.log;
             var log = string.Join("\n", logLines.Skip(Mathf.Max(0, logLines.Count - 2)));
             lt.text = NbTags(log);
@@ -429,18 +429,18 @@ namespace ThirtyNights
             if (s.maskCharges > 0 && s.HasCard("mask")) passives.Add($"口罩还能挡 {s.maskCharges} 次");
             if (passives.Count > 0)
             {
-                var ps = NewText("Passive", dock, 24, TextDim, TextAnchor.MiddleLeft);
+                var ps = NewText("Passive", dock, 29, TextDim, TextAnchor.MiddleLeft);
                 ps.text = Nb("随身：" + string.Join("、", passives));
             }
             var hereTags = m.nodes[s.node].tags;
             if (!string.IsNullOrEmpty(hereTags))
             {
-                var tg = NewText("HereTags", dock, 24, new Color(0.79f, 0.63f, 1f), TextAnchor.MiddleLeft);
+                var tg = NewText("HereTags", dock, 29, new Color(0.79f, 0.63f, 1f), TextAnchor.MiddleLeft);
                 tg.text = Nb("这里是：" + string.Join("、", hereTags.Split(',').Where(x => GameData.TagName.ContainsKey(x)).Select(x => GameData.TagName[x])));
             }
             if (gm.SenseLoss() is string loss)
             {
-                var sl = NewText("SenseLoss", dock, 24, new Color(0.73f, 0.65f, 1f), TextAnchor.MiddleLeft);
+                var sl = NewText("SenseLoss", dock, 29, new Color(0.73f, 0.65f, 1f), TextAnchor.MiddleLeft);
                 sl.text = Nb(loss);
             }
         }
@@ -563,7 +563,7 @@ namespace ThirtyNights
 
             var col = new GameObject("Text", typeof(RectTransform), typeof(VerticalLayoutGroup)).GetComponent<RectTransform>(); col.SetParent(group, false);
             var vg = col.GetComponent<VerticalLayoutGroup>(); vg.childAlignment = TextAnchor.MiddleLeft; vg.spacing = 0; vg.childControlWidth = true; vg.childControlHeight = true; vg.childForceExpandWidth = false; vg.childForceExpandHeight = false;
-            var nm = NewText("Name", col, 30, on ? new Color32(0xEC, 0xD6, 0xAC, 0xFF) : new Color32(0x69, 0x60, 0x58, 0xFF), TextAnchor.MiddleLeft);
+            var nm = NewText("Name", col, 36, on ? new Color32(0xEC, 0xD6, 0xAC, 0xFF) : new Color32(0x69, 0x60, 0x58, 0xFF), TextAnchor.MiddleLeft);
             string label = c.Label.Replace("◉", "").Trim(); nm.text = $"<b>{Nb(label)}</b>"; nm.horizontalOverflow = HorizontalWrapMode.Overflow;
             float wName = nm.preferredWidth, wTag = 0;
             if (!string.IsNullOrEmpty(c.Sub))
@@ -571,7 +571,7 @@ namespace ThirtyNights
                 Color tc = !on ? new Color32(0x69, 0x60, 0x58, 0xFF) : Color.Lerp(acc, Color.white, 0.3f);
                 string sub = BtnStyle != "" ? (OneLine(c.Label) ?? c.Sub) : c.Sub;
                 if (BtnStyle != "" && (c.Sub.StartsWith("开着") || c.Sub.StartsWith("点地图"))) sub = c.Sub;
-                var tg = NewText("Tag", col, 21, tc, TextAnchor.MiddleLeft); tg.text = sub; tg.horizontalOverflow = HorizontalWrapMode.Wrap; tg.lineSpacing = 1.05f;
+                var tg = NewText("Tag", col, 26, tc, TextAnchor.MiddleLeft); tg.text = sub; tg.horizontalOverflow = HorizontalWrapMode.Wrap; tg.lineSpacing = 1.05f;
                 wTag = Mathf.Min(tg.preferredWidth, Mathf.Max(wName, 170f));
             }
             var cle = col.gameObject.AddComponent<LayoutElement>(); cle.preferredWidth = Mathf.Min(Mathf.Max(wName, wTag), 520f);
@@ -582,9 +582,9 @@ namespace ThirtyNights
                 var chip = NewImage("Cost", face, on ? new Color(acc.r * 0.35f, acc.g * 0.2f, acc.b * 0.2f, 0.95f) : new Color(0.12f, 0.11f, 0.12f, 0.95f));
                 chip.sprite = FX.Round; chip.type = Image.Type.Sliced; chip.pixelsPerUnitMultiplier = 3f; chip.raycastTarget = false;
                 var cr = chip.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(1, 1); cr.pivot = new Vector2(1, 1); cr.anchoredPosition = new Vector2(-12, -10);
-                var ct = NewText("CostText", chip.transform, 20, on ? Color.Lerp(acc, Color.white, 0.45f) : new Color(0.45f, 0.42f, 0.4f), TextAnchor.MiddleCenter);
+                var ct = NewText("CostText", chip.transform, 24, on ? Color.Lerp(acc, Color.white, 0.45f) : new Color(0.45f, 0.42f, 0.4f), TextAnchor.MiddleCenter);
                 ct.text = "<b>" + Nb(c.Cost) + "</b>"; ct.horizontalOverflow = HorizontalWrapMode.Overflow; Stretch(ct.rectTransform);
-                cr.sizeDelta = new Vector2(ct.preferredWidth + 20, 30);
+                cr.sizeDelta = new Vector2(ct.preferredWidth + 22, 36);
             }
 
             if (on) { var ps = root.gameObject.AddComponent<PressSink>(); ps.face = face; }
