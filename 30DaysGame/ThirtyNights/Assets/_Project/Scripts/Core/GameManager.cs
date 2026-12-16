@@ -190,7 +190,7 @@ namespace ThirtyNights
         /// <summary>洞穴能不能躲：霹雳的洞，躲过一夜就会被记住。</summary>
         public bool CaveSafe(int i) => Map.Node(i).kind == "cave" && !(Map.id == "perak" && S.Has($"cave:{S.map}:{i}:used"));
 
-        public int DoorAt => S.nightType == "timed" ? 0 : (S.rewritten.Contains("steps") ? 3 : 5) + (S.nightType == "siege" ? 2 : 0);
+        public int DoorAt => S.nightType == "timed" ? 0 : (S.rewritten.Contains("steps") ? 5 : 7) + (S.nightType == "siege" ? 2 : 0);
         public int TimedClose => S.timedClose;   // 限时夜：安全屋的距离 + 1 步之后门就锁上
         public bool DoorOpen(int i) => S.hasKey || (S.nightType == "timed" ? S.moves <= TimedClose : S.moves >= DoorAt);
         // 献祭的后遗症（献出那晚之后的 3 夜）
@@ -523,6 +523,73 @@ namespace ThirtyNights
             ("{0}的报摊老板替你撕掉了贴在墙上的通缉照", "exposure-10"),
         };
 
+        /// <summary>小事（第二件事）和流动黑市：放在跟主任务、安全屋不同的地方。</summary>
+        void PickSideAndMarket()
+        {
+            var d = Bfs(S.node, null);
+            bool Free(int i) => Map.On(i) && i != S.node && !S.safes.Contains(i) && !S.qnodes.Contains(i) && i != S.jobNode && !S.hunters.Any(h => h.at == i) && PersonAt(i) == null && SceneAt(i) == null;
+            if (S.night >= 2)
+            {
+                var c = Enumerable.Range(0, Map.nodes.Length).Where(i => Free(i) && d[i] >= 2 && d[i] <= 5).OrderBy(_ => rng.Next()).ToList();
+                if (c.Count > 0)
+                {
+                    var g = GenericJobs[rng.Next(GenericJobs.Length)];
+                    S.sideNode = c[0]; S.sideText = string.Format(g.text, Map.Node(c[0]).name); S.sideReward = g.reward;
+                }
+            }
+            if (S.night >= 3 && Map.id != "johor")
+            {
+                var c = Enumerable.Range(0, Map.nodes.Length).Where(i => Free(i) && i != S.sideNode && d[i] >= 2).OrderBy(_ => rng.Next()).ToList();
+                if (c.Count > 0) S.marketNode = c[0];
+            }
+        }
+
+        /// <summary>凌晨一点：有人把你的位置贴上网。更多猎人出来，所有人都往你这边靠。</summary>
+        void Midnight()
+        {
+            S.midnight = true;
+            Toast = "凌晨一点 · 有人把你的位置贴上网了";
+            Log("<color=#FF3B4E>01:00　手机震个不停。有人把你刚刚的照片贴上网了——下半夜开始了。</color>");
+            var d = Bfs(S.node, null);
+            var spots = Enumerable.Range(0, Map.nodes.Length).Where(i => Map.On(i) && d[i] >= 3 && !S.safes.Contains(i) && !S.hunters.Any(h => h.alive && h.at == i))
+                .OrderBy(i => IsLair(i) || i == S.rumorNode ? 0 : 1).ThenBy(_ => rng.Next()).ToList();
+            bool laogui = S.hunters.Any(h => h.type == "laogui");
+            int n = 0;
+            for (int k = 0; k < S.reinforce && k < spots.Count; k++)
+            {
+                string type = PickHunterType(ref laogui);
+                var h = new Hunter { type = type, name = HunterName(type), at = spots[k] };
+                S.hunters.Add(h); h.next = ComputeNext(h); n++;
+            }
+            if (n > 0) Log($"<color=#FF3B4E>又有 {n} 个猎人出来了{(IsLair(spots[0]) ? $"，从{Map.Node(spots[0]).name}的猎人窝" : "")}。</color>");
+            foreach (var h in S.hunters) h.next = ComputeNext(h);
+        }
+
+        public bool CanSearch => S != null && S.phase == "board" && Current == null && S.steps > 0 && S.night >= 2 && !S.Has($"search{S.night}:{S.map}:{S.node}") && !S.safes.Contains(S.node);
+
+        /// <summary>搜一搜：花 1 步翻这个地方，会发出声音。</summary>
+        public void Search()
+        {
+            if (!CanSearch) return;
+            S.Flag($"search{S.night}:{S.map}:{S.node}");
+            S.steps--; S.moves++; S.hour++; S.eye = false; S.peek = false;
+            int r = rng.Next(100); string got = null;
+            if (r < 25) Log("你翻遍了垃圾桶和后巷，什么都没有。");
+            else if (r < 45) { S.frags++; got = "碎片"; Log("<color=#FFC857>水沟盖下面压着一张发黄的纸——是一片契约碎片。</color>"); }
+            else if (r < 65) { S.maskCharges++; got = "口罩"; Log("<color=#FFC857>你在晾衣架上扯下一顶帽子和口罩。今晚口罩多挡一次。</color>"); }
+            else if (r < 80) { S.life = Mathf.Min(S.maxLife, S.life + 1); got = "药"; Log("<color=#FFC857>药房后门的纸箱里有几包止痛药。生命 +1。</color>"); }
+            else if (r < 90) { S.hasKey = true; got = "钥匙"; Log("<color=#FFC857>信箱里有一把钥匙，上面贴着安全屋的地址。</color>"); }
+            else { AddExposure(-10); got = "撕掉通缉照"; Log("<color=#FFC857>墙上贴着你的通缉照。你把它们全部撕了下来。暴露 -10。</color>"); }
+            if (got != null) S.nGot.Add(got);
+            // 翻东西的声音：两格内没发现你的猎人会过来看
+            var dd = Bfs(S.node, null); int heard = 0;
+            foreach (var h in S.hunters.Where(x => x.alive && !x.alert && dd[x.at] >= 0 && dd[x.at] <= 2)) { h.lured = S.node; h.lureTurns = 2; heard++; }
+            if (heard > 0) Log("<color=#FF3B4E>你弄出了声音。附近的猎人正往这里走过来。</color>");
+            foreach (var h in S.hunters) h.next = ComputeNext(h);
+            if (HunterPhase()) return;
+            AfterMove2(S.node);
+        }
+
         void PickJob()
         {
             S.jobDone = false; S.jobScene = ""; S.jobNode = -1; S.jobMap = S.map; S.jobText = ""; S.jobReward = "";
@@ -599,7 +666,9 @@ namespace ThirtyNights
         {
             S.phase = "board"; Current = null;
             var m = Map;
-            S.steps = 6 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0) + (S.nightType == "siege" ? 2 : 0) + (S.night >= 15 ? 1 : 0);
+            // 一步 = 一小时：21:00 出门，9 步走到 06:00 天亮；第 15 夜起 11 步
+            S.steps = 9 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0) + (S.nightType == "siege" ? 2 : 0) + (S.night >= 15 ? 2 : 0);
+            S.midnight = false; S.sideDone = false; S.sideNode = -1; S.sideText = ""; S.marketNode = -1;
             S.eyeNight = false; S.spotted = false; S.safeMoved = false; S.n0ghost = S.ghost; S.n0exp = S.exposure; S.n0frag = S.frags; S.nCatch = 0; S.nGot.Clear();
             bool hurtNow = S.hurt; S.hurt = false;
             S.moves = 0; S.hasKey = false; S.peek = false; S.maskCharges = S.HasCard("mask") ? 1 : 0;
@@ -608,7 +677,7 @@ namespace ThirtyNights
             S.log.Clear(); S.cut.Clear(); S.seenTonight.Clear(); S.didSomething = false; S.maskUsed = false;
             if (hurtNow) Log("<color=#FF3B4E>昨晚的伤还在痛。今晚少走 1 步。</color>");
             if (S.night == 1) Log("第一夜：走到紫色的安全屋，门开了就进去。看着红色、灰色的箭头，别和猎人撞在一起。");
-            if (S.night == 2) Log("今晚开始可以开「鬼眼」，地图上也会出现「？」——走过去拿东西。");
+            if (S.night == 2) Log("今晚开始可以开「鬼眼」。站在任何地方都可以「搜一搜」，可是会发出声音。");
             if (S.night == 3) Log("今晚开始可以用符、献祭感官、契约碎片。从背后走到没发现你的猎人身上，可以偷袭他。");
 
             for (int tries = 0; tries < 40; tries++)
@@ -644,9 +713,13 @@ namespace ThirtyNights
                 if (S.lostTrack) count--;
                 if (m.id != "kl") count--;   // 外州的人比较少
                 if (Lockdown) count += 2;
+                if (m.id == "kl") count++;   // 吉隆坡地图大、夜长：多一个猎人
                 if (m.id == "kl" && act >= 18 && S.night >= 25) count++;
                 if (m.id == "kl" && S.night >= 20) count = Mathf.Max(count, 2);   // 后期再怎么改条文，也至少两个猎人    // 最后几夜，地图最大，猎人也多一个
-                count = Mathf.Clamp(count, 1, Mathf.Min(Lockdown ? 7 : 6, act - 4));
+                count = Mathf.Clamp(count, 1, Mathf.Min(Lockdown ? 8 : 7, act - 4));
+                // 上半夜人少；午夜转折时再来几个
+                S.reinforce = Lockdown || S.night <= 1 ? 0 : Mathf.Min(count - 1, 1 + S.night / 10);
+                count -= S.reinforce;
                 var spots = Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= 3 && !S.safes.Contains(i)).OrderBy(_ => rng.Next()).ToList();
                 // 猎人窝、流言说的地方：先放那里
                 var lairNow = Enumerable.Range(0, m.nodes.Length).Where(i => IsLair(i) && dist[i] >= 3 && !S.safes.Contains(i)).OrderBy(_ => rng.Next()).Take(1);
@@ -665,7 +738,7 @@ namespace ThirtyNights
                     var h = S.hunters[0]; h.type = Memo.nemesisType; h.name = "记得你的" + HunterName(Memo.nemesisType); h.nemesis = true; h.alert = true;
                 }
                 // 「？」事件
-                foreach (var i in Enumerable.Range(0, m.nodes.Length).Where(i => m.On(i) && i != S.node && !S.safes.Contains(i) && !S.hunters.Any(h => h.at == i) && PersonAt(i) == null).OrderBy(_ => rng.Next()).Take(S.night == 1 ? 0 : S.night >= 8 ? 3 : 2))
+                foreach (var i in Enumerable.Range(0, m.nodes.Length).Where(i => m.On(i) && i != S.node && !S.safes.Contains(i) && !S.hunters.Any(h => h.at == i) && PersonAt(i) == null).OrderBy(_ => rng.Next()).Take(S.night == 1 ? 1 : S.night >= 8 ? 4 : 3))
                     S.qnodes.Add(i);
                 if (HasEscape()) break;
             }
@@ -678,6 +751,7 @@ namespace ThirtyNights
             RollQKinds();
             PickJob();
             S.qnodes.Remove(S.jobNode);
+            PickSideAndMarket();
             string where = m.id == "kl" ? m.Node(S.node).name : m.name;
             Log($"21:00　广播：马影彬在{where}。今晚有 {S.hunters.Count} 个猎人在找你。");
             if (!string.IsNullOrEmpty(m.rule)) Log(m.rule);
@@ -688,6 +762,8 @@ namespace ThirtyNights
             S.alertStart = false;
             foreach (var n in S.cityNews) Log($"<color=#8FB8FF>{n}</color>");
             if (!string.IsNullOrEmpty(S.jobText)) Log($"<color=#FFC857>今晚：{S.jobText}</color>");
+            if (!string.IsNullOrEmpty(S.sideText)) Log($"<color=#FFC857>小事：{S.sideText}</color>");
+            if (S.reinforce > 0) Log("<color=#8B93A3>上半夜街上人还多，猎人只来了一部分。凌晨一点以后，会有更多人出来。</color>");
             Push();
             var sc0 = SceneAt(S.node);
             if (sc0 != null) PlayScene(sc0, Push);
@@ -760,11 +836,12 @@ namespace ThirtyNights
         }
 
         /// <summary>苏棠、陈砚那里：进去拿一样东西，每晚一次。不能过夜。</summary>
-        void HavenVisit(string place, bool friend)
+        void HavenVisit(string place, bool friend, bool roam = false)
         {
             if (friend) S.Flag($"haven{S.night}");
             var p = new Page { Title = place, Body = friend ? $"{place}。有人替你开了一条门缝，塞给你一样东西。\n\n<color=#8B93A3>这里不能过夜——天亮前还是要回安全屋，不然就是露宿街头。</color>"
-                                                         : "码头的铁皮屋里堆满走私烟。阿坤叼着烟：「Boss，今晚要什么？一样，不讲价。」\n\n<color=#8B93A3>黑市每晚可以拿一样。不能过夜。</color>" };
+                                     : roam ? "一辆没挂牌的货车停在路边，后厢的门开着一条缝。里面的人戴着口罩，不问你是谁：「一样。快点挑。」\n\n<color=#8B93A3>流动黑市每晚换一个地方。只能拿一样。</color>"
+                                     : "码头的铁皮屋里堆满走私烟。阿坤叼着烟：「Boss，今晚要什么？一样，不讲价。」\n\n<color=#8B93A3>黑市每晚可以拿一样。不能过夜。</color>" };
             void Done(string msg) { Log($"<color=#FFC857>{msg}</color>"); Did(); Current = null; foreach (var h in S.hunters) h.next = ComputeNext(h); if (S.steps <= 0) { Log("天快亮了。"); EndNight(false); return; } Push(); }
             p.Choices.Add(new Choice("一包药和绷带", () => { S.life = Mathf.Min(S.maxLife, S.life + 1); Done("你包好了伤口。生命 +1。"); }, "生命 +1") { Enabled = S.life < S.maxLife });
             p.Choices.Add(new Choice("新的口罩和帽子", () => { S.maskCharges++; Done("你换上新的口罩和帽子。今晚口罩能多挡一次。"); }, "口罩 +1 次"));
@@ -821,7 +898,7 @@ namespace ThirtyNights
             if (opts.Count == 0) opts = Map.Adj(h.at).Where(x => !avoid.Contains(x)).ToList();
             if (opts.Count == 0) return h.at;
             // 巡逻的猎人会往广播说的方向慢慢靠：暴露越高，越常朝你走
-            if (rng.Next(100) < 30 + S.exposure / 2)
+            if (rng.Next(100) < 30 + S.exposure / 2 + (S.midnight ? 25 : 0))
             {
                 var d = Bfs(S.node, null);
                 int best = opts.OrderBy(x => d[x] < 0 ? 99 : d[x]).First();
@@ -959,7 +1036,13 @@ namespace ThirtyNights
         void AfterMove2(int from)
         {
             var n = Map.Node(S.node);
+            if (!S.midnight && S.moves >= 4) Midnight();
             if (!S.jobDone && string.IsNullOrEmpty(S.jobScene) && S.jobMap == S.map && S.jobNode == S.node) JobDone();
+            if (!S.sideDone && S.sideNode == S.node && !string.IsNullOrEmpty(S.sideText))
+            {
+                S.sideDone = true; string sum = ApplyEffect(S.sideReward);
+                Log($"<color=#FFC857>小事办完了。{sum}</color>"); Did();
+            }
             if (S.safes.Contains(S.node))
             {
                 if (DoorOpen(S.node))
@@ -991,6 +1074,7 @@ namespace ThirtyNights
             }
             if (HavenName(S.node) is string hvn && !S.Has($"haven{S.night}")) { HavenVisit(hvn, true); return; }
             if (Map.id == "johor" && S.node == 3 && !S.Has($"market{S.night}")) { S.Flag($"market{S.night}"); HavenVisit("走私码头的黑市", false); return; }
+            if (S.marketNode == S.node && !S.Has($"roam{S.night}")) { S.Flag($"roam{S.night}"); HavenVisit("流动黑市", false, true); return; }
             if (n.kind == "checkpoint") { AddExposure(5); Log("<color=#FF3B4E>移民局关卡的人朝你多看了两眼。暴露 +5。</color>"); }
             if (Map.id == "melaka" && S.moves % 3 == 0)
             {

@@ -30,14 +30,14 @@ namespace ThirtyNights
         readonly List<Transform> spinners = new List<Transform>();
         MapDef map;
         const float Scale = 10f; // 地图 0..1 → 世界 0..10
-        Vector3 camBase, pan; float t, camDist = 14f;
+        Vector3 camBase, focusBase, pan, panMin = new Vector3(-4.5f, 0, -5.5f), panMax = new Vector3(4.5f, 0, 5.5f); float t, camDist = 14f;
         /// <summary>手指拖地图：镜头跟着平移（有边界）。</summary>
         public void Pan(Vector2 viewportDelta)
         {
             if (Cam == null) return;
             float viewH = 2f * camDist * Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad), viewW = viewH * Cam.aspect;
             pan -= new Vector3(viewportDelta.x * viewW, 0, viewportDelta.y * viewH / Mathf.Sin(54f * Mathf.Deg2Rad));
-            pan.x = Mathf.Clamp(pan.x, -Scale * 0.45f, Scale * 0.45f); pan.z = Mathf.Clamp(pan.z, -Scale * 0.55f, Scale * 0.55f);
+            pan.x = Mathf.Clamp(pan.x, panMin.x, panMax.x); pan.z = Mathf.Clamp(pan.z, panMin.z, panMax.z);
             Cam.transform.localPosition = camBase + pan;
         }
 
@@ -161,9 +161,11 @@ namespace ThirtyNights
             dynRoot = new GameObject("Dyn").transform; dynRoot.SetParent(root, false);
             map = m; builtMap = m.id;
 
-            Prim(PrimitiveType.Cube, staticRoot, new Vector3(0, -0.06f, 0), new Vector3(Scale * 1.6f, 0.1f, Scale * 1.6f), new Color(0.7f, 0.75f, 0.9f), groundTex, new Vector2(8, 8));
-
             var pts = m.nodes.Select(World).ToArray();
+            // 地面跟着地图大小：地图越长越大，地面也跟着变大
+            float gx0 = Mathf.Min(-Scale * 0.8f, pts.Min(q => q.x) - 3f), gx1 = Mathf.Max(Scale * 0.8f, pts.Max(q => q.x) + 3f);
+            float gz0 = Mathf.Min(-Scale * 0.8f, pts.Min(q => q.z) - 3f), gz1 = Mathf.Max(Scale * 0.8f, pts.Max(q => q.z) + 3f);
+            Prim(PrimitiveType.Cube, staticRoot, new Vector3((gx0 + gx1) / 2, -0.06f, (gz0 + gz1) / 2), new Vector3(gx1 - gx0, 0.1f, gz1 - gz0), new Color(0.7f, 0.75f, 0.9f), groundTex, new Vector2((gx1 - gx0) / 2f, (gz1 - gz0) / 2f));
             var activePts = Enumerable.Range(0, pts.Length).Where(i => m.On(i)).Select(i => pts[i]).ToArray();
             var roads = m.edges.Where(e => !m.extra.Contains(e)).Concat(m.closed).ToArray();
             float lightK = weather == "blackout" ? 0f : darkTier == 2 ? 0.3f : darkTier == 1 ? 0.6f : 1f;
@@ -212,9 +214,12 @@ namespace ThirtyNights
             Vector3 hub = m.id == "kl" ? World(m.Node(5)) : (m.id == "penang" ? World(m.Node(1)) : new Vector3(0, 0, Scale * 0.6f));
             int placed = 0; var spots = new List<(Vector3 p, float r)>();
             var hull = Hull(activePts);
-            for (int tries = 0; tries < 1400 && placed < (m.id == "kl" ? (Clean ? 55 : 95) : (Clean ? 35 : 60)); tries++)
+            float bx0 = activePts.Min(q => q.x) - 2.5f, bx1 = activePts.Max(q => q.x) + 2.5f, bz0 = activePts.Min(q => q.z) - 2.5f, bz1 = activePts.Max(q => q.z) + 2.5f;
+            float areaK = Mathf.Max(1f, (bx1 - bx0) * (bz1 - bz0) / (Scale * 1.55f * Scale * 1.6f));
+            int want = Mathf.RoundToInt((m.id == "kl" ? (Clean ? 55 : 95) : (Clean ? 35 : 60)) * areaK);
+            for (int tries = 0; tries < 1400 * areaK && placed < want; tries++)
             {
-                var p = new Vector3((float)(rnd.NextDouble() - 0.5) * Scale * 1.55f, 0, (float)(rnd.NextDouble() - 0.5) * Scale * 1.6f);
+                var p = new Vector3(Mathf.Lerp(bx0, bx1, (float)rnd.NextDouble()), 0, Mathf.Lerp(bz0, bz1, (float)rnd.NextDouble()));
                 float near = (p - hub).magnitude;
                 string[] set = near < 2.6f ? (rnd.NextDouble() < 0.7 ? tall : mid) : near < 5f ? (rnd.NextDouble() < 0.55 ? mid : low) : low;
                 string name = set[rnd.Next(set.Length)];
@@ -427,7 +432,10 @@ namespace ThirtyNights
         void FrameCamera()
         {
             if (Cam == null || map == null) return;
-            var pts = Enumerable.Range(0, map.nodes.Length).Where(i => map.On(i)).Select(i => World(map.Node(i))).ToArray();
+            var all = Enumerable.Range(0, map.nodes.Length).Where(i => map.On(i)).Select(i => World(map.Node(i))).ToArray();
+            // 镜头只框住城市中心那一块；长出来的外围地点要拖地图去看
+            var pts = Enumerable.Range(0, map.nodes.Length).Where(i => map.On(i) && map.Node(i).x >= -0.05f && map.Node(i).x <= 1.05f && map.Node(i).y >= -0.05f && map.Node(i).y <= 1.05f).Select(i => World(map.Node(i))).ToArray();
+            if (pts.Length < 3) pts = all;
             var c = new Vector3(pts.Average(p => p.x), 0, pts.Average(p => p.z));
             var rot = Quaternion.Euler(54f, 0, 0);
             Cam.transform.localRotation = rot;
@@ -449,7 +457,11 @@ namespace ThirtyNights
                 float fill = Mathf.Max((maxX - minX) / 0.92f, (maxY - minY) / 0.80f);
                 dist *= Mathf.Lerp(1f, fill, 0.8f);
             }
-            camBase = focus - rot * Vector3.forward * dist; camDist = dist; pan = Vector3.zero;
+            camBase = focus - rot * Vector3.forward * dist; camDist = dist; pan = Vector3.zero; focusBase = focus;
+            float mx = all.Min(p => p.x), Mx = all.Max(p => p.x), mz = all.Min(p => p.z), Mz = all.Max(p => p.z);
+            float px = pts.Min(p => p.x), Px = pts.Max(p => p.x), pz = pts.Min(p => p.z), Pz = pts.Max(p => p.z);
+            panMin = new Vector3(Mathf.Min(-1.5f, mx - px - 1f), 0, Mathf.Min(-2f, mz - pz - 1.5f));
+            panMax = new Vector3(Mathf.Max(1.5f, Mx - Px + 1f), 0, Mathf.Max(2f, Mz - Pz + 1.5f));
             Cam.transform.localPosition = camBase;
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogStartDistance = dist * 0.9f; RenderSettings.fogEndDistance = dist * 2.2f;
@@ -560,6 +572,18 @@ namespace ThirtyNights
             // 棋子（持久的，走路时平滑移动）
             var alive = new HashSet<string>();
             SetPawn("me", pts[s.node], new Color(0.3f, 0.95f, 0.85f), 1.6f, alive, true);
+            // 你走到画面边缘：镜头自动跟过去
+            if (Cam != null)
+            {
+                Cam.transform.localPosition = camBase + pan;
+                var v = Cam.WorldToViewportPoint(root.TransformPoint(pts[s.node]));
+                if (v.x < 0.12f || v.x > 0.88f || v.y < 0.18f || v.y > 0.85f)
+                {
+                    pan.x = Mathf.Clamp(pts[s.node].x - focusBase.x, panMin.x, panMax.x);
+                    pan.z = Mathf.Clamp(pts[s.node].z - focusBase.z, panMin.z, panMax.z);
+                    Cam.transform.localPosition = camBase + pan;
+                }
+            }
             if (s.ghost >= 15) SetPawn("echo", pts[s.node] + new Vector3(-0.12f, 0, 0.12f), new Color(0.3f, 0.95f, 0.85f), 1.6f, alive, true, null, true);
             for (int i = 0; i < s.hunters.Count; i++)
             {

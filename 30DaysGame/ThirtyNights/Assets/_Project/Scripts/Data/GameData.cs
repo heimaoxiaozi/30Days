@@ -104,7 +104,7 @@ namespace ThirtyNights
 
         public static readonly ClauseDef[] Clauses =
         {
-            new ClauseDef("steps", "持契人的门，天亮才为他打开。", "持契人的门，提早两步为他打开。", "安全屋第 3 步就开门", 1),
+            new ClauseDef("steps", "持契人的门，天亮才为他打开。", "持契人的门，提早两步为他打开。", "安全屋第 5 步就开门", 1),
             new ClauseDef("broadcast", "每日三次广播持契人所在之处。", "每日只广播一次持契人所在之处。", "每夜少一个猎人（鬼化 +10）", 2),
             new ClauseDef("inherit", "凡夺其命者，继承其力。", "凡夺其命者，同受其咒。", "每夜少一个猎人，直播者不再出现（鬼化 +10）", 2),
             new ClauseDef("border", "持契人不得离开国境。", "持契人可以渡海。", "在柔佛的国境边可以离开（结局）", 2, 15),
@@ -124,10 +124,17 @@ namespace ThirtyNights
                     new NodeDef(12, "十五碑", 0.70f, 0.72f), new NodeDef(13, "蕉赖", 0.92f, 0.86f),
                     // 第 8 夜后：往南长出 Bangsar 和八打灵再也；第 15 夜后：往北的甲洞、往西的巴生港
                     new NodeDef(14, "Bangsar", 0.36f, 1.10f) { unlock = 8 }, new NodeDef(15, "八打灵再也", 0.06f, 1.12f) { unlock = 8 },
-                    new NodeDef(16, "甲洞", 0.08f, -0.10f) { unlock = 15 }, new NodeDef(17, "巴生港", -0.16f, 0.90f) { unlock = 15 } },
+                    new NodeDef(16, "甲洞", 0.08f, -0.10f) { unlock = 15 }, new NodeDef(17, "巴生港", -0.16f, 0.90f) { unlock = 15 },
+                    // 地图越来越大（可以拖动）：一开始就有蒂蒂旺沙湖和安邦；第 8 夜加文良港、谷中城；第 15 夜加大城堡、冼都；第 20 夜加满家乐、双溪毛糯
+                    new NodeDef(18, "蒂蒂旺沙湖", 0.42f, -0.16f), new NodeDef(19, "安邦", 1.14f, 0.36f),
+                    new NodeDef(20, "文良港", 0.80f, -0.18f) { unlock = 8 }, new NodeDef(21, "谷中城", 0.56f, 1.20f, "crowd") { unlock = 8 },
+                    new NodeDef(22, "大城堡", 0.92f, 1.18f) { unlock = 15 }, new NodeDef(23, "冼都", 0.20f, -0.36f) { unlock = 15 },
+                    new NodeDef(24, "满家乐", -0.24f, 0.18f) { unlock = 20 }, new NodeDef(25, "双溪毛糯", -0.34f, 0.52f) { unlock = 20 } },
                 edges = new[] { E(0,1),E(0,4),E(0,7),E(1,10),E(1,11),E(11,2),E(2,10),E(2,8),E(10,7),E(10,3),E(7,4),E(7,3),E(3,8),E(8,5),E(3,5),E(3,9),E(5,9),E(9,12),E(9,13),E(12,6),E(12,4),E(4,6),E(6,13),E(3,12),
-                                E(14,0),E(14,4),E(14,6),E(15,14),E(15,0),E(16,2),E(16,11),E(17,15),E(17,1) },
-                safeCandidates = new[] { 2, 6, 11, 13, 8, 0, 9, 14, 15, 16, 17 }, station = 7 },
+                                E(14,0),E(14,4),E(14,6),E(15,14),E(15,0),E(16,2),E(16,11),E(17,15),E(17,1),
+                                E(18,8),E(18,2),E(19,5),E(19,9),E(20,18),E(20,8),E(20,5),E(21,14),E(21,6),E(22,13),E(22,21),E(22,6),
+                                E(23,16),E(23,18),E(23,2),E(24,16),E(24,11),E(25,24),E(25,17),E(25,1) },
+                safeCandidates = new[] { 2, 6, 11, 13, 8, 0, 9, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 }, station = 7 },
             new MapDef { id = "pahang", name = "彭亨州 · 云顶和文冬", rule = "山上有雾：不开鬼眼只看得见身边一格的猎人；开了鬼眼也只看得到两格内。",
                 nodes = new[] { new NodeDef(0, "云顶缆车站", 0.20f, 0.15f), new NodeDef(1, "山上的旧酒店", 0.55f, 0.08f, "cave"), new NodeDef(2, "赌场后门", 0.86f, 0.22f, "crowd"), new NodeDef(3, "山路弯道", 0.45f, 0.45f), new NodeDef(4, "文冬老街", 0.25f, 0.78f), new NodeDef(5, "温泉", 0.76f, 0.72f, "spring"), new NodeDef(6, "文冬车站", 0.50f, 0.96f, "station"), new NodeDef(7, "高原菜园", 0.08f, 0.44f), new NodeDef(8, "废弃游乐园", 0.84f, 0.48f), new NodeDef(9, "山泉瀑布", 0.62f, 0.28f), new NodeDef(10, "文冬夜市", 0.22f, 1.06f, "crowd") },
                 edges = new[] { E(0,1),E(0,7),E(7,3),E(7,4),E(1,9),E(9,2),E(9,3),E(2,8),E(8,5),E(3,5),E(3,4),E(4,10),E(10,6),E(5,6),E(8,3) },

@@ -40,7 +40,7 @@ namespace ThirtyNights
         Text hudTop, hudPlace, hudStats, toast;
         Image toastBox, flashOverlay;
         RectTransform hudRect, scrollRect, content, safe, root;
-        ScrollRect scroll;
+        ScrollRect scroll; RectTransform choiceBar, choiceContent;
         RawImage titleBg;
         CanvasScaler scaler;
         float toastTime;
@@ -146,6 +146,24 @@ namespace ThirtyNights
             content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             scroll.content = content;
 
+            // 剧情页的选项：固定在最下面一条，不跟着文字长短跑
+            var cbGo = new GameObject("ChoiceBar", typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(RectMask2D));
+            cbGo.transform.SetParent(root, false);
+            cbGo.GetComponent<Image>().color = new Color32(0x0A, 0x0B, 0x10, 0xF5);
+            choiceBar = cbGo.GetComponent<RectTransform>();
+            choiceBar.anchorMin = new Vector2(0, 0); choiceBar.anchorMax = new Vector2(1, 0); choiceBar.pivot = new Vector2(0.5f, 0); choiceBar.sizeDelta = new Vector2(0, 0);
+            var cbLine = NewImage("Line", choiceBar, new Color(0.73f, 0.5f, 0.26f, 0.7f)).rectTransform;
+            cbLine.anchorMin = new Vector2(0, 1); cbLine.anchorMax = new Vector2(1, 1); cbLine.pivot = new Vector2(0.5f, 1); cbLine.sizeDelta = new Vector2(0, 3);
+            choiceContent = new GameObject("Choices", typeof(RectTransform)).GetComponent<RectTransform>();
+            choiceContent.SetParent(choiceBar, false);
+            choiceContent.anchorMin = new Vector2(0, 1); choiceContent.anchorMax = new Vector2(1, 1); choiceContent.pivot = new Vector2(0.5f, 1);
+            choiceContent.offsetMin = choiceContent.offsetMax = Vector2.zero;
+            var cvl = choiceContent.gameObject.AddComponent<VerticalLayoutGroup>();
+            cvl.padding = new RectOffset(44, 44, 26, 34); cvl.spacing = 16; cvl.childControlHeight = true; cvl.childControlWidth = true; cvl.childForceExpandHeight = false;
+            choiceContent.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var cbs = cbGo.GetComponent<ScrollRect>(); cbs.horizontal = false; cbs.content = choiceContent; cbs.scrollSensitivity = 40; cbs.movementType = ScrollRect.MovementType.Clamped;
+            cbGo.SetActive(false);
+
             boardView = new GameObject("BoardView", typeof(RectTransform)).GetComponent<RectTransform>();
             boardView.SetParent(root, false); boardView.anchorMin = Vector2.zero; boardView.anchorMax = Vector2.one;
             boardView.offsetMin = Vector2.zero; boardView.offsetMax = new Vector2(0, -200); boardView.gameObject.SetActive(false);
@@ -188,6 +206,8 @@ namespace ThirtyNights
         void Render()
         {
             foreach (Transform c in content) { c.gameObject.SetActive(false); Destroy(c.gameObject); }
+            foreach (Transform c in choiceContent) { c.gameObject.SetActive(false); Destroy(c.gameObject); }
+            bool bar = false;
             var s = gm.S; var p = gm.Current;
             bool title = p != null && p.IsTitle;
             hudRect.gameObject.SetActive(!title && s != null);
@@ -211,14 +231,24 @@ namespace ThirtyNights
             boardView.gameObject.SetActive(boardMode);
             if (board3d.Cam != null && !boardMode) board3d.Cam.enabled = false;
             if (title) RenderTitle(p);
-            else if (p != null) RenderPage(p);
+            else if (p != null) bar = RenderPage(p);
             else if (boardMode) RenderBoard3D();
 
             if (!string.IsNullOrEmpty(gm.Toast))
             {
                 toast.text = Nb(gm.Toast); toastBox.gameObject.SetActive(true); toastBox.transform.SetAsLastSibling(); toastTime = Time.time + 3f; gm.Toast = null;
             }
+            choiceBar.gameObject.SetActive(bar);
             Canvas.ForceUpdateCanvases();
+            if (bar)
+            {
+                float want = LayoutUtility.GetPreferredHeight(choiceContent);
+                float h = Mathf.Min(want, root.rect.height * 0.42f);
+                choiceBar.sizeDelta = new Vector2(0, h);
+                scrollRect.offsetMin = new Vector2(0, h);
+                choiceContent.anchoredPosition = Vector2.zero;
+                Canvas.ForceUpdateCanvases();
+            }
             scroll.StopMovement();
             if (p != null || s == null || s.phase != "board" || p != lastRendered) scroll.verticalNormalizedPosition = 1f;
             lastRendered = p;
@@ -237,7 +267,7 @@ namespace ThirtyNights
             foot.text = Nb((string.IsNullOrEmpty(p.Body) ? "" : p.Body + "\n") + "你走一步，猎人走一步。天亮前走到安全屋。");
         }
 
-        void RenderPage(Page p)
+        bool RenderPage(Page p)
         {
             if (p != lastPage && p.Breath == null && p.Title != null && (p.Title.Contains("找上门") || p.Title.EndsWith("来了"))) FlashScreen();
             if (p != lastPage && p.Breath != null) FlashScreen();
@@ -247,8 +277,10 @@ namespace ThirtyNights
             if (!string.IsNullOrEmpty(p.Title)) Title(p.Title);
             if (!string.IsNullOrEmpty(p.Notice)) Notice(p.Notice);
             if (!string.IsNullOrEmpty(p.Body)) Body(p.Body);
-            if (p.Breath != null) { BreathGame(p.Breath); return; }
-            foreach (var c in p.Choices) ChoiceButton(c, content);
+            if (p.Breath != null) { BreathGame(p.Breath); return false; }
+            if (p.Choices.Count == 0) return false;
+            foreach (var c in p.Choices) ChoiceButton(c, choiceContent);
+            return true;
         }
 
         // ---------------- 棋盘 ----------------
@@ -365,13 +397,14 @@ namespace ThirtyNights
                 tools.Add(new Choice(c.name, () => gm.UseCard(cid), s.pendingCard == id ? "点地图选地点" : CardShort(id))
                     { Enabled = !used, Style = "card", Cost = used ? "已用" : s.pendingCard == id ? "选目标中" : c.ghost > 0 ? $"鬼化+{c.ghost}" : "每晚一次" });
             }
+            if (gm.CanFreeze) tools.Add(new Choice("捏碎碎片", gm.FragFreeze, "所有猎人停一步") { Style = "sense", Cost = $"碎片 -1（剩 {s.frags}）" });
             if (tools.Count > 0) DockRow(dock, tools, 150);
 
             // 第二排：献祭、远行、躲到天亮
             var row2 = new List<Choice>();
             bool anySense = gm.SenseReady("hearing") || gm.SenseReady("sight") || gm.SenseReady("touch");
             if (s.night >= 3) row2.Add(new Choice("献祭感官", gm.SacrificeMenu, "献出听觉/视觉/触觉，换鬼的力量") { Enabled = anySense, Style = "sense", Cost = anySense ? "鬼化+15" : "冷却中" });
-            if (gm.CanFreeze) row2.Add(new Choice("捏碎碎片", gm.FragFreeze, "所有猎人停一步") { Style = "sense", Cost = $"碎片 -1（剩 {s.frags}）" });
+            if (gm.CanSearch) row2.Add(new Choice("搜一搜", gm.Search, "翻一翻这里，会发出声音") { Style = "plain", Cost = "1 步" });
             if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "坐夜班巴士去别的州") { Cost = "结束今晚" });
             if (gm.CanWait) row2.Add(new Choice("在门口等", gm.Wait, "等一步，附近的猎人会看到你") { Style = "plain", Cost = "1 步" });
             else row2.Add(new Choice("躲到天亮", gm.HideHere, "原地过夜，可能被找到") { Style = "plain", Cost = "露宿" });
@@ -545,6 +578,8 @@ namespace ThirtyNights
             string who = gm.PersonAt(i), extra = null, dot = null;
             if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
             else if (i == gm.JobNode) { extra = s.jobMap != s.map ? "坐夜车" : "今晚的事"; dot = "#FF9A3C"; }
+            else if (i == s.sideNode && !s.sideDone && !string.IsNullOrEmpty(s.sideText)) { extra = "小事"; dot = "#FFB86B"; }
+            else if (i == s.marketNode && !s.Has($"roam{s.night}")) { extra = "流动黑市"; dot = "#C9A0FF"; }
             else if (s.qnodes.Contains(i)) { var k = gm.QKind(i); extra = k == "letter" ? (gm.LetterFrom() ?? "有人找你") : GameManager.QName(k); dot = k == "shoe" ? "#73FF80" : k == "key" ? "#FFD140" : k == "mask" ? "#EAF2FF" : k == "eye" ? "#59E6FF" : "#FF8CBF"; }
             else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = s.nightType == "timed" && !s.hasKey ? (op ? $"第 {gm.TimedClose} 步前要进门" : "门锁上了") : op ? (s.hasKey ? "有钥匙，能进" : "门开了") : $"还要 {gm.DoorAt - s.moves} 步开门"; dot = op ? "#4DFF80" : "#FF4D5A"; }
             else if (gm.Burnt(i)) { extra = "烧掉的便利店"; dot = "#8A8A8A"; }
@@ -706,7 +741,17 @@ namespace ThirtyNights
 
         void Space(float h) { var sp = new GameObject("Space", typeof(RectTransform), typeof(LayoutElement)); sp.transform.SetParent(content, false); sp.GetComponent<LayoutElement>().minHeight = h; }
 
-        void Title(string t) { var x = NewText("Title", content, 54, TextMain, TextAnchor.UpperLeft); x.text = $"<b>{Nb(t)}</b>"; }
+        void Title(string t)
+        {
+            var x = NewText("Title", content, 54, TextMain, TextAnchor.UpperLeft); x.text = $"<b>{Nb(t)}</b>";
+            var tex = Resources.Load<Texture2D>("UI/divider");
+            if (tex != null)
+            {
+                var d = new GameObject("Divider", typeof(RectTransform), typeof(RawImage), typeof(LayoutElement)); d.transform.SetParent(content, false);
+                var ri = d.GetComponent<RawImage>(); ri.texture = tex; ri.color = new Color(0.73f, 0.5f, 0.26f, 0.9f); ri.raycastTarget = false;
+                var le = d.GetComponent<LayoutElement>(); le.preferredHeight = 20; le.preferredWidth = 400; le.flexibleWidth = 0;
+            }
+        }
 
         void Body(string t) { var x = NewText("Body", content, 38, TextBody, TextAnchor.UpperLeft); x.text = NbTags(t); x.lineSpacing = 1.35f; }
 
@@ -734,8 +779,14 @@ namespace ThirtyNights
             b.interactable = c.Enabled && c.Act != null;
             var img = b.GetComponent<Image>(); img.color = c.Enabled ? Btn : BtnOff;
             var cb = b.colors; cb.disabledColor = Color.white; cb.highlightedColor = new Color(1.15f, 1.15f, 1.15f); cb.pressedColor = new Color(1.4f, 0.9f, 0.9f); b.colors = cb;
-            var ol = b.gameObject.AddComponent<Outline>(); ol.effectDistance = new Vector2(2, -2);
-            ol.effectColor = !c.Enabled ? BtnBorder : c.Style == "eye" ? Accent : c.Style == "card" ? Gold : c.Style == "sense" ? Purple : BtnBorder;
+            Color fc = !c.Enabled ? new Color32(0x50, 0x40, 0x32, 0xFF) : c.Style == "eye" ? Accent : c.Style == "card" ? Gold : c.Style == "sense" ? Purple : (Color)new Color32(0xBA, 0x80, 0x42, 0xFF);
+            var fs = Fret();
+            if (fs != null)
+            {
+                var fr = NewImage("Frame", b.transform, fc); fr.sprite = fs; fr.type = Image.Type.Sliced; fr.pixelsPerUnitMultiplier = 0.6f; fr.raycastTarget = false;
+                fr.gameObject.AddComponent<LayoutElement>().ignoreLayout = true; Stretch(fr.rectTransform);
+            }
+            else { var ol = b.gameObject.AddComponent<Outline>(); ol.effectDistance = new Vector2(2, -2); ol.effectColor = fc; }
             var t = b.GetComponentInChildren<Text>(); t.alignment = TextAnchor.MiddleLeft;
             var le = b.gameObject.AddComponent<LayoutElement>(); le.minHeight = 120;
             var vl = b.gameObject.AddComponent<VerticalLayoutGroup>(); vl.padding = new RectOffset(32, 32, 22, 22); vl.childControlHeight = true; vl.childControlWidth = true;

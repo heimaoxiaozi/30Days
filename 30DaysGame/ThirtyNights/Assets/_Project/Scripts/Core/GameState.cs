@@ -63,7 +63,9 @@ namespace ThirtyNights
         public bool hasKey, peek, hurt;
         public string nightType = "";          // "" 平常 / timed 限时 / siege 死守 / move 搬家
         public bool eyeNight, spotted, safeMoved;
-        public int deafTo, blindTo, numbTo, timedClose = 4;   // 献祭的后遗症：到第几夜为止
+        public int deafTo, blindTo, numbTo, timedClose = 4;
+        public bool midnight; public int reinforce = 1;      // 午夜转折、午夜会多来几个猎人
+        public int sideNode = -1, marketNode = -1; public string sideText = "", sideReward = ""; public bool sideDone;   // 献祭的后遗症：到第几夜为止
         public int n0ghost, n0exp, n0frag, nCatch;
         public List<string> nGot = new List<string>();
         public int hideStreak;                               // 连续露宿几夜了
