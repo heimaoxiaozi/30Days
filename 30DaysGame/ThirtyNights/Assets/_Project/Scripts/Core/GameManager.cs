@@ -504,7 +504,7 @@ namespace ThirtyNights
                 p.Choices.Add(new Choice(name, () => { Current = null; Sacrifice(kind); }, ok ? what : $"第 {until} 夜才恢复") { Enabled = ok, Style = "sense" });
             }
             Add("hearing", "献出听觉", "今晚看得见所有猎人，包括藏起来的破煞组。代价：文字开始缺字。", S.senseHearingUntil);
-            Add("sight", "献出视觉", "马上瞬移到任何一个没有猎人的地点。代价：瞬移之后，今晚地名看不清。", S.senseSightUntil);
+            Add("sight", "献出视觉", "马上瞬移到任何一个没有猎人的地点（安全屋除外）。代价：瞬移之后，今晚地名看不清。", S.senseSightUntil);
             Add("touch", "献出触觉", "下一次偷袭一定成功，就算他已经发现你。代价：按钮会乱跑。", S.senseTouchUntil);
             p.Choices.Add(new Choice("算了", () => { Current = null; Push(); }));
             Show(p);
@@ -514,7 +514,7 @@ namespace ThirtyNights
         {
             if (S == null || S.phase != "board" || Current != null) return false;
             if (!string.IsNullOrEmpty(S.pendingCard)) return CardTargetOk(S.pendingCard, i);
-            if (S.teleport) return i != S.node && !S.hunters.Any(h => h.alive && h.at == i);
+            if (S.teleport) return i != S.node && !S.safes.Contains(i) && !S.hunters.Any(h => h.alive && h.at == i);
             return Map.Linked(S.node, i);
         }
 

@@ -299,7 +299,7 @@ namespace ThirtyNights
             bool danger = gm.Danger;
             if (danger) banner = "下一步会被抓！快走，或者用权柄";
             else if (!string.IsNullOrEmpty(s.pendingCard)) { banner = $"点一个发光的地点使用「{GameData.Card(s.pendingCard).name}」· 再按一次取消"; bc = Gold; }
-            else if (s.teleport) { banner = "点任何一个没有猎人的地点，直接出现在那里"; bc = Purple; }
+            else if (s.teleport) { banner = "点任何一个没有猎人的地点（安全屋除外），直接出现在那里"; bc = Purple; }
             else { var hint = gm.Hint(); if (hint != null) { banner = hint; bc = new Color(0.85f, 0.7f, 0.35f); } }
             // 今晚的委托：一直贴在上面
             var job = gm.JobBanner;
