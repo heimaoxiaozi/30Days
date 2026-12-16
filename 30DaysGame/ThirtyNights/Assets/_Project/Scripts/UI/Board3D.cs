@@ -548,6 +548,8 @@ namespace ThirtyNights
                 var col = h.alert ? new Color(1f, 0.2f, 0.28f) : new Color(0.75f, 0.75f, 0.8f);
                 // 会动的箭头：一个个「>」从猎人身上流向他下一步要去的地方
                 FlowArrows(a, b, col, 3, 1.5f);
+                // 要冲刺了：第二段也画出来，箭头更大
+                if (h.next2 >= 0 && h.next2 != h.next) FlowArrows(b, pts[h.next2], new Color(1f, 0.1f, 0.15f), 3, 1.9f);
             }
 
             // 棋子（持久的，走路时平滑移动）

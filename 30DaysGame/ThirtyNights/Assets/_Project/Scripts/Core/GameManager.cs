@@ -13,7 +13,7 @@ namespace ThirtyNights
     }
 
     /// <summary>屏息小游戏：心跳落在绿色时按，按中 need 次过关，按错 misses 次失败。</summary>
-    public class BreathInfo { public int need = 3, misses = 3; public float speed = 1f; public string who; }
+    public class BreathInfo { public int need = 3, misses = 3; public float speed = 1f, zone = 0.26f, minZone = 0.12f, accel = 0f; public string who; }
 
     public class Page
     {
@@ -181,7 +181,7 @@ namespace ThirtyNights
         public bool CaveSafe(int i) => Map.Node(i).kind == "cave" && !(Map.id == "perak" && S.Has($"cave:{S.map}:{i}:used"));
 
         public int DoorAt => S.rewritten.Contains("steps") ? 3 : 5;
-        public bool DoorOpen(int i) => S.hasKey || S.moves >= DoorAt || ActiveHavens().Any(h => h.node == i && S.Intimacy(h.who) >= 6);
+        public bool DoorOpen(int i) => S.hasKey || S.moves >= DoorAt;
         public bool CanWait => S != null && S.phase == "board" && Current == null && S.safes.Contains(S.node) && !DoorOpen(S.node) && S.steps > 0;
 
         /// <summary>在锁着的门口等一步：猎人照样走，附近的猎人会看到你。</summary>
@@ -325,6 +325,7 @@ namespace ThirtyNights
         void StartNight()
         {
             S.phase = "story";
+            if (S.maxLife > 3) { S.maxLife = 3; S.life = Mathf.Min(S.life, 3); }   // 旧存档：生命上限改成 3
             RollCity();
             var nd = Resolve(GameData.Night(S.night));
             if (nd != null && nd.checkpoint) { Memo.checkpoint = JsonUtility.ToJson(S); GameState.SaveMemo(Memo); }
@@ -378,7 +379,7 @@ namespace ThirtyNights
                     case "frag": S.frags += v; sum.Add($"契约碎片 {v:+#;-#}"); break;
                     case "ghost": AddGhost(v); sum.Add($"鬼化 {v:+#;-#}"); break;
                     case "exposure": AddExposure(v); sum.Add($"暴露 {v:+#;-#}"); break;
-                    case "life": S.life = Mathf.Clamp(S.life + v, 0, S.maxLife); sum.Add($"生命 {v:+#;-#}"); break;
+                    case "life": v = Mathf.Max(v, -1); S.life = Mathf.Clamp(S.life + v, 0, S.maxLife); sum.Add($"生命 {v:+#;-#}"); break;
                     default: S.AddIntimacy(k, v); sum.Add($"{k} {(v > 0 ? "更信任你" : "离你更远")}"); break;
                 }
             }
@@ -589,11 +590,10 @@ namespace ThirtyNights
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= 2 && !cands.Contains(i)).OrderBy(_ => rng.Next()));
                 // 平常只有一间安全屋。第二间只在：有人收留你（苏棠/陈砚）、今晚猎人特别多、吉隆坡封城。停电和外州永远只有一间。
                 int expect = 1 + S.night / 7 + S.exposure / 30 - (S.rewritten.Contains("broadcast") ? 1 : 0) - (S.rewritten.Contains("inherit") ? 1 : 0) - (S.lostTrack ? 1 : 0) - (m.id != "kl" ? 1 : 0);
-                var haven = m.id == "kl" ? ActiveHavens().Where(hv => hv.node != S.node && dist[hv.node] >= 2).OrderBy(_ => rng.Next()).FirstOrDefault() : null;
-                int maxSafe = S.weather == "blackout" || m.id != "kl" ? 1 : (haven != null || expect >= 4 || Lockdown) ? 2 : 1;
-                S.safes.AddRange(cands.Take(1));
-                if (haven != null && S.weather != "blackout" && !S.safes.Contains(haven.node)) S.safes.Add(haven.node);
-                if (S.safes.Count < maxSafe) S.safes.AddRange(cands.Where(i => !S.safes.Contains(i)).Take(maxSafe - S.safes.Count));
+                // 安全屋永远只有一间。苏棠、陈砚那里可以进去拿东西，但不能过夜。
+                var havenNodes = ActiveHavens().Select(hv => hv.node).ToList();
+                S.safes.AddRange(cands.Where(i => !havenNodes.Contains(i)).Take(1));
+                if (S.safes.Count == 0) S.safes.AddRange(cands.Take(1));
                 // 降头陷阱
                 int trapN = 2 + S.night / 10 + (m.id == "melaka" ? 2 : 0);
                 foreach (var e in m.edges.OrderBy(_ => rng.Next()))
@@ -714,18 +714,55 @@ namespace ThirtyNights
             return s;
         }
 
+        /// <summary>屏息小游戏：夜越深越难（要按中的次数多、绿色格子小、白线越按越快）。</summary>
+        BreathInfo MakeBreath(string who, float speed)
+        {
+            int tier = S.night >= 20 ? 2 : S.night >= 10 ? 1 : 0;
+            return new BreathInfo { who = who, speed = speed, need = 3 + tier, misses = tier == 2 ? 2 : 3,
+                zone = new[] { 0.21f, 0.17f, 0.13f }[tier], minZone = new[] { 0.10f, 0.08f, 0.07f }[tier], accel = 0.08f };
+        }
+
+        /// <summary>苏棠、陈砚那里：进去拿一样东西，每晚一次。不能过夜。</summary>
+        void HavenVisit(string place)
+        {
+            S.Flag($"haven{S.night}");
+            var p = new Page { Title = place, Body = $"{place}。有人替你开了一条门缝，塞给你一样东西。\n\n<color=#8B93A3>这里不能过夜——天亮前还是要回安全屋，不然就是露宿街头。</color>" };
+            void Done(string msg) { Log($"<color=#FFC857>{msg}</color>"); Did(); Current = null; foreach (var h in S.hunters) h.next = ComputeNext(h); if (S.steps <= 0) { Log("天快亮了。"); EndNight(false); return; } Push(); }
+            p.Choices.Add(new Choice("一包药和绷带", () => { S.life = Mathf.Min(S.maxLife, S.life + 1); Done("你包好了伤口。生命 +1。"); }, "生命 +1") { Enabled = S.life < S.maxLife });
+            p.Choices.Add(new Choice("新的口罩和帽子", () => { S.maskCharges++; Done("你换上新的口罩和帽子。今晚口罩能多挡一次。"); }, "口罩 +1 次"));
+            p.Choices.Add(new Choice("安全屋的后门钥匙", () => { S.hasKey = true; Done("你拿到一把后门钥匙。今晚随时都能打开安全屋的门。"); }, "今晚随时开门") { Enabled = !S.hasKey });
+            Show(p);
+        }
+
         int ComputeNext(Hunter h)
         {
+            h.next2 = -1; h.guarding = false;
             if (!h.alive || h.stun > 0) return h.at;
+            if (h.rest) return h.at;   // 刚冲刺完，喘一口气
             if (h.type == "agent" && !h.alert && S.hour % 2 == 0) return h.at; // 特别事务署慢慢地搜
             var avoid = HunterBlocked(h);
             int target = -1;
             if (h.lured >= 0) target = h.lured;
             else if (h.alert) target = S.decoy >= 0 ? S.decoy : S.node;
+            // 两个以上的猎人在追你：离你远的那个不跟在后面，去安全屋前一个路口堵你
+            if (h.alert && h.lured < 0 && S.decoy < 0 && S.safes.Count > 0 && Dist(h.at, S.node) > 2)
+            {
+                var chasers = S.hunters.Where(x => x.alive && x.alert && x.stun == 0 && x.lured < 0).ToList();
+                if (chasers.Count >= 2 && chasers.OrderBy(x => Dist(x.at, S.node)).First() != h)
+                {
+                    var home = PathTo(S.node, S.safes[0], new HashSet<int>());
+                    if (home.Count >= 3) { target = home[home.Count - 2]; h.guarding = true; h.sprint = false; if (h.at == target) return h.at; }
+                }
+            }
             if (target >= 0)
             {
                 var p = PathTo(h.at, target, avoid);
-                return p.Count > 1 && !avoid.Contains(p[1]) ? p[1] : h.at;
+                if (p.Count > 1 && !avoid.Contains(p[1]))
+                {
+                    if (h.sprint && !h.guarding && target == S.node && p.Count > 2 && !avoid.Contains(p[2])) h.next2 = p[2];
+                    return p[1];
+                }
+                return h.at;
             }
             var opts = Map.Adj(h.at).Where(x => !avoid.Contains(x) && x != h.prev).ToList();
             if (opts.Count == 0) opts = Map.Adj(h.at).Where(x => !avoid.Contains(x)).ToList();
@@ -763,7 +800,7 @@ namespace ThirtyNights
         }
 
         /// <summary>下一步会被抓吗（看得见的、已经发现你的猎人要走到你这格）。</summary>
-        public bool Danger => S.hunters.Any(h => h.alive && h.alert && h.next == S.node && Visible(h) && h.stun == 0);
+        public bool Danger => S.hunters.Any(h => h.alive && h.alert && (h.next == S.node || h.next2 == S.node) && Visible(h) && h.stun == 0);
 
         void Log(string s) { S.log.Add(s); if (S.log.Count > 6) S.log.RemoveAt(0); }
 
@@ -889,6 +926,7 @@ namespace ThirtyNights
                 S.node = from;
                 if (S.life <= 0) { Death(null); return; }
             }
+            if (HavenName(S.node) is string hvn && !S.Has($"haven{S.night}")) { HavenVisit(hvn); return; }
             if (n.kind == "checkpoint") { AddExposure(5); Log("<color=#FF3B4E>移民局关卡的人朝你多看了两眼。暴露 +5。</color>"); }
             if (Map.id == "melaka" && S.moves % 3 == 0)
             {
@@ -921,10 +959,21 @@ namespace ThirtyNights
             bool cave = CaveSafe(S.node);
             foreach (var h in S.hunters.Where(x => x.alive))
             {
-                if (h.stun > 0) { h.stun--; continue; }
+                if (h.stun > 0) { h.stun--; h.chase = 0; h.sprint = false; h.rest = false; continue; }
+                bool resting = h.rest, sprinting = h.sprint && h.next2 >= 0, chasing = h.alert && h.lured < 0 && S.decoy < 0 && !h.guarding;
                 int n = h.next >= 0 ? h.next : ComputeNext(h);
                 if (HunterBlocked(h).Contains(n)) n = h.at;
                 h.prev = h.at; h.at = n;
+                if (sprinting && h.at != S.node && !HunterBlocked(h).Contains(h.next2))
+                {
+                    h.prev = h.at; h.at = h.next2;
+                    if (Visible(h)) Log($"<color=#FF3B4E>{h.name}突然冲了两步！</color>");
+                }
+                if (resting) h.rest = false;
+                else if (sprinting) { h.sprint = false; h.rest = true; h.chase = 0; }
+                else if (chasing) { if (++h.chase >= 3) h.sprint = true; }
+                else { h.chase = 0; h.sprint = false; }
+                h.next2 = -1;
                 if (h.lureTurns > 0 && --h.lureTurns == 0) h.lured = -1;
                 if (S.decoy >= 0 && h.at == S.decoy) { Log($"{h.name}一刀砍在纸人身上。纸人烧起来了。"); S.decoy = -1; }
                 if (h.at == S.node && caught == null && !(cave && !h.alert)) caught = h;
@@ -1100,7 +1149,7 @@ namespace ThirtyNights
                 Show(sp); return;
             }
             var p = new Page { Title = $"{h.name}来了", Body = $"脚步声停在你面前。屏住呼吸——在心跳落进绿色的时候按下去。",
-                Breath = new BreathInfo { who = h.name, speed = h.type == "laogui" ? 1.6f : h.type == "pozhazu" ? 1.35f : 1f + S.night / 40f } };
+                Breath = MakeBreath(h.name, h.type == "laogui" ? 1.6f : h.type == "pozhazu" ? 1.35f : 1f + S.night / 40f) };
             Sfx("heartbeat");
             Show(p);
         }
@@ -1115,7 +1164,12 @@ namespace ThirtyNights
             if (ok) { AddExposure(5); Log($"你屏住呼吸。{h?.name}从你身边走了过去。"); }
             else
             {
-                S.life -= 2; AddExposure(12); Log($"<color=#FF3B4E>{h?.name}一把抓住你。你挣脱跑开，可是挨了一顿，还被拍了照。生命 -2，暴露 +12。</color>");
+                S.life -= 1; AddExposure(12);
+                string lost;
+                if (S.hasKey) { S.hasKey = false; lost = "钥匙被抢走了"; }
+                else if (S.maskCharges > 0) { S.maskCharges = 0; lost = "口罩被扯掉了，今晚挡不了了"; }
+                else { AddGhost(5); lost = "伤口渗出黑气，鬼化 +5"; }
+                Log($"<color=#FF3B4E>{h?.name}一把抓住你。你挣脱跑开，可是挨了一顿，还被拍了照。生命 -1，暴露 +12，{lost}。</color>");
                 if (S.life <= 0) { Death(h); return; }
             }
             foreach (var x in S.hunters) x.next = ComputeNext(x);
@@ -1181,6 +1235,7 @@ namespace ThirtyNights
                 }
             }
             if (mood >= 8) life++; else if (mood <= -8) life--;
+            life = Mathf.Max(life, -1);
             if (life != 0) { S.life = Mathf.Clamp(S.life + life, 0, S.maxLife); sum.Add($"生命 {life:+#;-#}"); }
             foreach (Match m in Regex.Matches(res, @"获得装备「([^」]+)」"))
             {
@@ -1259,7 +1314,7 @@ namespace ThirtyNights
                 var h = new Hunter { type = "bounty", name = "拾骨人", at = S.node };
                 catcher = h;
                 var p = new Page { Title = "有人找上门", Body = $"凌晨四点，{Map.Node(S.node).name}的巷子里有手电筒的光扫过来。屏住呼吸。",
-                    Breath = new BreathInfo { who = "拾骨人", speed = 1f + S.night / 40f } };
+                    Breath = MakeBreath("拾骨人", 1f + S.night / 40f) };
                 Show(p); return;
             }
             RestPage(false);

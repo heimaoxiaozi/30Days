@@ -783,11 +783,11 @@ namespace ThirtyNights
         BreathInfo info; RectTransform bar, zone, marker; Text counter; System.Action<bool> done;
         public System.Action<int, int, int> onStep; public System.Action<bool> onFinish, onFeedback;
         public Text pop; public Outline barOutline; float popT = -1; Color barBase = new Color(0.73f, 0.5f, 0.26f, 0.8f);
-        int hits, misses; float t, zoneW = 0.26f, zoneC = 0.5f, endAt = -1; bool finished;
+        int hits, misses; float t, ph, zoneW = 0.26f, zoneC = 0.5f, endAt = -1; bool finished;
 
         public void Setup(BreathInfo i, RectTransform bar, RectTransform zone, RectTransform marker, Text counter, System.Action<bool> done)
         {
-            info = i; this.bar = bar; this.zone = zone; this.marker = marker; this.counter = counter; this.done = done;
+            info = i; zoneW = i.zone; this.bar = bar; this.zone = zone; this.marker = marker; this.counter = counter; this.done = done;
             PlaceZone(); Refresh();
         }
 
@@ -797,13 +797,13 @@ namespace ThirtyNights
             zone.offsetMin = zone.offsetMax = Vector2.zero;
         }
 
-        float Pos => Mathf.PingPong(t * 0.9f * info.speed, 1f);
+        float Pos => Mathf.PingPong(ph, 1f);
 
         void Update()
         {
             if (info == null) return;
             if (finished) { if (endAt > 0 && Time.unscaledTime >= endAt) { endAt = -1; Sfx.SetHeart(false); done(hits >= info.need); } return; }
-            t += Time.unscaledDeltaTime;
+            t += Time.unscaledDeltaTime; ph += Time.unscaledDeltaTime * 0.9f * info.speed * (1f + info.accel * hits);
             if (popT >= 0)
             {
                 popT += Time.unscaledDeltaTime;
@@ -822,7 +822,7 @@ namespace ThirtyNights
             if (finished || info == null) return;
             float p = Pos;
             bool hit = Mathf.Abs(p - zoneC) <= zoneW / 2;
-            if (hit) { hits++; Sfx.Play("breath", 0.8f); Sfx.Play("tap", 0.4f); zoneW = Mathf.Max(0.12f, zoneW - 0.04f); zoneC = Random.Range(0.25f, 0.75f); PlaceZone(); }
+            if (hit) { hits++; Sfx.Play("breath", 0.8f); Sfx.Play("tap", 0.4f); zoneW = Mathf.Max(info.minZone, zoneW - 0.03f); zoneC = Random.Range(0.25f, 0.75f); PlaceZone(); }
             else { misses++; Sfx.Play("hit_sharp", 0.7f); Sfx.Play("fail", 0.5f); }
             // 画面反馈：按对绿光、「稳住」往上飘；按错红光、画面一震、「心跳太快！」
             if (pop != null) { pop.text = hit ? "<b>稳住</b>" : "<b>心跳太快！</b>"; pop.color = hit ? new Color(0.3f, 1f, 0.6f) : new Color(1f, 0.3f, 0.35f); popT = 0; }

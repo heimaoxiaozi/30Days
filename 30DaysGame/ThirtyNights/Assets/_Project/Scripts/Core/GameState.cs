@@ -14,6 +14,7 @@ namespace ThirtyNights
         public int at, next = -1, prev = -1;
         public bool alert, alive = true, nemesis;
         public int stun, lured = -1, lureTurns, slowTick;
+        public int chase, next2 = -1; public bool sprint, rest, guarding;   // 连追 3 步后冲刺一次（走 2 格），之后喘一步
         public bool Hidden => type == "pozhazu";
         public int NoticeRange => type == "agent" ? 2 : 1;
     }
@@ -22,7 +23,7 @@ namespace ThirtyNights
     [Serializable]
     public class GameState
     {
-        public int night = 1, life = 5, maxLife = 5, ghost = 0, exposure = 10, frags = 0, clues = 0;
+        public int night = 1, life = 3, maxLife = 3, ghost = 0, exposure = 10, frags = 0, clues = 0;
         public string map = "kl";
         public int node = 0;
         public List<string> flags = new List<string>();
