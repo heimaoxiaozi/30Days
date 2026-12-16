@@ -471,6 +471,7 @@ namespace ThirtyNights
                 if (sum.Length > 0) p.Body += $"\n\n<color=#8B93A3>{sum}</color>";
                 p.Choices.Add(new Choice("出门", BeginBoard));
             }
+            p.Choices.Add(new Choice("人物", () => PeoplePage(() => Show(p)), "看你和每个人的关系、信任度") { Style = "plain" });
             Show(p);
         }
 
@@ -1880,6 +1881,7 @@ namespace ThirtyNights
                 }
                 var fz = AvailFusions();
                 if (fz.Count > 0) p.Choices.Add(new Choice("融合权柄", FusionPage, $"有 {fz.Count} 个可以融合") { Style = "sense" });
+                p.Choices.Add(new Choice("人物", () => PeoplePage(() => RestPage(true)), "看你和每个人的关系、信任度") { Style = "plain" });
                 p.Choices.Add(new Choice("改写契约", ContractPage, S.frags > 0 ? $"你有 {S.frags} 张契约碎片" : "还没有契约碎片") { Enabled = true });
                 p.Choices.Add(new Choice("整理明晚带的东西", LoadoutPage, "最多带 3 样：" + string.Join("、", S.loadout.Select(x => GameData.Card(x).name))));
             }
@@ -1959,6 +1961,41 @@ namespace ThirtyNights
                 }, $"{f.desc}\n鬼化 +{f.ghost}"));
             }
             p.Choices.Add(new Choice("先不要", () => RestPage(true)));
+            Show(p);
+        }
+
+        /// <summary>人物：认识的人、信任度、下一个门槛、你知道的事。</summary>
+        void PeoplePage(Action back)
+        {
+            string Bar(int v) => $"<color=#FF8FB3>{new string('●', Mathf.Clamp(v, 0, 10))}</color><color=#4A4A55>{new string('○', 10 - Mathf.Clamp(v, 0, 10))}</color> {v}/10";
+            var parts = new List<string>();
+            void Card(string name, string role, bool met, int? trust, string[] marks, params (bool on, string text)[] notes)
+            {
+                if (!met) { parts.Add("<b>？？？</b>\n<color=#8B93A3>还没遇到。</color>"); return; }
+                var t = $"<b>{name}</b>　<color=#8B93A3>{role}</color>";
+                if (trust.HasValue) t += "\n信任 " + Bar(trust.Value);
+                if (trust.HasValue && marks != null)
+                    foreach (var mk in marks) { var kv = mk.Split('|'); int need = int.Parse(kv[0]); t += $"\n<color={(trust.Value >= need ? "#7FD9A8" : "#8B93A3")}>{(trust.Value >= need ? "●" : "○")} 到 {need}：{kv[1]}</color>"; }
+                foreach (var n in notes) if (n.on) t += $"\n<color=#FFC857>· {n.text}</color>";
+                parts.Add(t);
+            }
+            int su = S.Intimacy("苏棠"), cy = S.Intimacy("陈砚");
+            Card("苏棠", "茨厂街便利店，你的邻居", S.Has("scene:su1"), S.Has("苏棠出卖") ? (int?)null : su,
+                new[] { "2|晚上可以去便利店拿东西（药、口罩、钥匙、上香）", "4|最后几夜，她会跟你说心里话", "7|她愿意为你做任何事" },
+                (S.Has("苏棠出卖"), "她出卖了你。便利店被烧了。"), (S.Has("救弟弟"), "你帮她弟弟凑到了手术费"), (S.Has("答应凑钱") && !S.Has("救弟弟"), "你答应过帮她凑钱"));
+            Card("陈砚", "特别事务署行动组长，追你的人", S.Has("scene:cy1"), cy,
+                new[] { "2|晚上可以去她车上拿东西", "4|她开始站在你这边", "7|她愿意为你违抗命令" });
+            Card("老鬼", "拾骨人的头目", S.Has("scene:lg1") || S.Has("欠老鬼") || S.Has("陈伯线索"), null, null,
+                (S.Has("欠老鬼"), "你收了他的摩托钥匙：他随时知道你骑去哪"), (S.Has("陈伯线索"), "他说陈伯被关在巴生港"), (S.Has("救陈伯"), "你用碎片换回了陈伯"));
+            Card("父亲", "欠下这笔债的人", S.Has("父亲线索") || S.Has("见过父亲") || S.Has("父亲来信"), null, null,
+                (S.Has("父亲线索") && !S.Has("见过父亲"), "他住在怡保的锡矿湖边"), (S.Has("见过父亲"), "你见过他了。他说月圆那晚，这笔账他来还"));
+            Card("阿七", "排在名单最前面的候选人", S.Has("met:aqi"), null, null, (true, "第 22、26、29 夜会出来追你"));
+            var know = new List<string>();
+            if (S.clues > 0) know.Add($"关于阿嫲的线索：{S.clues} 条（每 3 条拼出一片碎片）");
+            if (S.rewritten.Count > 0) know.Add("改写过的条文：" + string.Join("、", S.rewritten.Select(x => GameData.Clauses.FirstOrDefault(c => c.id == x)?.rewrite ?? x)));
+            if (know.Count > 0) parts.Add("<b>你知道的事</b>\n" + string.Join("\n", know.Select(k => "· " + k)));
+            var p = new Page { Title = "人物", Body = string.Join("\n\n", parts) };
+            p.Choices.Add(new Choice("返回", back));
             Show(p);
         }
 
