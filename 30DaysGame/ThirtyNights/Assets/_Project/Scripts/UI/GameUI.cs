@@ -590,6 +590,14 @@ namespace ThirtyNights
             if (on) { var ps = root.gameObject.AddComponent<PressSink>(); ps.face = face; }
         }
 
+        /// <summary>安全屋门口的字：开门是第几步、现在第几步，不用自己算。</summary>
+        string DoorText(int i)
+        {
+            var s = gm.S; int left = gm.DoorAt - s.moves;
+            if (s.node == i) return $"门还锁着，等 {left} 步";
+            return left <= 1 ? "下一步就开" : $"第 {gm.DoorAt} 步开门（现在第 {s.moves} 步）";
+        }
+
         /// <summary>减法版地名：黑色半透明小胶囊 + 白字；重要的人或事在下面加一颗小彩点。</summary>
         void CleanLabel(RectTransform rr, int i, Vector2 v, bool me, bool can)
         {
@@ -606,7 +614,7 @@ namespace ThirtyNights
             else if (i == s.sideNode && !s.sideDone && !string.IsNullOrEmpty(s.sideText)) { extra = "小事"; dot = "#FFB86B"; }
             else if (i == s.marketNode && !s.Has($"roam{s.night}")) { extra = "流动黑市"; dot = "#C9A0FF"; }
             else if (s.qnodes.Contains(i)) { var k = gm.QKind(i); extra = k == "letter" ? (gm.LetterFrom() ?? "有人找你") : GameManager.QName(k); dot = k == "shoe" ? "#73FF80" : k == "key" ? "#FFD140" : k == "mask" ? "#EAF2FF" : k == "eye" ? "#59E6FF" : "#FF8CBF"; }
-            else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = s.nightType == "timed" && !s.hasKey ? (op ? $"第 {gm.TimedClose} 步前要进门" : "门锁上了") : op ? (s.hasKey ? "有钥匙，能进" : "门开了") : $"还要 {gm.DoorAt - s.moves} 步开门"; dot = op ? "#4DFF80" : "#FF4D5A"; }
+            else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = s.nightType == "timed" && !s.hasKey ? (op ? $"第 {gm.TimedClose} 步前要进门" : "门锁上了") : op ? (s.hasKey ? "有钥匙，能进" : "门开了") : DoorText(i); dot = op ? "#4DFF80" : "#FF4D5A"; }
             else if (gm.Burnt(i)) { extra = "烧掉的便利店"; dot = "#8A8A8A"; }
             else if (gm.IsLair(i)) { extra = "猎人窝"; dot = "#FF3B4E"; }
             else if (s.haunts.Contains(i)) { extra = "凶宅"; dot = "#C9A0FF"; }
