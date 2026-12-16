@@ -71,6 +71,8 @@ namespace ThirtyNights
             BtnStyle = url.Contains("btn=flat") ? "flat" : url.Contains("oldlook") ? "" : "slim";
             gm.Boot();
             if (url.Contains("breathtest")) gm.DebugBreath();
+            var mN = System.Text.RegularExpressions.Regex.Match(url, @"[?&]night=(\d+)");
+            if (mN.Success) gm.DebugNight(int.Parse(mN.Groups[1].Value));
         }
 
         void Update()

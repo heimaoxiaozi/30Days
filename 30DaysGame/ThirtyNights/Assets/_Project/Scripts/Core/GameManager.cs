@@ -35,6 +35,14 @@ namespace ThirtyNights
         System.Random rng = new System.Random();
         Hunter catcher;
         public string CatcherType => catcher?.type ?? "bounty";
+        /// <summary>测试用：网址带 ?night=16 时直接从那一夜开新局（只给自己测试，不影响正式玩法）。</summary>
+        public void DebugNight(int n)
+        {
+            NewGame();
+            S.night = Mathf.Clamp(n, 1, 30); S.map = "kl"; S.node = 0;
+            StartNight();
+        }
+
         /// <summary>测试用：网址带 ?breathtest 时直接打开屏息小游戏。</summary>
         public void DebugBreath()
         {
