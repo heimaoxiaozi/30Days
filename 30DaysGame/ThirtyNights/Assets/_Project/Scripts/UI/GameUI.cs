@@ -67,8 +67,8 @@ namespace ThirtyNights
             gm = new GameManager();
             gm.Changed += Render;
             string url = Application.absoluteURL ?? "";
-            Board3D.Clean = url.Contains("clean");
-            BtnStyle = url.Contains("btn=flat") ? "flat" : url.Contains("btn=slim") ? "slim" : "";
+            Board3D.Clean = !url.Contains("oldlook");
+            BtnStyle = url.Contains("btn=flat") ? "flat" : url.Contains("oldlook") ? "" : "slim";
             gm.Boot();
             if (url.Contains("breathtest")) gm.DebugBreath();
         }
