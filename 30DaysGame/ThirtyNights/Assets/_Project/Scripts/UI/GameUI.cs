@@ -296,7 +296,7 @@ namespace ThirtyNights
             float dockH = 660f;
 
             // 立体沙盘
-            var rawGo = new GameObject("Board", typeof(RectTransform), typeof(RawImage));
+            var rawGo = new GameObject("Board", typeof(RectTransform), typeof(RawImage), typeof(RectMask2D));   // 地名拖出沙盘外就裁掉，不会压到上面的状态栏
             rawGo.transform.SetParent(boardView, false);
             var raw = rawGo.GetComponent<RawImage>(); var rr = raw.rectTransform;
             rr.anchorMin = Vector2.zero; rr.anchorMax = Vector2.one; rr.offsetMin = new Vector2(0, dockH); rr.offsetMax = Vector2.zero;
