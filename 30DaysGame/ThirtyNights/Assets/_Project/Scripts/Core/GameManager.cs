@@ -377,7 +377,7 @@ namespace ThirtyNights
                     default: S.AddIntimacy(k, v); sum.Add($"{k} {(v > 0 ? "更信任你" : "离你更远")}"); break;
                 }
             }
-            return string.Join(" · ", sum);
+            return string.Join(" · ", sum.Select(Paint));
         }
 
         bool GainCard(string id)
@@ -429,6 +429,22 @@ namespace ThirtyNights
             var m = Regex.Match(need, @"frag>=(\d+)"); if (m.Success) return $"需要 {m.Groups[1].Value} 张契约碎片";
             if (need.Contains("cards>")) return "需要一样开局之外的道具";
             return null;
+        }
+
+        /// <summary>结果小字上色：对你好的是绿色，坏的是红色，线索和道具是金色。</summary>
+        static string Paint(string item)
+        {
+            if (string.IsNullOrEmpty(item)) return item;
+            var m = Regex.Match(item, @"(生命|碎片|信任|鬼化|暴露|步)[^+\-]*([+-])\d+");
+            if (m.Success)
+            {
+                bool up = m.Groups[2].Value == "+";
+                bool badStat = m.Groups[1].Value == "鬼化" || m.Groups[1].Value == "暴露";
+                return $"<color={(up != badStat ? "#4DE08A" : "#FF4D5A")}>{item}</color>";
+            }
+            if (item.Contains("失去")) return $"<color=#FF4D5A>{item}</color>";
+            if (item.Contains("线索") || item.Contains("获得") || item.Contains("碎片") || item.Contains("：")) return $"<color=#FFD166>{item}</color>";
+            return item;
         }
 
         static string EffText(string eff)
@@ -1162,7 +1178,7 @@ namespace ThirtyNights
             }
             if (ev != null) AdvanceThread(ev, opt, sum);
             string text = Regex.Replace(Fill(res, place), @"[，。；]?\s*(暴露|鬼化|理智|体力|伤势|罪孽|令吉)\s*[+-]\d+%?", "").Trim();
-            var p = new Page { Title = place, Body = (text.Length > 0 ? text : "……") + (sum.Count > 0 ? $"\n\n<color=#8B93A3>{string.Join(" · ", sum)}</color>" : "") };
+            var p = new Page { Title = place, Body = (text.Length > 0 ? text : "……") + (sum.Count > 0 ? $"\n\n<color=#8B93A3>{string.Join(" · ", sum.Select(Paint))}</color>" : "") };
             p.Choices.Add(new Choice("继续", AfterEvent));
             Did();
             if (CheckGhost()) return;
