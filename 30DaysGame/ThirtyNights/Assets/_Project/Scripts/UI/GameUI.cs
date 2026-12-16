@@ -947,10 +947,12 @@ namespace ThirtyNights
     }
 
     /// <summary>点立体沙盘：换算成画面上的位置，交给界面找最近的地点。</summary>
-    public class BoardClick : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler
+    public class BoardClick : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IPointerDownHandler
     {
         public GameUI ui;
-        public void OnBeginDrag(PointerEventData e) { }
+        bool dragged;
+        public void OnPointerDown(PointerEventData e) { dragged = false; }
+        public void OnBeginDrag(PointerEventData e) { dragged = true; }
         /// <summary>拖动地图：镜头平移，地名跟着移动。</summary>
         public void OnDrag(PointerEventData e)
         {
@@ -962,6 +964,8 @@ namespace ThirtyNights
         }
         public void OnPointerClick(PointerEventData e)
         {
+            // 刚拖完地图放手：不要当成点了那个地点
+            if (dragged || e.dragging) { dragged = false; return; }
             var r = (RectTransform)transform;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(r, e.position, e.pressEventCamera, out var local)) return;
             var rect = r.rect;
