@@ -688,6 +688,49 @@ namespace ThirtyNights
             }
         }
 
+        /// <summary>主线夜的专属任务（吉隆坡）。node 写地名，找不到或太近就按 tag 找一个远一点的点。</summary>
+        class NightTask { public int night; public string need = "", kind, node, tag = "", text, reward, fail = "", failMsg = "", who = ""; public int limit; }
+        static readonly NightTask[] NightTasks =
+        {
+            new NightTask { night = 3, kind = "timed", node = "KLCC", tag = "tower", limit = 5, text = "去{0}的 B2 停车场拿阿慧帮你留的手提电脑", reward = "quiet;traps", failMsg = "阿慧等不到你，先走了。电脑明天就会被 IT 收走。" },
+            new NightTask { night = 5, kind = "stealth", node = "苏丹街", tag = "market", text = "去{0}拔掉猎鬼阿杰架在路口的直播摄像头", reward = "exposure-20", fail = "exposure+10", failMsg = "你出现在直播画面里。几万人看见了你。" },
+            new NightTask { night = 7, kind = "escort", node = "秋杰", who = "苏棠", text = "陪苏棠去{0}那边的医院看她弟弟", reward = "苏棠+2", failMsg = "苏棠被拦下来盘问了一整晚。" },
+            new NightTask { night = 10, kind = "steal", node = "茨厂街", tag = "shrine", text = "拾骨人守在{0}，地砖下还藏着阿嫲留下的一张碎片", reward = "frag+1", fail = "exposure+10", failMsg = "守着的人看见你了。" },
+            new NightTask { night = 11, kind = "timed", node = "蒂蒂旺沙湖", tag = "trees", limit = 4, text = "医院的探病时间快过了，去{0}那边陪苏棠", reward = "苏棠+2", failMsg = "苏棠发来一句：「没关系，你顾好自己。」" },
+            new NightTask { night = 14, kind = "stealth", node = "敦拉萨", tag = "tower", text = "潜进{0}特别事务署后门的档案室，看林知远的旧案", reward = "flag:旧案档案;frag+1", fail = "陈砚-1", failMsg = "监视器拍到了你。陈砚会知道你来过。" },
+            new NightTask { night = 17, kind = "timed", node = "巴生港", tag = "water", limit = 5, text = "阿七在{0}的码头等你", reward = "阿七+1", fail = "阿七-1", failMsg = "阿七发来一句：「你不来，我就当你是敌人。」" },
+            new NightTask { night = 20, kind = "timed", node = "", tag = "shrine", limit = 5, text = "白蜡烛的门在{0}出现了，只开到第 5 步", reward = "frag+1;ghost-5", failMsg = "门不见了。你只看到一面空墙。" },
+            new NightTask { night = 22, kind = "steal", node = "八打灵再也", tag = "tower", text = "守夜会的人守着{0}的废弃实验楼，从他身上偷走阵图", reward = "frag+1;flag:阵图被偷", fail = "exposure+10", failMsg = "阵图还留在那里。" },
+            new NightTask { night = 26, kind = "escort", node = "甲洞", tag = "trees", who = "父亲", text = "父亲走得很慢。带他去{0}的锡矿湖", reward = "flag:见过父亲;frag+1", failMsg = "父亲在半路被拾骨人带走了。" },
+            new NightTask { night = 28, need = "封城苏棠", kind = "escort", node = "巴生港", tag = "water", who = "苏棠", text = "带苏棠从{0}出封锁线", reward = "苏棠+2", failMsg = "路障前，苏棠被拦了下来。" },
+            new NightTask { night = 28, need = "封城陈砚", kind = "stealth", node = "冼都", tag = "trees", text = "从路障中间穿过去，到{0}跟陈砚会合", reward = "陈砚+2", fail = "exposure+10", failMsg = "路障的人看见你了。陈砚没有出现。" },
+        };
+
+        /// <summary>今晚有专属任务就用它，返回 true。</summary>
+        bool PickNightTask()
+        {
+            if (S.map != "kl") { if (S.night == 26) S.Flag("见过父亲"); return false; }   // 那晚不在吉隆坡：父亲的事照剧情走
+            var t = NightTasks.FirstOrDefault(x => x.night == S.night && (x.need == "" || S.Has(x.need)));
+            if (t == null) return false;
+            var d = Bfs(S.node, null);
+            bool Ok(int i) => i >= 0 && Map.On(i) && i != S.node && d[i] >= 2 && !S.safes.Contains(i) && (t.kind != "steal" || d[i] >= 3);
+            int node = Enumerable.Range(0, Map.nodes.Length).FirstOrDefault(i => Map.Node(i).name == t.node && Ok(i)) is int n0 && Map.Node(n0).name == t.node && Ok(n0) ? n0 : -1;
+            if (node < 0) node = Enumerable.Range(0, Map.nodes.Length).Where(i => Ok(i) && d[i] <= 5 && (t.tag == "" || GameData.HasTag(Map, i, t.tag))).OrderBy(i => -d[i] + rng.NextDouble()).DefaultIfEmpty(-1).First();
+            if (node < 0) node = Enumerable.Range(0, Map.nodes.Length).Where(i => Ok(i) && d[i] <= 5).OrderBy(_ => rng.Next()).DefaultIfEmpty(-1).First();
+            if (node < 0) return false;
+            S.jobNode = node; S.jobText = string.Format(t.text, Map.Node(node).name); S.jobReward = t.reward; S.jobKind = t.kind; S.jobFail = t.fail + (t.failMsg != "" ? ";msg:" + t.failMsg : "");
+            if (t.kind == "timed") { S.jobLimit = Mathf.Max(t.limit, d[node] + 1); S.jobText += $"（第 {S.jobLimit} 步前）"; }
+            if (t.kind == "stealth") S.jobText += "（路上别被发现）";
+            if (t.kind == "escort") { S.escortOf = "job"; S.escortAt = S.node; S.escortWho = t.who; }
+            if (t.kind == "steal") PlaceGuard(node, t.night == 22 ? "守夜会的人" : "看守的拾骨人");
+            return true;
+        }
+        void PlaceGuard(int node, string name)
+        {
+            if (!S.hunters.Any(h => h.at == node)) { var gd = new Hunter { type = "bounty", name = name, at = node, post = node }; gd.next = gd.at; S.hunters.Add(gd); }
+            else foreach (var h in S.hunters.Where(h => h.at == node)) h.post = node;
+        }
+
         static string Cat(string reward) { if (string.IsNullOrEmpty(reward)) return ""; var m = Regex.Match(reward.Split(';')[0], @"^(\w+)[+-]"); return m.Success ? m.Groups[1].Value : ""; }
 
         static readonly (string text, string reward)[] EscortJobs =
@@ -721,20 +764,14 @@ namespace ThirtyNights
             {
                 case "timed": limit = Mathf.Max(3, d[node] + 1); text += $"（第 {limit} 步前）"; break;
                 case "stealth": text += "（路上别被发现）"; break;
-                case "escort": S.escortOf = first ? "job" : "side"; S.escortAt = S.node; break;
-                case "steal":
-                    if (!S.hunters.Any(h => h.at == node))
-                    {
-                        var gd = new Hunter { type = "bounty", name = "看守的拾骨人", at = node, post = node };
-                        gd.next = gd.at; S.hunters.Add(gd);
-                    }
-                    else foreach (var h in S.hunters.Where(h => h.at == node)) h.post = node;
-                    break;
+                case "escort": S.escortOf = first ? "job" : "side"; S.escortAt = S.node; S.escortWho = ""; break;
+                case "steal": PlaceGuard(node, "看守的拾骨人"); break;
             }
             return (text, g.reward, kind, limit);
         }
         public string TaskTag(string kind) => kind switch { "timed" => "限时", "stealth" => "潜行", "escort" => "护送", "steal" => "偷东西", _ => "" };
         public int EscortAt => S == null || string.IsNullOrEmpty(S.escortOf) ? -1 : S.escortAt;
+        public string EscortWho => S?.escortWho ?? "";
 
         /// <summary>做完一件，另一件就来不及了。</summary>
         void CancelOther(bool doneJob)
@@ -744,14 +781,25 @@ namespace ThirtyNights
         }
         void FailTask(bool job, string why)
         {
-            if (job) { S.jobDone = true; S.jobSkip = true; if (S.escortOf == "job") S.escortOf = ""; }
+            if (job)
+            {
+                S.jobDone = true; S.jobSkip = true; if (S.escortOf == "job") S.escortOf = "";
+                if (!string.IsNullOrEmpty(S.jobFail))
+                {
+                    var parts = S.jobFail.Split(';'); string msg = parts.FirstOrDefault(x => x.StartsWith("msg:"));
+                    string sum = ApplyEffect(string.Join(";", parts.Where(x => !x.StartsWith("msg:"))));
+                    if (msg != null) why += "\n" + msg.Substring(4);
+                    if (sum.Length > 0) why += "　" + sum;
+                    S.jobFail = "";
+                }
+            }
             else { S.sideDone = true; S.sideFail = true; if (S.escortOf == "side") S.escortOf = ""; }
             Log($"<color=#FF8A8A>{why}</color>");
         }
         /// <summary>每走一步检查：限时过了、潜行被发现、护送的人被截住。</summary>
         void CheckTasks(int from)
         {
-            bool jobOpen = !S.jobDone && string.IsNullOrEmpty(S.jobScene) && S.jobMap == S.map && !string.IsNullOrEmpty(S.jobText);
+            bool jobOpen = !S.jobDone && S.jobMap == S.map && !string.IsNullOrEmpty(S.jobText);
             bool sideOpen = !S.sideDone && !string.IsNullOrEmpty(S.sideText);
             if (!string.IsNullOrEmpty(S.escortOf) && S.node != from)
             {
@@ -850,9 +898,26 @@ namespace ThirtyNights
 
         void PickJob()
         {
-            S.jobDone = false; S.jobScene = ""; S.jobNode = -1; S.jobMap = S.map; S.jobText = ""; S.jobReward = ""; S.jobKind = ""; S.jobLimit = 0; S.jobSkip = false; S.escortAt = -1; S.escortOf = "";
+            S.jobDone = false; S.jobScene = ""; S.jobNode = -1; S.jobMap = S.map; S.jobText = ""; S.jobReward = ""; S.jobKind = ""; S.jobLimit = 0; S.jobSkip = false; S.escortAt = -1; S.escortOf = ""; S.jobFail = ""; S.escortWho = "";
+            if (PickNightTask()) return;
             var here = AvailableScenes().Where(sc => sc.map == S.map).OrderBy(sc => sc.node == S.node ? 0 : 1).ThenBy(sc => sc.nightMax).FirstOrDefault();
-            if (here != null) { S.jobScene = here.id; S.jobNode = here.node; S.jobText = $"去{here.place}找{here.who}"; S.jobReward = "剧情 · 鬼化 -3"; return; }
+            if (here != null)
+            {
+                S.jobScene = here.id; S.jobNode = here.node; S.jobText = $"去{here.place}找{here.who}"; S.jobReward = "剧情 · 鬼化 -3";
+                // 人物任务也有种类：苏棠多是护送、陈砚多是潜行、林知微多是限时、阿七和老鬼那边多是偷
+                var dd = Bfs(S.node, null);
+                if (S.night >= 4 && here.node != S.node && dd[here.node] >= 2 && rng.Next(100) < 50)
+                {
+                    string k = here.who switch { "苏棠" => "escort", "陈砚" => "stealth", "林知微" => "timed", "阿七" => "steal", "老鬼" => "steal", _ => "" };
+                    if (k == "steal" && dd[here.node] < 3) k = "";
+                    S.jobKind = k;
+                    if (k == "escort") { S.escortOf = "job"; S.escortAt = S.node; S.escortWho = ""; S.jobText = $"送{here.who}的弟弟回{here.place}"; }
+                    if (k == "stealth") S.jobText += "（路上别被发现）";
+                    if (k == "timed") { S.jobLimit = dd[here.node] + 1; S.jobText += $"（第 {S.jobLimit} 步前）"; }
+                    if (k == "steal") { PlaceGuard(here.node, "盯着那里的拾骨人"); S.jobText += "（有人守着）"; }
+                }
+                return;
+            }
             var far = S.map == "kl" ? AvailableScenes().Where(sc => sc.map != "kl").OrderBy(sc => sc.nightMax).FirstOrDefault() : null;
             if (far != null)
             {

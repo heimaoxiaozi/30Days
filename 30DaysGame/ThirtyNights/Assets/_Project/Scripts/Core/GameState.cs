@@ -84,7 +84,7 @@ namespace ThirtyNights
         public void SetLv(string id, int lv) { cardLv.RemoveAll(x => x.StartsWith(id + ":")); if (lv > 0) cardLv.Add(id + ":" + lv); }      // 午夜转折、午夜会多来几个猎人
         public int sideNode = -1, marketNode = -1; public string sideText = "", sideReward = ""; public bool sideDone;
         // 今晚二选一的两件事：种类（go 普通 / timed 限时 / stealth 潜行 / escort 护送 / steal 偷）
-        public string jobKind = "", sideKind = "", escortOf = ""; public int jobLimit, sideLimit, escortAt = -1; public bool jobSkip, sideFail;   // 献祭的后遗症：到第几夜为止
+        public string jobKind = "", sideKind = "", escortOf = ""; public int jobLimit, sideLimit, escortAt = -1; public bool jobSkip, sideFail; public string jobFail = "", escortWho = "";   // 献祭的后遗症：到第几夜为止
         public int n0ghost, n0exp, n0frag, nCatch;
         public List<string> nGot = new List<string>();
         public int hideStreak;                               // 连续露宿几夜了

@@ -633,7 +633,7 @@ namespace ThirtyNights
                 SetPawn("npc" + who, pts[i] + new Vector3(0.42f, 0, 0.18f), new Color(1f, 0.6f, 0.78f), 1.4f, alive, false, null, false, NpcModel(who));
             }
             // 护送：跟在你后面一步的人
-            if (gm.EscortAt >= 0 && gm.EscortAt < pts.Length) SetPawn("escort", pts[gm.EscortAt] + new Vector3(-0.38f, 0, -0.2f), new Color(0.6f, 0.9f, 1f), 1.3f, alive, false, null, false, "character-female-b");
+            if (gm.EscortAt >= 0 && gm.EscortAt < pts.Length) SetPawn("escort", pts[gm.EscortAt] + new Vector3(-0.38f, 0, -0.2f), new Color(0.6f, 0.9f, 1f), 1.3f, alive, false, null, false, gm.EscortWho != "" ? NpcModel(gm.EscortWho) : "character-female-b");
             foreach (var k in pawns.Keys.ToList()) if (!alive.Contains(k)) { Destroy(pawns[k].gameObject); pawns.Remove(k); pawnTarget.Remove(k); }
             if (snap) foreach (var kv in pawns) kv.Value.localPosition = pawnTarget[kv.Key];
             if (snap && pawns.TryGetValue("me", out var meT)) YouMarker(meT);
