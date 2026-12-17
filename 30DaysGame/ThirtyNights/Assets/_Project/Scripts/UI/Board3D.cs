@@ -415,7 +415,19 @@ namespace ThirtyNights
         static void FitHeight(GameObject go, float h)
         {
             var t = go.transform; var space = t.parent;
-            var b = BoundsIn(t, space); if (b.size.y < 0.0001f) return;
+            var b = BoundsIn(t, space); if (b.size.y < 0.0001f && b.size.x < 0.0001f) return;
+            // 还是躺着的话（高度比宽度小很多），试着把它转起来：挑站得最高的那个方向
+            if (Mathf.Max(b.size.x, b.size.z) > b.size.y * 1.3f)
+            {
+                var r0 = t.localRotation; Quaternion best = r0; float bestH = b.size.y;
+                foreach (var e in new[] { new Vector3(-90, 0, 0), new Vector3(90, 0, 0), new Vector3(0, 0, 90), new Vector3(0, 0, -90) })
+                {
+                    t.localRotation = r0 * Quaternion.Euler(e); float hh = BoundsIn(t, space).size.y;
+                    if (hh > bestH * 1.05f) { bestH = hh; best = t.localRotation; }
+                }
+                t.localRotation = best; b = BoundsIn(t, space);
+            }
+            if (b.size.y < 0.0001f) return;
             t.localScale *= h / b.size.y;
             b = BoundsIn(t, space);
             t.localPosition += new Vector3(0, t.localPosition.y - b.min.y, 0);
