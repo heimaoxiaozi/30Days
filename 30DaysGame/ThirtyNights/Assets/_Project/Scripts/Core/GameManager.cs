@@ -824,7 +824,7 @@ namespace ThirtyNights
         static readonly Dictionary<string, string> HunterIntro = new Dictionary<string, string>
         {
             { "dog", "<b>搜犬队</b>（第 10 夜起）\n狗靠鼻子找你：2 格内就闻得到，口罩和隐身都没用。它还会顺着你刚走过的两格足迹追上来。\n\n<color=#7FD9A8>对策：走进巴刹或水边，气味就断了；站在那里，狗也闻不到你。</color>" },
-            { "drone", "<b>无人机</b>（第 10 夜起）\n从天上看：3 格内都看得到你，地上会亮一圈红色告诉你它看多远。它抓不了人，可是一看到你，3 格内的猎人全部会追过来。\n\n<color=#7FD9A8>对策：躲进五脚基老街、树林；下雨天它飞不起来。</color>" },
+            { "drone", "<b>无人机</b>（第 10 夜起）\n从天上看：3 格内都看得到你，地上会亮一圈红色告诉你它看多远。它自己抓不了人，可是一看到你，3 格内的猎人全部会追过来；附近没人，它会从远处叫一个增援（每晚一次）。发现你以后，它会飞到你头顶一直报你的位置。\n\n<color=#7FD9A8>对策：躲进五脚基老街、树林，它就跟丢你；下雨天它飞不起来；苏棠可以帮你盯住监控。</color>" },
             { "thermal", "<b>热成像小队</b>（第 10 夜起）\n他们看的是体温：口罩、隐身类的权柄对他们没用。\n\n<color=#7FD9A8>对策：站在水边，体温会被水盖住。</color>" },
             { "sword", "<b>执剑破煞官</b>（第 15 夜起）\n拿铜钱剑：定身符、冰封、镇煞这类定住人的东西对他没用。他走过的路会留下符网，你踩到就少 1 步。\n\n<color=#7FD9A8>对策：看清地上的紫色符网，绕路；从背后偷袭还是可以打倒他。</color>" },
             { "nailgun", "<b>镇魂钉枪手</b>（第 20 夜起，特别事务署收容科）\n发现你以后，只要你在他 2 格内，他就会先瞄准——地上出现一条红线。下一步你还在 2 格内，就会被钉住：少 1 步。\n\n<color=#7FD9A8>对策：看到红线，马上走到 3 格以外。从背后偷袭他，可以抢到钉枪。</color>" },
@@ -909,6 +909,8 @@ namespace ThirtyNights
                 for (int k = 0; k < count && k < spots.Count; k++)
                 {
                     string type = PickHunterType(ref laogui);
+                    // 无人机自己抓不了人：今晚至少要有一个地面上的猎人
+                    if (type == "drone" && (k == count - 1 || k == spots.Count - 1) && S.hunters.All(x => x.type == "drone")) type = "bounty";
                     var h = new Hunter { type = type, name = HunterName(type), at = spots[k], alert = type == "laogui" };
                     S.hunters.Add(h);
                 }
@@ -1404,11 +1406,29 @@ namespace ThirtyNights
             bool atDoor = S.safes.Contains(S.node) && !DoorOpen(S.node);
             var kind = Map.Node(S.node).kind;
             var d = Bfs(S.node, null);
+            // 无人机发现你之后：飞到你头顶（每步最多飞两格），一直把你的位置报出去；你躲进五脚基、树林，或下雨、有人帮你盯监控，它才跟丢
+            foreach (var dr in S.hunters.Where(x => x.alive && x.type == "drone" && x.alert && x.stun == 0 && !Tutorial))
+            {
+                bool lose = S.allyCover || S.weather == "rain" || GameData.HasTag(Map, S.node, "shophouse") || GameData.HasTag(Map, S.node, "trees");
+                if (lose) { dr.alert = false; dr.lost = 0; dr.lured = S.node; dr.lureTurns = 1; if (Visible(dr)) Log("<color=#7FD9A8>无人机在头顶转了两圈，看不见你了。</color>"); continue; }
+                for (int st = 0; st < 2 && d[dr.at] > 0; st++)
+                {
+                    int nx = Map.Adj(dr.at).Where(j => d[j] >= 0 && d[j] < d[dr.at]).DefaultIfEmpty(dr.at).First();
+                    dr.prev = dr.at; dr.at = nx;
+                }
+                dr.next = d[dr.at] == 0 ? dr.at : Map.Adj(dr.at).Where(j => d[j] >= 0 && d[j] < d[dr.at]).DefaultIfEmpty(dr.at).First();
+                if (d[dr.at] == 0)
+                {
+                    int called = 0;
+                    foreach (var o in S.hunters.Where(o => o != dr && o.alive && o.stun == 0 && !o.alert && d[o.at] >= 0 && d[o.at] <= 3)) { o.alert = true; called++; }
+                    if (called > 0) Log("<color=#FF3B4E>无人机就停在你头顶。附近的猎人又收到了你的位置。</color>");
+                }
+            }
             bool hidden = S.hideMoves > 0 || (S.HasCard("qi_lou_zhi_gui") && GameData.HasTag(Map, S.node, "shophouse"))
                        || (S.HasCard("ji_hou_feng") && (S.weather == "rain" || GameData.HasTag(Map, S.node, "trees")));
             if (S.hideMoves > 0) S.hideMoves--;
             bool scentGone = GameData.HasTag(Map, S.node, "water") || GameData.HasTag(Map, S.node, "market");
-            foreach (var h in S.hunters.Where(x => x.alive && !x.alert && x.lured < 0 && x.stun == 0 && !Tutorial))
+            foreach (var h in S.hunters.Where(x => x.alive && !x.alert && x.lured < 0 && x.stun == 0 && !Tutorial).ToList())
             {
                 bool special = h.type == "dog" || h.type == "thermal";
                 if (S.agentBlind && h.type == "agent") continue;
@@ -1444,6 +1464,19 @@ namespace ThirtyNights
                     {
                         foreach (var o in S.hunters.Where(o => o.alive && d[o.at] >= 0 && d[o.at] <= 3)) o.alert = true;
                         Log("<color=#FF3B4E>无人机的红灯对准你。3 格内的猎人都收到了你的位置。</color>");
+                        // 附近没有地面上的猎人：从远处叫一个增援过来（每晚一次）
+                        if (!S.hunters.Any(o => o != h && o.alive && o.type != "drone" && d[o.at] >= 0 && d[o.at] <= 3) && !S.Has($"droneCall{S.night}"))
+                        {
+                            int sp = Enumerable.Range(0, Map.nodes.Length).Where(i => Map.On(i) && d[i] >= 4 && d[i] <= 5 && !S.safes.Contains(i) && !S.hunters.Any(o => o.at == i)).OrderBy(_ => rng.Next()).DefaultIfEmpty(-1).First();
+                            if (sp >= 0)
+                            {
+                                S.Flag($"droneCall{S.night}");
+                                bool lg = true; string t = "bounty"; for (int g = 0; g < 10; g++) { t = PickHunterType(ref lg); if (t != "drone" && t != "laogui") break; }
+                                if (t == "drone" || t == "laogui") t = "bounty";
+                                var nh = new Hunter { type = t, name = HunterName(t), at = sp, alert = true }; nh.next = ComputeNext(nh); S.hunters.Add(nh);
+                                Log($"<color=#FF3B4E>附近没人，无人机把位置发了出去。一个{nh.name}从{Map.Node(sp).name}赶过来了。</color>");
+                            }
+                        }
                     }
                     if (h.type == "streamer")
                     {

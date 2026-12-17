@@ -737,9 +737,13 @@ namespace ThirtyNights
                 if (!kitMaps.TryGetValue(folder, out cmap)) { cmap = Resources.Load<Texture2D>("Models/" + folder + "/Textures/colormap"); kitMaps[folder] = cmap; }
             }
             var rig = go.AddComponent<PawnRig>();
-            float height = 0.78f * size * (h != null && h.type == "laogui" ? 1.15f : h != null && h.type == "dog" ? 0.5f : h != null && h.type == "drone" ? 0.35f : h != null && h.type == "radar" ? 0.6f : 1f);
+            float height = 0.78f * size * (h != null && h.type == "laogui" ? 1.15f : h != null && h.type == "dog" ? 0.5f : h != null && h.type == "drone" ? 1.05f : h != null && h.type == "radar" ? 0.6f : 1f);
 
-            if (prefab != null)
+            if (h != null && h.type == "drone")
+            {
+                rig.body = DroneModel(tr, echo);
+            }
+            else if (prefab != null)
             {
                 var body = Instantiate(prefab, tr);
                 body.name = "Body"; SetLayer(body);
@@ -793,6 +797,38 @@ namespace ThirtyNights
             }
             if (player && !echo) { var halo = Glow(tr, new Vector3(0, height * 0.5f, 0), 1.4f, new Color(0.3f, 1f, 0.9f, 0.25f), glowTex, false); halo.gameObject.AddComponent<FaceCam>().cam = Cam.transform; }
             return tr;
+        }
+
+        /// <summary>无人机：方块拼的四旋翼。机身、四只手臂、会转的螺旋桨、底下一盏红色摄像灯，在半空上下浮。</summary>
+        Transform DroneModel(Transform tr, bool echo)
+        {
+            var body = new GameObject("Body").transform; body.SetParent(tr, false); body.gameObject.layer = Layer;
+            var frame = new GameObject("Frame").transform; frame.SetParent(body, false); frame.gameObject.layer = Layer; frame.localPosition = new Vector3(0, 1.05f, 0);
+            var dark = new Color(0.22f, 0.24f, 0.28f); var mid = new Color(0.55f, 0.58f, 0.64f);
+            Prim(PrimitiveType.Cube, frame, Vector3.zero, new Vector3(0.3f, 0.1f, 0.38f), mid);
+            Prim(PrimitiveType.Cube, frame, new Vector3(0, 0.07f, -0.02f), new Vector3(0.2f, 0.05f, 0.22f), dark);
+            var spin = frame.gameObject.AddComponent<DroneSpin>();
+            for (int k = 0; k < 4; k++)
+            {
+                float ang = 45f + 90f * k; var dir = Quaternion.Euler(0, ang, 0) * Vector3.forward;
+                var arm = Prim(PrimitiveType.Cube, frame, dir * 0.24f, new Vector3(0.05f, 0.04f, 0.42f), dark).transform; arm.localRotation = Quaternion.Euler(0, ang, 0);
+                var tip = dir * 0.44f;
+                Prim(PrimitiveType.Cylinder, frame, tip + new Vector3(0, 0.03f, 0), new Vector3(0.09f, 0.04f, 0.09f), dark);
+                var rotor = new GameObject("Rotor").transform; rotor.SetParent(frame, false); rotor.gameObject.layer = Layer; rotor.localPosition = tip + new Vector3(0, 0.08f, 0);
+                Prim(PrimitiveType.Cube, rotor, Vector3.zero, new Vector3(0.34f, 0.012f, 0.045f), new Color(0.85f, 0.88f, 0.92f));
+                Prim(PrimitiveType.Cube, rotor, Vector3.zero, new Vector3(0.045f, 0.012f, 0.34f), new Color(0.85f, 0.88f, 0.92f));
+                spin.rotors.Add(rotor);
+                // 每只手臂末端一颗小灯：前面白、后面红
+                Glow(frame, tip + new Vector3(0, -0.02f, 0), 0.16f, k < 2 ? new Color(1f, 0.25f, 0.3f, 0.9f) : new Color(0.85f, 0.95f, 1f, 0.9f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            }
+            // 起落架
+            Prim(PrimitiveType.Cube, frame, new Vector3(0.11f, -0.1f, 0), new Vector3(0.025f, 0.12f, 0.3f), dark);
+            Prim(PrimitiveType.Cube, frame, new Vector3(-0.11f, -0.1f, 0), new Vector3(0.025f, 0.12f, 0.3f), dark);
+            // 摄像头：一颗红灯往下照
+            Prim(PrimitiveType.Sphere, frame, new Vector3(0, -0.08f, 0.12f), Vector3.one * 0.1f, new Color(0.1f, 0.1f, 0.12f));
+            Glow(frame, new Vector3(0, -0.1f, 0.14f), 0.35f, new Color(1f, 0.15f, 0.2f, 0.95f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            if (!echo) Glow(tr, new Vector3(0, 0.03f, 0), 0.7f, new Color(1f, 0.15f, 0.2f, 0.35f));   // 照在地上的一小块红光
+            return body;
         }
 
         /// <summary>道具。尺寸都按模型的世界大小（棋子大约 1.5 高）。</summary>
@@ -1248,6 +1284,18 @@ namespace ThirtyNights
             var rot = moving ? Quaternion.LookRotation(new Vector3(delta.x, 0, delta.z).normalized) : face != Vector3.zero ? Quaternion.LookRotation(face) : Quaternion.Euler(0, 180f, 0);
             body.localRotation = Quaternion.Slerp(body.localRotation, rot, Time.deltaTime * (moving ? 12f : 5f));
             if (anim == null) body.localPosition = new Vector3(0, moving ? Mathf.Abs(Mathf.Sin(Time.time * 14f)) * 0.08f : 0f, 0);
+        }
+    }
+
+    /// <summary>无人机：螺旋桨转、机身轻轻上下浮。</summary>
+    public class DroneSpin : MonoBehaviour
+    {
+        public List<Transform> rotors = new List<Transform>(); float y0 = -1f;
+        void Update()
+        {
+            foreach (var r in rotors) if (r != null) r.Rotate(0, 1500f * Time.deltaTime, 0, Space.Self);
+            if (y0 < 0) y0 = transform.localPosition.y;
+            var p = transform.localPosition; p.y = y0 + Mathf.Sin(Time.time * 2.2f) * 0.06f; transform.localPosition = p;
         }
     }
 
