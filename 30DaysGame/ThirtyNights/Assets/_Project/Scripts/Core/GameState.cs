@@ -16,6 +16,7 @@ namespace ThirtyNights
         public bool alert, alive = true, nemesis;
         public int stun, lured = -1, lureTurns, slowTick;
         public int chase, lost, next2 = -1, fake = -1, cast = -1; public bool aim; public bool sprint, rest, guarding;   // 连追 3 步后冲刺一次（走 2 格），之后喘一步
+        public int post = -1;   // 看守：没在追你的时候守在这里
         public bool Hidden => type == "pozhazu";
         public int NoticeRange => type == "agent" ? 2 : 1;
     }
@@ -81,7 +82,9 @@ namespace ThirtyNights
         public List<string> gear = new List<string>();   // 从猎人身上抢来的装备（用一次就没了）   // 搜犬闻的足迹、执剑破煞官留下的符网
         public int Lv(string id) { var k = cardLv.FirstOrDefault(x => x.StartsWith(id + ":")); return k == null ? 0 : int.Parse(k.Substring(k.IndexOf(':') + 1)); }
         public void SetLv(string id, int lv) { cardLv.RemoveAll(x => x.StartsWith(id + ":")); if (lv > 0) cardLv.Add(id + ":" + lv); }      // 午夜转折、午夜会多来几个猎人
-        public int sideNode = -1, marketNode = -1; public string sideText = "", sideReward = ""; public bool sideDone;   // 献祭的后遗症：到第几夜为止
+        public int sideNode = -1, marketNode = -1; public string sideText = "", sideReward = ""; public bool sideDone;
+        // 今晚二选一的两件事：种类（go 普通 / timed 限时 / stealth 潜行 / escort 护送 / steal 偷）
+        public string jobKind = "", sideKind = "", escortOf = ""; public int jobLimit, sideLimit, escortAt = -1; public bool jobSkip, sideFail;   // 献祭的后遗症：到第几夜为止
         public int n0ghost, n0exp, n0frag, nCatch;
         public List<string> nGot = new List<string>();
         public int hideStreak;                               // 连续露宿几夜了

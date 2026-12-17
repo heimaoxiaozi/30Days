@@ -656,7 +656,7 @@ namespace ThirtyNights
 
         IEnumerable<SceneDef> AvailableScenes() => GameData.Scenes.Where(sc => !S.Has("scene:" + sc.id) && S.night >= sc.nightMin && S.night <= sc.nightMax
                                                                               && !S.seenTonight.Contains(sc.who) && Cond(sc.need));
-        public SceneDef SceneAt(int node) => S == null ? null : AvailableScenes().FirstOrDefault(sc => sc.map == S.map && sc.node == node);
+        public SceneDef SceneAt(int node) => S == null ? null : AvailableScenes().FirstOrDefault(sc => sc.map == S.map && sc.node == node && !(S.jobSkip && sc.id == S.jobScene));
         IEnumerable<HavenDef> ActiveHavens() => GameData.Havens.Where(h => h.map == S.map && S.Intimacy(h.who) >= h.trust && !(h.who == "苏棠" && S.Has("苏棠出卖")));
         /// <summary>地图上这个地点有谁（给界面画人和名字）。</summary>
         public string PersonAt(int node)
@@ -666,8 +666,104 @@ namespace ThirtyNights
         }
         public string HavenName(int node) => ActiveHavens().FirstOrDefault(h => h.node == node)?.name;
         public int JobNode => S == null || S.jobDone || string.IsNullOrEmpty(S.jobText) ? -1 : S.jobMap == S.map ? S.jobNode : (S.jobMap != S.map && S.map == "kl" ? Map.station : -1);
-        public string JobBanner => S == null || string.IsNullOrEmpty(S.jobText) ? null :
-            (S.jobDone ? "<color=#3FD08A>今晚的事办完了</color>　" : "<color=#FFC857>今晚：</color>") + S.jobText + (S.jobDone || string.IsNullOrEmpty(S.jobReward) ? "" : $"｜<color=#FFC857>{(EffText(S.jobReward) is string et && et.Length > 0 ? et : S.jobReward)}</color>");
+        string TaskLine(string text, string reward, string kind)
+        {
+            string tag = TaskTag(kind); string r = EffText(reward) is string et && et.Length > 0 ? et : reward;
+            return (tag.Length > 0 ? $"<color=#C9A0FF>[{tag}]</color> " : "") + text + (string.IsNullOrEmpty(r) ? "" : $"｜<color=#FFC857>{r}</color>");
+        }
+        public bool TwoTasks => S != null && !string.IsNullOrEmpty(S.jobText) && !string.IsNullOrEmpty(S.sideText) && !S.jobDone && !S.sideDone;
+        public string JobBanner
+        {
+            get
+            {
+                if (S == null) return null;
+                bool hasA = !string.IsNullOrEmpty(S.jobText), hasB = !string.IsNullOrEmpty(S.sideText);
+                if (!hasA && !hasB) return null;
+                if (TwoTasks) return "<color=#FFC857>今晚二选一</color>\n① " + TaskLine(S.jobText, S.jobReward, S.jobKind) + "\n② " + TaskLine(S.sideText, S.sideReward, S.sideKind);
+                if (hasA && S.jobDone && !S.jobSkip) return "<color=#3FD08A>今晚的事办完了</color>　" + S.jobText;
+                if (hasB && S.sideDone && !S.sideFail) return "<color=#3FD08A>今晚的事办完了</color>　" + S.sideText;
+                if (hasA && !S.jobDone) return "<color=#FFC857>今晚：</color>" + TaskLine(S.jobText, S.jobReward, S.jobKind);
+                if (hasB && !S.sideDone) return "<color=#FFC857>今晚：</color>" + TaskLine(S.sideText, S.sideReward, S.sideKind);
+                return "<color=#8B93A3>今晚的事没办成</color>";
+            }
+        }
+
+        static string Cat(string reward) { if (string.IsNullOrEmpty(reward)) return ""; var m = Regex.Match(reward.Split(';')[0], @"^(\w+)[+-]"); return m.Success ? m.Groups[1].Value : ""; }
+
+        static readonly (string text, string reward)[] EscortJobs =
+        {
+            ("带报摊阿伯去{0}躲起来，他的照片也被贴上网了", "exposure-15"),
+            ("扶阿嫲的老朋友去{0}的黑诊所拿药", "life+1"),
+            ("带庙祝的孙子去{0}，他知道一张碎片藏在哪", "frag+1"),
+        };
+        static readonly (string text, string reward)[] StealJobs =
+        {
+            ("{0}有个拾骨人身上带着一张契约碎片，去偷回来", "frag+1"),
+            ("拾骨人在{0}抢了阿嫲的香炉，去偷回来烧完", "ghost-5"),
+            ("{0}守着的人手机里有你的偷拍照，去偷来删掉", "exposure-15"),
+        };
+
+        /// <summary>做一件今晚的事：普通、限时、潜行、护送、偷（第 4 夜起才有花样）。</summary>
+        (string text, string reward, string kind, int limit) MakeTask(int node, string avoidCat, bool first)
+        {
+            var d = Bfs(S.node, null); string nm = Map.Node(node).name;
+            var kinds = new List<string> { "go", "go", "go" };
+            if (S.night >= 4) { kinds.Add("timed"); kinds.Add("timed"); if (!Lockdown) { kinds.Add("stealth"); kinds.Add("stealth"); } }
+            if (S.night >= 5 && string.IsNullOrEmpty(S.escortOf)) kinds.Add("escort");
+            if (S.night >= 6 && d[node] >= 3) kinds.Add("steal");
+            string kind = kinds[rng.Next(kinds.Count)];
+            (string text, string reward) g;
+            var pool = kind == "escort" ? EscortJobs : kind == "steal" ? StealJobs : GenericJobs;
+            var ok = pool.Where(x => Cat(x.reward) != avoidCat).ToList(); if (ok.Count == 0) ok = pool.ToList();
+            g = ok[rng.Next(ok.Count)];
+            string text = string.Format(g.text, nm); int limit = 0;
+            switch (kind)
+            {
+                case "timed": limit = Mathf.Max(3, d[node] + 1); text += $"（第 {limit} 步前）"; break;
+                case "stealth": text += "（路上别被发现）"; break;
+                case "escort": S.escortOf = first ? "job" : "side"; S.escortAt = S.node; break;
+                case "steal":
+                    if (!S.hunters.Any(h => h.at == node))
+                    {
+                        var gd = new Hunter { type = "bounty", name = "看守的拾骨人", at = node, post = node };
+                        gd.next = gd.at; S.hunters.Add(gd);
+                    }
+                    else foreach (var h in S.hunters.Where(h => h.at == node)) h.post = node;
+                    break;
+            }
+            return (text, g.reward, kind, limit);
+        }
+        public string TaskTag(string kind) => kind switch { "timed" => "限时", "stealth" => "潜行", "escort" => "护送", "steal" => "偷东西", _ => "" };
+        public int EscortAt => S == null || string.IsNullOrEmpty(S.escortOf) ? -1 : S.escortAt;
+
+        /// <summary>做完一件，另一件就来不及了。</summary>
+        void CancelOther(bool doneJob)
+        {
+            if (doneJob) { if (!S.sideDone && !string.IsNullOrEmpty(S.sideText)) { S.sideDone = true; S.sideFail = true; Log("<color=#8B93A3>另一件事今晚来不及了。</color>"); } if (S.escortOf == "side") S.escortOf = ""; }
+            else { if (!S.jobDone && !string.IsNullOrEmpty(S.jobText) && S.jobMap == S.map) { S.jobDone = true; S.jobSkip = true; Log("<color=#8B93A3>另一件事今晚来不及了。</color>"); } if (S.escortOf == "job") S.escortOf = ""; }
+        }
+        void FailTask(bool job, string why)
+        {
+            if (job) { S.jobDone = true; S.jobSkip = true; if (S.escortOf == "job") S.escortOf = ""; }
+            else { S.sideDone = true; S.sideFail = true; if (S.escortOf == "side") S.escortOf = ""; }
+            Log($"<color=#FF8A8A>{why}</color>");
+        }
+        /// <summary>每走一步检查：限时过了、潜行被发现、护送的人被截住。</summary>
+        void CheckTasks(int from)
+        {
+            bool jobOpen = !S.jobDone && string.IsNullOrEmpty(S.jobScene) && S.jobMap == S.map && !string.IsNullOrEmpty(S.jobText);
+            bool sideOpen = !S.sideDone && !string.IsNullOrEmpty(S.sideText);
+            if (!string.IsNullOrEmpty(S.escortOf) && S.node != from)
+            {
+                S.escortAt = from;   // 跟着你的人走到你刚刚站的地方
+                var hh = S.hunters.FirstOrDefault(h => h.alive && h.stun == 0 && h.type != "drone" && h.at == S.escortAt);
+                if (hh != null) FailTask(S.escortOf == "job", $"{hh.name}截住了跟着你的人。护送失败了。");
+            }
+            if (jobOpen && S.jobKind == "timed" && S.moves > S.jobLimit && S.node != S.jobNode) FailTask(true, "来不及了。那件事的时间过了。");
+            if (sideOpen && S.sideKind == "timed" && S.moves > S.sideLimit && S.node != S.sideNode) FailTask(false, "来不及了。那件事的时间过了。");
+            if (jobOpen && !S.jobDone && S.jobKind == "stealth" && S.spotted) FailTask(true, "你被看见了。对方不肯露面，那件事办不成了。");
+            if (sideOpen && !S.sideDone && S.sideKind == "stealth" && S.spotted) FailTask(false, "你被看见了。对方不肯露面，那件事办不成了。");
+        }
 
         static readonly (string text, string reward)[] GenericJobs =
         {
@@ -685,11 +781,15 @@ namespace ThirtyNights
             bool Free(int i) => Map.On(i) && i != S.node && !S.safes.Contains(i) && !S.qnodes.Contains(i) && i != S.jobNode && !S.hunters.Any(h => h.at == i) && PersonAt(i) == null && SceneAt(i) == null;
             if (S.night >= 2)
             {
-                var c = Enumerable.Range(0, Map.nodes.Length).Where(i => Free(i) && d[i] >= 2 && d[i] <= 5).OrderBy(_ => rng.Next()).ToList();
+                // 二选一：第二件事放在第一件的反方向，奖励也不同类，一晚只来得及做一件
+                int a = JobNode;
+                var c = Enumerable.Range(0, Map.nodes.Length).Where(i => Free(i) && d[i] >= 2 && d[i] <= 5)
+                    .OrderByDescending(i => a >= 0 ? Dist(i, a) + rng.NextDouble() * 1.5 : rng.NextDouble()).ToList();
                 if (c.Count > 0)
                 {
-                    var g = GenericJobs[rng.Next(GenericJobs.Length)];
-                    S.sideNode = c[0]; S.sideText = string.Format(g.text, Map.Node(c[0]).name); S.sideReward = g.reward;
+                    string avoid = !string.IsNullOrEmpty(S.jobScene) ? "trust" : Cat(S.jobReward);
+                    var t = MakeTask(c[0], avoid, false);
+                    S.sideNode = c[0]; S.sideText = t.text; S.sideReward = t.reward; S.sideKind = t.kind; S.sideLimit = t.limit;
                 }
             }
             if (S.night >= 3 && Map.id != "johor")
@@ -750,7 +850,7 @@ namespace ThirtyNights
 
         void PickJob()
         {
-            S.jobDone = false; S.jobScene = ""; S.jobNode = -1; S.jobMap = S.map; S.jobText = ""; S.jobReward = "";
+            S.jobDone = false; S.jobScene = ""; S.jobNode = -1; S.jobMap = S.map; S.jobText = ""; S.jobReward = ""; S.jobKind = ""; S.jobLimit = 0; S.jobSkip = false; S.escortAt = -1; S.escortOf = "";
             var here = AvailableScenes().Where(sc => sc.map == S.map).OrderBy(sc => sc.node == S.node ? 0 : 1).ThenBy(sc => sc.nightMax).FirstOrDefault();
             if (here != null) { S.jobScene = here.id; S.jobNode = here.node; S.jobText = $"去{here.place}找{here.who}"; S.jobReward = "剧情 · 鬼化 -3"; return; }
             var far = S.map == "kl" ? AvailableScenes().Where(sc => sc.map != "kl").OrderBy(sc => sc.nightMax).FirstOrDefault() : null;
@@ -765,14 +865,15 @@ namespace ThirtyNights
                                                                          && !S.hunters.Any(h => h.at == i) && SceneAt(i) == null).ToList();
             if (cands.Count == 0) return;
             int node = cands[rng.Next(cands.Count)];
-            var g = GenericJobs[rng.Next(GenericJobs.Length)];
-            S.jobNode = node; S.jobText = string.Format(g.text, Map.Node(node).name); S.jobReward = g.reward;
+            var t = MakeTask(node, null, true);
+            S.jobNode = node; S.jobText = t.text; S.jobReward = t.reward; S.jobKind = t.kind; S.jobLimit = t.limit;
         }
 
         void JobDone()
         {
             if (S.jobDone) return;
-            S.jobDone = true;
+            S.jobDone = true; if (S.escortOf == "job") S.escortOf = "";
+            CancelOther(true);
             string sum = string.IsNullOrEmpty(S.jobScene) ? ApplyEffect(S.jobReward) : "";
             Log($"<color=#FFC857>今晚的事办完了。{sum}</color>");
             S.jobReward = "";
@@ -845,7 +946,7 @@ namespace ThirtyNights
             S.steps = 9 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0) + (S.nightType == "siege" ? 2 : 0) + (S.night >= 15 ? 2 : 0);
             S.trail.Clear(); S.nets.Clear(); S.sealedNodes.Clear(); S.gear.Clear(); S.watchAll = false; S.agentBlind = false; S.allyCover = false;
             S.hideMoves = 0; S.doorBonus = 0; S.restHere = -1; S.autoEscape = false; S.noTrap = false; S.fogNight = false; S.revealHidden = false; S.restHeal = false; S.fogStep = false; S.haunts.Clear();
-            S.midnight = false; S.sideDone = false; S.sideNode = -1; S.sideText = ""; S.marketNode = -1;
+            S.midnight = false; S.sideDone = false; S.sideFail = false; S.sideNode = -1; S.sideText = ""; S.sideKind = ""; S.sideLimit = 0; S.marketNode = -1;
             S.eyeNight = false; S.spotted = false; S.safeMoved = false; S.n0ghost = S.ghost; S.n0exp = S.exposure; S.n0frag = S.frags; S.nCatch = 0; S.nGot.Clear();
             bool hurtNow = S.hurt; S.hurt = false;
             S.moves = 0; S.hasKey = false; S.peek = false; S.maskCharges = S.HasCard("mask") ? 1 : 0;
@@ -1117,6 +1218,8 @@ namespace ThirtyNights
             if (h.rest) return h.at;   // 刚冲刺完，喘一口气
             if (h.cast > 0) return h.at;  // 封域小组在布阵
             if (h.type == "agent" && !h.alert && S.hour % 2 == 0) return h.at; // 特别事务署慢慢地搜
+            if (h.post >= 0 && h.alert && Dist(h.at, h.post) >= 3) { h.alert = false; h.sprint = false; h.chase = 0; }   // 看守不会追太远，追出 3 格就回去守着
+            if (h.post >= 0 && !h.alert && h.lured < 0) { if (h.at == h.post) return h.at; h.lured = h.post; h.lureTurns = 1; }   // 看守：守在原地，被引开了还会回来
             var avoid = HunterBlocked(h);
             int target = -1;
             if (h.lured >= 0) target = h.lured;
@@ -1302,11 +1405,14 @@ namespace ThirtyNights
             var n = Map.Node(S.node);
             if (Tutorial) { if (S.tutStep == 0 && S.node == 1) S.tutStep = 1; if (S.tutStep == 3 && S.node == 5) S.tutStep = 4; foreach (var th in S.hunters) th.next = ComputeNext(th); }
             else if (!S.midnight && S.moves >= 4) Midnight();
+            if (!Tutorial) CheckTasks(from);
             if (!S.jobDone && string.IsNullOrEmpty(S.jobScene) && S.jobMap == S.map && S.jobNode == S.node) JobDone();
             if (!S.sideDone && S.sideNode == S.node && !string.IsNullOrEmpty(S.sideText))
             {
                 S.sideDone = true; string sum = ApplyEffect(S.sideReward);
-                Log($"<color=#FFC857>小事办完了。{sum}</color>"); Did();
+                Log($"<color=#FFC857>这件事办完了。{sum}</color>"); Did();
+                if (S.escortOf == "side") S.escortOf = "";
+                CancelOther(false);
             }
             if (S.safes.Contains(S.node))
             {

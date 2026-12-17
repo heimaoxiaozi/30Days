@@ -224,6 +224,8 @@ namespace ThirtyNights
                 string lives = $"<color={AccentHex}>{new string('●', Mathf.Max(0, s.life))}</color>{new string('○', Mathf.Max(0, s.maxLife - s.life))}";
                 hudStats.text = $"生命 {lives}　鬼化 <color=#E8EAEE>{s.ghost}</color>　暴露 <color=#E8EAEE>{s.exposure}</color>　碎片 <color={GoldHex}>{s.frags}</color>" +
                                 (s.phase == "board" && p == null ? $"　步数 <color=#E8EAEE>{s.steps}</color>" : "");
+                string eff = StatEffects(s);
+                if (eff.Length > 0) hudStats.text += $"\n<size=24>{eff}</size>";
             }
 
             bool boardMode = !title && p == null && s != null && s.phase == "board";
@@ -347,12 +349,13 @@ namespace ThirtyNights
             {
                 var jImg = NewImage("Job", boardView, new Color(0.16f, 0.1f, 0.03f, 0.88f)); jImg.sprite = FX.Round; jImg.type = Image.Type.Sliced; jImg.pixelsPerUnitMultiplier = 1.4f;
                 var jr = jImg.rectTransform; jr.anchorMin = new Vector2(0, 1); jr.anchorMax = new Vector2(1, 1); jr.pivot = new Vector2(0.5f, 1);
-                jr.sizeDelta = new Vector2(-48, 72); jr.anchoredPosition = new Vector2(0, -52);
+                int lines = job.Split('\n').Length; float jh = lines >= 3 ? 132 : lines == 2 ? 96 : 72;
+                jr.sizeDelta = new Vector2(-48, jh); jr.anchoredPosition = new Vector2(0, -52);
                 var jol = jImg.gameObject.AddComponent<Outline>(); jol.effectColor = new Color(1f, 0.6f, 0.24f, s.jobDone ? 0.3f : 0.8f); jol.effectDistance = new Vector2(2, -2);
                 var jt = NewText("JobText", jr, 27, Color.white, TextAnchor.MiddleCenter); jt.text = Nb(job); Stretch(jt.rectTransform);
                 jt.rectTransform.offsetMin = new Vector2(16, 0); jt.rectTransform.offsetMax = new Vector2(-16, 0);
                 jt.resizeTextForBestFit = true; jt.resizeTextMinSize = 18; jt.resizeTextMaxSize = 27;
-                bannerY = -134;
+                bannerY = -62 - jh;
             }
             if (banner != null)
             {
@@ -561,6 +564,27 @@ namespace ThirtyNights
         }
 
         /// <summary>操作区的按钮：圆角卡片、左边一个图标章、名字、下面一颗代价小标签。</summary>
+        /// <summary>鬼化、暴露现在有什么影响；快到下一档时提醒。</summary>
+        static string StatEffects(GameState s)
+        {
+            var parts = new List<string>();
+            int g = s.ghost;
+            if (g >= 80) parts.Add("<color=#FF4D5A>鬼化≥80：月圆只剩厉鬼结局，到 100 当场化鬼</color>");
+            else if (g >= 60) parts.Add($"<color=#FF8A8A>鬼化≥60：有些选项锁住{(g >= 72 ? " · 到 80 月圆只剩厉鬼" : "")}</color>");
+            else if (g >= 50) parts.Add($"<color=#FF8A8A>鬼化≥50：雷达车（20 夜起）甩不掉你{(g >= 54 ? " · 到 60 有些选项会锁" : "")}</color>");
+            else if (g >= 42) parts.Add("<color=#FFB86B>鬼化到 50：雷达车（20 夜起）会甩不掉你</color>");
+            int e = s.exposure;
+            if (e >= 100) parts.Add("<color=#FF4D5A>暴露满了：全城封锁</color>");
+            else
+            {
+                int n = e / 30, next = (n + 1) * 30;
+                string t = n > 0 ? $"暴露：每晚多 {n} 个猎人" : "";
+                if (next - e <= 8) t += (t.Length > 0 ? " · " : "") + (next >= 100 ? $"再 {next - e} 就全城封锁" : $"再 {next - e} 多一个猎人");
+                if (t.Length > 0) parts.Add($"<color={(n >= 2 || next - e <= 8 ? "#FF8A8A" : "#FFB86B")}>{t}</color>");
+            }
+            return string.Join("　", parts);
+        }
+
         void DockRow(Transform parent, List<Choice> items, float h)
         {
             var rowGo = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
@@ -731,8 +755,9 @@ namespace ThirtyNights
             else if (castH != null) { extra = $"布阵 {castH.cast}"; dot = "#C9A0FF"; }
             else if (s.sealedNodes.Contains(i)) { extra = "符阵封住"; dot = "#C9A0FF"; }
             else if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
-            else if (i == gm.JobNode) { extra = s.jobMap != s.map ? "坐夜车" : "今晚的事"; dot = "#FF9A3C"; }
-            else if (i == s.sideNode && !s.sideDone && !string.IsNullOrEmpty(s.sideText)) { extra = "小事"; dot = "#FFB86B"; }
+            else if (i == gm.JobNode) { string tg = gm.TaskTag(s.jobKind); extra = s.jobMap != s.map ? "坐夜车" : (gm.TwoTasks ? "①" : "今晚的事") + (tg.Length > 0 ? " " + tg : ""); dot = "#FF9A3C"; }
+            else if (i == s.sideNode && !s.sideDone && !string.IsNullOrEmpty(s.sideText)) { string tg = gm.TaskTag(s.sideKind); extra = (gm.TwoTasks ? "②" : "今晚的事") + (tg.Length > 0 ? " " + tg : ""); dot = "#FF9A3C"; }
+            else if (i == gm.EscortAt) { extra = "跟着你的人"; dot = "#99E6FF"; }
             else if (i == s.marketNode && !s.Has($"roam{s.night}")) { extra = "流动黑市"; dot = "#C9A0FF"; }
             else if (s.qnodes.Contains(i)) { var k = gm.QKind(i); extra = k == "letter" ? (gm.LetterFrom() ?? "有人找你") : GameManager.QName(k); dot = k == "shoe" ? "#73FF80" : k == "key" ? "#FFD140" : k == "mask" ? "#EAF2FF" : k == "eye" ? "#59E6FF" : "#FF8CBF"; }
             else if (s.safes.Contains(i)) { bool op = gm.DoorOpen(i); extra = s.nightType == "timed" && !s.hasKey ? (op ? $"第 {gm.TimedClose} 步前要进门" : "门锁上了") : op ? (s.hasKey ? "有钥匙，能进" : "门开了") : DoorText(i); dot = op ? "#4DFF80" : "#FF4D5A"; }

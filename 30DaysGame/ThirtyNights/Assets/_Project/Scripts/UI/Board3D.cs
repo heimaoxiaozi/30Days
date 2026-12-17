@@ -548,7 +548,7 @@ namespace ThirtyNights
                 string who = gm.PersonAt(i);
                 if (who != null && gm.SceneAt(i) != null)
                     pulses.Add((Glow(dynRoot, p + new Vector3(0.42f, 0.12f, 0.18f), 1.1f, new Color(1f, 0.55f, 0.75f, 0.75f)), i * 0.4f));
-                if (i == gm.JobNode && who == null) Lantern(dynRoot, p);
+                if ((i == gm.JobNode || (i == s.sideNode && !s.sideDone && !string.IsNullOrEmpty(s.sideText))) && who == null) Lantern(dynRoot, p);
                 if (s.qnodes.Contains(i))
                 {
                     // 浮在空中、慢慢转的金色问号（用小方块拼）
@@ -632,6 +632,8 @@ namespace ThirtyNights
                 string who = gm.PersonAt(i); if (who == null) continue;
                 SetPawn("npc" + who, pts[i] + new Vector3(0.42f, 0, 0.18f), new Color(1f, 0.6f, 0.78f), 1.4f, alive, false, null, false, NpcModel(who));
             }
+            // 护送：跟在你后面一步的人
+            if (gm.EscortAt >= 0 && gm.EscortAt < pts.Length) SetPawn("escort", pts[gm.EscortAt] + new Vector3(-0.38f, 0, -0.2f), new Color(0.6f, 0.9f, 1f), 1.3f, alive, false, null, false, "character-female-b");
             foreach (var k in pawns.Keys.ToList()) if (!alive.Contains(k)) { Destroy(pawns[k].gameObject); pawns.Remove(k); pawnTarget.Remove(k); }
             if (snap) foreach (var kv in pawns) kv.Value.localPosition = pawnTarget[kv.Key];
             if (snap && pawns.TryGetValue("me", out var meT)) YouMarker(meT);
