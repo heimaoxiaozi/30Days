@@ -414,8 +414,10 @@ namespace ThirtyNights
         /// <summary>把模型缩放到指定高度，脚底贴地。</summary>
         static void FitHeight(GameObject go, float h)
         {
+            // LocalBounds 是模型自己的坐标（不含它本身的缩放）：直接设成绝对缩放，不能乘上原本的（FBX 常带 100 倍）
             var b = LocalBounds(go.transform); if (b.size.y < 0.0001f) return;
-            go.transform.localScale *= h / b.size.y;
+            float k = h / b.size.y; var ls = go.transform.localScale;
+            go.transform.localScale = new Vector3(Mathf.Sign(ls.x) * k, Mathf.Sign(ls.y) * k, Mathf.Sign(ls.z) * k);
         }
         /// <summary>拿在手上的枪（Quaternius Gun Pack）：最长的那一边朝前，缩到指定长度。</summary>
         void HoldGun(Transform hand, string name, float length, Vector3 lp)
