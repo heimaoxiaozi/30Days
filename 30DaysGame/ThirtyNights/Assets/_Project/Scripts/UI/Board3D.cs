@@ -21,6 +21,10 @@ namespace ThirtyNights
         static Texture2D glowTex, ringTex, windowTex, groundTex, shadowTex;
         static Texture2D smokeBlack, smokeWhite;
         static Texture2D SmokeBlack => smokeBlack != null ? smokeBlack : (smokeBlack = Resources.Load<Texture2D>("FX/blackSmoke05")) ?? glowTex;
+        static Texture2D fwSpark, fwFlash, fwTrail;
+        static Texture2D FwSpark => fwSpark != null ? fwSpark : (fwSpark = Resources.Load<Texture2D>("FX/fw_spark")) ?? glowTex;
+        static Texture2D FwFlash => fwFlash != null ? fwFlash : (fwFlash = Resources.Load<Texture2D>("FX/fw_flash")) ?? glowTex;
+        static Texture2D FwTrail => fwTrail != null ? fwTrail : (fwTrail = Resources.Load<Texture2D>("FX/fw_trail")) ?? glowTex;
         static Texture2D SmokeWhite => smokeWhite != null ? smokeWhite : (smokeWhite = Resources.Load<Texture2D>("FX/whitePuff05")) ?? glowTex;
         /// <summary>样图开关：网址带 ?clean 时用减法版画面（背景压暗、少光点、只有能走的路会亮）。</summary>
         public static bool Clean;
@@ -992,25 +996,40 @@ namespace ThirtyNights
             {
                 if (Time.time > nextBurst)
                 {
-                    nextBurst = Time.time + 0.7f + UnityEngine.Random.value * 0.8f;
+                    nextBurst = Time.time + 0.9f + UnityEngine.Random.value * 1.1f;
                     var cols = new[] { new Color(1f, 0.3f, 0.4f, 0.8f), new Color(0.4f, 0.8f, 1f, 0.8f), new Color(1f, 0.85f, 0.3f, 0.8f), new Color(0.6f, 1f, 0.5f, 0.8f) };
                     var pos = new Vector3((UnityEngine.Random.value - 0.5f) * Scale, 4f + UnityEngine.Random.value * 2f, (UnityEngine.Random.value - 0.2f) * Scale * 0.8f);
-                    // 烟花：一团火星往四面散开再落下，不再是一个会被看成“范围圈”的大光环
+                    // 烟花（Kenney Particle Pack）：先一道光从地上升起，到顶闪一下，再炸开一圈星星往下落
                     var g = new GameObject("Firework").transform; g.SetParent(fxRoot, false); g.localPosition = pos;
-                    var col = cols[UnityEngine.Random.Range(0, cols.Length)];
-                    for (int k = 0; k < 14; k++) Glow(g, Vector3.zero, 0.22f, col, glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                    var col = cols[UnityEngine.Random.Range(0, cols.Length)]; col.a = 1f;
+                    Glow(g, Vector3.zero, 0.5f, Color.Lerp(col, Color.white, 0.5f), FwTrail, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                    Glow(g, Vector3.zero, 1.6f, Color.Lerp(col, Color.white, 0.6f), FwFlash, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                    for (int k = 0; k < 18; k++) Glow(g, Vector3.zero, 0.35f, k % 4 == 0 ? Color.white : col, FwSpark, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
                     bursts.Add((g, Time.time));
                 }
                 for (int i = bursts.Count - 1; i >= 0; i--)
                 {
                     var (tr, t0) = bursts[i]; float a = Time.time - t0;
-                    if (tr == null || a > 1.4f) { if (tr != null) Destroy(tr.gameObject); bursts.RemoveAt(i); continue; }
-                    float rad = 1.6f * (1f - Mathf.Pow(1f - Mathf.Min(1f, a / 0.8f), 2f)), fade = a < 0.9f ? 1f : Mathf.Max(0f, (1.4f - a) / 0.5f);
-                    for (int k = 0; k < tr.childCount; k++)
+                    if (tr == null || a > 2.3f) { if (tr != null) Destroy(tr.gameObject); bursts.RemoveAt(i); continue; }
+                    const float rise = 0.6f; float t2 = a - rise;
+                    var trail = tr.GetChild(0); var flash = tr.GetChild(1);
+                    if (t2 < 0f)
                     {
-                        float ang = k * Mathf.PI * 2f / tr.childCount, tilt = (k % 3 - 1) * 0.6f;
-                        var c = tr.GetChild(k); c.localPosition = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang) * 0.7f + tilt * 0.3f, Mathf.Sin(ang) * 0.5f) * rad + Vector3.down * (a * a * 0.6f);
-                        c.localScale = Vector3.one * 0.22f * fade;
+                        trail.localPosition = Vector3.down * (3.5f * (1f - a / rise)); trail.localScale = new Vector3(0.25f, 1.1f, 1f);
+                        flash.localScale = Vector3.zero;
+                        for (int k = 2; k < tr.childCount; k++) tr.GetChild(k).localScale = Vector3.zero;
+                        continue;
+                    }
+                    trail.localScale = Vector3.zero;
+                    flash.localScale = Vector3.one * (t2 < 0.12f ? t2 / 0.12f * 2.2f : Mathf.Max(0f, 2.2f * (1f - (t2 - 0.12f) / 0.35f)));
+                    float rad = 1.7f * (1f - Mathf.Pow(1f - Mathf.Min(1f, t2 / 0.7f), 2f)), fade = t2 < 1.0f ? 1f : Mathf.Max(0f, (1.7f - t2) / 0.7f);
+                    int n = tr.childCount - 2;
+                    for (int k = 0; k < n; k++)
+                    {
+                        float ang = k * Mathf.PI * 2f / n, el = ((k * 7) % 5 - 2) * 0.35f;
+                        var dir = new Vector3(Mathf.Cos(ang) * Mathf.Cos(el), Mathf.Sin(el) + Mathf.Sin(ang) * 0.5f, Mathf.Sin(ang) * Mathf.Cos(el) * 0.6f);
+                        var c = tr.GetChild(k + 2); c.localPosition = dir * rad + Vector3.down * (t2 * t2 * 0.7f);
+                        c.localScale = Vector3.one * 0.38f * fade * (0.8f + 0.2f * Mathf.Sin(Time.time * 25f + k));
                     }
                 }
             }

@@ -54,6 +54,8 @@ namespace ThirtyNights
         public string jobText = "", jobReward = "", jobMap = "", jobScene = "";
         public int jobNode = -1;
         public bool jobDone, didSomething, alertStart;
+        // 剧情选项留到今晚棋盘的效果
+        public int tnHunt, tnDoor; public bool tnQuiet, tnNear, tnTraps;
         public int lastSafe = -1; public string lastSafeMap = "";
         public List<string> seenTonight = new List<string>();
 

@@ -470,7 +470,7 @@ namespace ThirtyNights
                         var r = new Page { Title = $"第 {S.night} 夜", Body = cc.result + (sum.Length > 0 ? $"\n\n<color=#8B93A3>{sum}</color>" : "") };
                         r.Choices.Add(new Choice("出门", BeginBoard));
                         Show(r);
-                    }, NeedText(cc.need)) { Enabled = Cond(cc.need) });
+                    }, ChoiceSub(cc.need, cc.effect)) { Enabled = Cond(cc.need) });
                 }
             else
             {
@@ -492,7 +492,10 @@ namespace ThirtyNights
                 var e = raw.Trim(); if (e.Length == 0) continue;
                 if (e.StartsWith("flag:")) { S.Flag(e.Substring(5)); continue; }
                 if (e.StartsWith("card:")) { var id = e.Substring(5); if (GainCard(id)) sum.Add($"获得道具「{GameData.Card(id).name}」"); continue; }
-                if (e == "alert") { S.alertStart = true; continue; }
+                if (e == "alert") { S.alertStart = true; sum.Add("今晚：一出门就被盯上"); continue; }
+                if (e == "quiet") { S.tnQuiet = true; sum.Add("今晚：出门时没人发现你"); continue; }
+                if (e == "near") { S.tnNear = true; sum.Add("今晚：安全屋近一点"); continue; }
+                if (e == "traps") { S.tnTraps = true; sum.Add("今晚：看得见所有陷阱"); continue; }
                 if (e == "losecard")
                 {
                     var lost = S.cards.LastOrDefault(x => x != "decoy" && x != "glimpse" && x != "mask");
@@ -503,6 +506,8 @@ namespace ThirtyNights
                 string k = m.Groups[1].Value; int v = int.Parse(m.Groups[2].Value);
                 switch (k)
                 {
+                    case "hunt": S.tnHunt += v; sum.Add(v < 0 ? "今晚：少一个猎人" : "今晚：多一个猎人"); break;
+                    case "door": S.tnDoor += -v; sum.Add($"今晚：门早 {-v} 步开"); break;
                     case "frag": S.frags += v; sum.Add($"契约碎片 {v:+#;-#}"); break;
                     case "ghost": AddGhost(v); sum.Add($"鬼化 {v:+#;-#}"); break;
                     case "exposure": AddExposure(v); sum.Add($"暴露 {v:+#;-#}"); break;
@@ -567,6 +572,47 @@ namespace ThirtyNights
             string k = m.Groups[1].Value; int v = int.Parse(m.Groups[3].Value);
             int x = k == "frag" ? S.frags : k == "cards" ? S.cards.Count : k == "ghost" ? S.ghost : k == "exposure" ? S.exposure : k == "life" ? S.life : S.Intimacy(k);
             switch (m.Groups[2].Value) { case ">=": return x >= v; case "<=": return x <= v; case ">": return x > v; case "<": return x < v; default: return x == v; }
+        }
+
+        /// <summary>按钮上的小提示：只说方向，不写数字。</summary>
+        static string HintText(string eff)
+        {
+            if (string.IsNullOrEmpty(eff)) return null;
+            var good = new List<string>(); var bad = new List<string>();
+            foreach (var raw in eff.Split(';'))
+            {
+                var e = raw.Trim(); if (e.Length == 0 || e.StartsWith("flag:")) continue;
+                if (e.StartsWith("card:")) { good.Add("拿到东西"); continue; }
+                switch (e)
+                {
+                    case "losecard": bad.Add("失去一样东西"); continue;
+                    case "alert": bad.Add("一出门就被盯上"); continue;
+                    case "quiet": good.Add("出门没人发现"); continue;
+                    case "near": good.Add("安全屋更近"); continue;
+                    case "traps": good.Add("看得见陷阱"); continue;
+                }
+                var m = Regex.Match(e, @"^(.+?)([+-]\d+)$"); if (!m.Success) continue;
+                string k = m.Groups[1].Value; bool up = m.Groups[2].Value[0] == '+';
+                switch (k)
+                {
+                    case "frag": (up ? good : bad).Add(up ? "契约碎片" : "花掉碎片"); break;
+                    case "ghost": (up ? bad : good).Add(up ? "鬼气变重" : "鬼气变淡"); break;
+                    case "exposure": (up ? bad : good).Add(up ? "暴露行踪" : "风声变小"); break;
+                    case "life": good.Add("恢复体力"); break;
+                    case "hunt": (up ? bad : good).Add(up ? "今晚猎人更多" : "今晚少一个猎人"); break;
+                    case "door": good.Add("今晚门早开"); break;
+                    default: (up ? good : bad).Add(up ? $"{k}会记得" : $"{k}会疏远"); break;
+                }
+            }
+            var parts = new List<string>();
+            if (good.Count > 0) parts.Add("<color=#7FD9A8>【收获】" + string.Join("、", good.Distinct()) + "</color>");
+            if (bad.Count > 0) parts.Add("<color=#FF8A8A>【风险】" + string.Join("、", bad.Distinct()) + "</color>");
+            return parts.Count == 0 ? null : string.Join("  ", parts);
+        }
+        static string ChoiceSub(string need, string eff)
+        {
+            string a = NeedText(need), b = HintText(eff);
+            return a == null ? b : b == null ? a : a + "  " + b;
         }
 
         static string NeedText(string need)
@@ -764,7 +810,7 @@ namespace ThirtyNights
                         Body = cc.result + (sum.Length > 0 ? $"\n\n<color=#8B93A3>{sum}</color>" : "") + "\n\n<color=#8B93A3>你们说话的时候，猎人没有动。</color>" };
                     r.Choices.Add(new Choice("继续", () => { Current = null; if (CheckGhost()) return; then(); }));
                     Show(r);
-                }, NeedText(cc.need)) { Enabled = Cond(cc.need) });
+                }, ChoiceSub(cc.need, cc.effect)) { Enabled = Cond(cc.need) });
             }
             Show(p);
         }
@@ -806,6 +852,7 @@ namespace ThirtyNights
             S.hour = 21; S.eye = false; S.usedCards.Clear(); S.blocked = -1; S.decoy = -1; S.decoyTurns = 0;
             S.touchCharge = false; S.glimpseTraps = false; S.hearing = false; S.sight = false; S.touch = false; S.teleport = false; S.pendingCard = "";
             S.log.Clear(); S.cut.Clear(); S.seenTonight.Clear(); S.didSomething = false; S.maskUsed = false;
+            S.doorBonus += S.tnDoor; if (S.tnTraps) S.glimpseTraps = true;
             if (hurtNow) Log("<color=#FF3B4E>昨晚的伤还在痛。今晚少走 1 步。</color>");
             if (S.night == 1) Log("第一夜：走到紫色的安全屋，门开了就进去。看着红色、灰色的箭头，别和猎人撞在一起。");
             if (S.night == 2) Log("今晚开始可以开「鬼眼」。站在任何地方都可以「搜一搜」，可是会发出声音。");
@@ -817,7 +864,7 @@ namespace ThirtyNights
                 var dist = Bfs(S.node, null);
                 // 安全屋：离你至少两格
                 int act = ActiveCount;
-                int far = (act >= 10 ? 3 : 2) + (S.night >= 15 ? 1 : 0);   // 越到后面，安全屋越远
+                int far = Mathf.Max(2, (act >= 10 ? 3 : 2) + (S.night >= 15 ? 1 : 0) - (S.tnNear ? 1 : 0));   // 越到后面，安全屋越远；剧情选项可以近一点
                 // 只有一间时：放在 far 到 far+1 步、至少有两条路能到的地方（不会被一个猎人堵死）
                 var cands = m.safeCandidates.Where(i => i != S.node && dist[i] >= far && m.Adj(i).Count() >= 2).OrderBy(i => (dist[i] <= far + 1 ? 0 : 1) + rng.NextDouble()).ToList();
                 if (cands.Count < 2) cands.AddRange(Enumerable.Range(0, m.nodes.Length).Where(i => dist[i] >= far && !cands.Contains(i)).OrderBy(_ => rng.Next()));
@@ -847,6 +894,7 @@ namespace ThirtyNights
                 if (m.id == "kl") count++;   // 吉隆坡地图大、夜长：多一个猎人
                 if (m.id == "kl" && act >= 18 && S.night >= 25) count++;
                 if (m.id == "kl" && S.night >= 20) count = Mathf.Max(count, 2);   // 后期再怎么改条文，也至少两个猎人    // 最后几夜，地图最大，猎人也多一个
+                count += S.tnHunt;   // 剧情选项：多一个 / 少一个
                 count = Mathf.Clamp(count, 1, Mathf.Min(Lockdown ? 8 : 7, act - 4));
                 // 上半夜人少；午夜转折时再来几个
                 S.reinforce = Lockdown || S.night <= 1 ? 0 : Mathf.Min(count - 1, 1 + S.night / 10);
@@ -885,7 +933,7 @@ namespace ThirtyNights
                 if (sp >= 0) { S.hunters.Add(new Hunter { type = "aqi", name = "阿七", at = sp, alert = true }); Log("<color=#FF9A3C>阿七今晚也出来了。他知道你在哪。</color>"); }
             }
             if (Lockdown || S.alertStart) foreach (var h in S.hunters) h.alert = true;
-            else if (S.weather == "fireworks") foreach (var h in S.hunters) if (!h.nemesis) h.alert = false;
+            else if (S.weather == "fireworks" || S.tnQuiet) foreach (var h in S.hunters) if (!h.nemesis) h.alert = false;
             foreach (var h in S.hunters) h.next = ComputeNext(h);
             S.lostTrack = false;
             RollQKinds();
@@ -899,7 +947,7 @@ namespace ThirtyNights
             if (S.Has("线人") && S.hunters.Count > 0) Log($"<color=#8FB8FF>线人发来短信：今晚有 {S.hunters.Count} 个人在找你——{string.Join("、", S.hunters.Select(x => x.name).Distinct())}。</color>");
             if (Lockdown) Log("<color=#FF3B4E>全城封锁。所有猎人都知道你在哪。</color>");
             else if (S.alertStart) Log("<color=#FF3B4E>你的定位被发出去了。所有猎人都知道你在哪。</color>");
-            S.alertStart = false;
+            S.alertStart = false; S.tnHunt = 0; S.tnDoor = 0; S.tnQuiet = false; S.tnNear = false; S.tnTraps = false;
             foreach (var n in S.cityNews) Log($"<color=#8FB8FF>{n}</color>");
             if (!string.IsNullOrEmpty(S.jobText)) Log($"<color=#FFC857>今晚：{S.jobText}</color>");
             if (!string.IsNullOrEmpty(S.sideText)) Log($"<color=#FFC857>小事：{S.sideText}</color>");
