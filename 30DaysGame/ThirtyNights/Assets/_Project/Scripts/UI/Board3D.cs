@@ -354,7 +354,7 @@ namespace ThirtyNights
             if (pf == null) return null;
             if (!texCache.TryGetValue(folder, out var cityTex)) { cityTex = Resources.Load<Texture2D>("Models/" + folder + "/Textures/colormap"); texCache[folder] = cityTex; }
             var go = Instantiate(pf, parent); SetLayer(go);
-            go.transform.localPosition = pos; go.transform.localRotation = rot;
+            go.transform.localPosition = pos; go.transform.localRotation = folder == "Street" ? rot * pf.transform.localRotation : rot;   // Quaternius 的 FBX 靠自带的旋转站起来
             go.transform.localScale = Vector3.Scale(go.transform.localScale, scale);
             var mpb = new MaterialPropertyBlock();
             mpb.SetColor("_BaseColor", tint); mpb.SetColor("_Color", tint);
@@ -411,13 +411,31 @@ namespace ThirtyNights
             }
             return b;
         }
-        /// <summary>把模型缩放到指定高度，脚底贴地。</summary>
+        /// <summary>把模型缩放到指定高度，脚底贴地（在父物体的坐标里量，模型自带的旋转、缩放都算进去）。</summary>
         static void FitHeight(GameObject go, float h)
         {
-            // LocalBounds 是模型自己的坐标（不含它本身的缩放）：直接设成绝对缩放，不能乘上原本的（FBX 常带 100 倍）
-            var b = LocalBounds(go.transform); if (b.size.y < 0.0001f) return;
-            float k = h / b.size.y; var ls = go.transform.localScale;
-            go.transform.localScale = new Vector3(Mathf.Sign(ls.x) * k, Mathf.Sign(ls.y) * k, Mathf.Sign(ls.z) * k);
+            var t = go.transform; var space = t.parent;
+            var b = BoundsIn(t, space); if (b.size.y < 0.0001f) return;
+            t.localScale *= h / b.size.y;
+            b = BoundsIn(t, space);
+            t.localPosition += new Vector3(0, t.localPosition.y - b.min.y, 0);
+        }
+        static Bounds BoundsIn(Transform root, Transform space)
+        {
+            bool any = false; var b = new Bounds();
+            var w2l = space != null ? space.worldToLocalMatrix : Matrix4x4.identity;
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                var mb = mf.sharedMesh.bounds; var mx = w2l * mf.transform.localToWorldMatrix;
+                for (int k = 0; k < 8; k++)
+                {
+                    var c = mb.center + Vector3.Scale(mb.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
+                    var w = mx.MultiplyPoint3x4(c);
+                    if (!any) { b = new Bounds(w, Vector3.zero); any = true; } else b.Encapsulate(w);
+                }
+            }
+            return b;
         }
         /// <summary>拿在手上的枪（Quaternius Gun Pack）：最长的那一边朝前，缩到指定长度。</summary>
         void HoldGun(Transform hand, string name, float length, Vector3 lp)
