@@ -143,7 +143,7 @@ namespace ThirtyNights
             if (S.night >= 3 && rng.Next(100) < 35)
             {
                 int w = rng.Next(3);
-                if (w == 0) { S.weather = "rain"; S.cityNews.Add("暴雨：雨声盖过了脚步声。猎人比较难发现你，开鬼眼也比较便宜。"); }
+                if (w == 0) { S.weather = "rain"; S.cityNews.Add("暴雨：雨声盖过了脚步声。猎人比较难发现你，。"); }
                 else if (w == 1) { S.weather = "blackout"; S.cityNews.Add("停电：半个城市黑了。今晚少一间安全屋。"); }
                 else { S.weather = "fireworks"; S.cityNews.Add("烟花：国足赢球，满城放烟花。猎人一开始都分了心，不知道你在哪。"); }
             }
@@ -201,7 +201,7 @@ namespace ThirtyNights
         {
             var l = new List<string>();
             if (Deaf) l.Add($"听觉失去：还有 {S.deafTo - S.night + 1} 夜（箭头一真一假）");
-            if (Blind) l.Add($"视觉失去：还有 {S.blindTo - S.night + 1} 夜（只看得到 2 格，不能开鬼眼）");
+            if (Blind) l.Add($"视觉失去：还有 {S.blindTo - S.night + 1} 夜（只看得到 2 格）");
             if (Numb) l.Add($"触觉失去：还有 {S.numbTo - S.night + 1} 夜（不能偷袭，被抓只能屏息）");
             return l.Count == 0 ? null : string.Join("\n", l);
         }
@@ -376,7 +376,7 @@ namespace ThirtyNights
             ("拿东西", "问号点、搜一搜、小事、流动黑市、苏棠和陈砚那里，都能拿到碎片、口罩、药、钥匙。搜一搜会发出声音，附近的猎人会过来看。"),
             ("扑倒猎人", "从背后走到没发现你的猎人身上，可以扑倒他：你能再走 2 步他都不会动，还可能抢到碎片或装备。正面撞上就会被抓。"),
             ("被抓", "被抓时可以捏碎一片碎片、或甩掉口罩挣脱；不然就玩屏息小游戏，失败生命 -1。"),
-            ("鬼眼、献祭、鬼化", "鬼眼看得见藏起来的猎人和陷阱；献祭感官换今晚的强力效果，之后 3 夜要付代价。用鬼力会让鬼化上升，鬼化满了就变成厉鬼。"),
+            ("阴视、献祭、鬼化", "阴视每晚一次，看得见藏起来的猎人和整晚的陷阱；献祭感官换今晚的强力效果，之后 3 夜要付代价。用鬼力会让鬼化上升，鬼化满了就变成厉鬼。"),
             ("权柄", "在安全屋的规约屋三选一拿权柄：付 1 片碎片，或者鬼化 +10。一局最多去 8 次，要想清楚拿什么。每晚最多带 3 样出门。很多权柄要站在对的地方（神龛、五脚基、巴刹……）才能用。两个配方权柄都有，可以融合。"),
             ("甩掉猎人", "追你的猎人连追 3 步会冲刺，越追越近。离他 4 格以上连续 2 步，他就会跟丢你。在巴刹、水边可以「掀翻摊子」：3 格内的猎人全被吸过去、也跟丢你，可是会发出很大的动静。"),
             ("求援", "苏棠、陈砚的信任到 4 以上，可以打电话求援（每晚一通，信任 -1）：苏棠帮你盯着全城的猎人，陈砚把特别事务署的人调走。"),
@@ -1024,7 +1024,7 @@ namespace ThirtyNights
             { "radar", "<b>鬼气雷达车</b>（第 20 夜起，特别事务署收容科）\n一辆白色厢型车，一次开 2 格。你的鬼化到 50 以上，它一直知道你在哪。它只能走大路：五脚基老街和树林它进不去。\n\n<color=#7FD9A8>对策：鬼化压在 50 以下；躲进五脚基老街、树林。偷袭它可以抢到探测仪。</color>" },
             { "sealer", "<b>封域小组</b>（第 20 夜起，特别事务署收容科）\n他们会走到你回安全屋的路上，花 2 步布下符阵。布好以后，那个地点今晚你进不去。\n\n<color=#7FD9A8>对策：看到「布阵」标签，趁他还没布完去偷袭他，阵就破了，还能抢到符阵残片。或者早点绕路。</color>" },
             { "aqi", "<b>阿七</b>（排在名单最前面的候选人）\n普通人，可是经验很多：一直知道你在哪，一次走 2 格；路上的「？」会被他先拿走；遇到别的猎人会跟他们打起来。\n\n<color=#7FD9A8>对策：把他引到别的猎人那边，让他们互相纠缠。偷袭他可以抢到探测仪。</color>" },
-            { "compass", "<b>罗盘追魂者</b>（第 15 夜起）\n他的罗盘会指向鬼气：你每次开鬼眼、献祭、用要付鬼化的权柄、捏碎碎片，他都会马上发现你，免费往你那边走 1 步。\n\n<color=#7FD9A8>对策：多用不靠鬼力的东西；站在拿督公神龛旁边，罗盘会乱转。</color>" },
+            { "compass", "<b>罗盘追魂者</b>（第 15 夜起）\n他的罗盘会指向鬼气：你每次献祭、用要付鬼化的权柄、捏碎碎片，他都会马上发现你，免费往你那边走 1 步。\n\n<color=#7FD9A8>对策：多用不靠鬼力的东西；站在拿督公神龛旁边，罗盘会乱转。</color>" },
         };
         bool Immune(Hunter h) => h.type == "sword";
         bool Sniffer(Hunter h) => h.type == "dog";
@@ -1049,7 +1049,7 @@ namespace ThirtyNights
             S.doorBonus += S.tnDoor; if (S.tnTraps) S.glimpseTraps = true;
             if (hurtNow) Log("<color=#FF3B4E>昨晚的伤还在痛。今晚少走 1 步。</color>");
             if (S.night == 1) Log("第一夜：走到紫色的安全屋，门开了就进去。看着红色、灰色的箭头，别和猎人撞在一起。");
-            if (S.night == 2) Log("今晚开始可以开「鬼眼」。站在任何地方都可以「搜一搜」，可是会发出声音。");
+            if (S.night == 2) Log("站在任何地方都可以「搜一搜」，可是会发出声音。「阴视」每晚能用一次，看得见藏起来的猎人和陷阱。");
             if (S.night == 3) Log("今晚开始可以用符、献祭感官、契约碎片。从背后走到没发现你的猎人身上，可以偷袭他。");
 
             for (int tries = 0; tries < 40; tries++)
@@ -1364,12 +1364,12 @@ namespace ThirtyNights
         }
         public bool TrapVisible(int key) => S.cut.Contains(key) || ((S.eye || S.peek || S.glimpseTraps || S.HasCard("copper")) && (!Blind || Mathf.Min(Dist(S.node, key / 100), Dist(S.node, key % 100)) <= 1));
 
-        /// <summary>破煞组就在附近，但你没开鬼眼：只给一点气息。</summary>
+        /// <summary>破煞组就在附近，但你没开阴视：只给一点气息。</summary>
         public string Hint()
         {
             if (S.eye || S.hearing) return null;
             var d = Bfs(S.node, null);
-            if (S.hunters.Any(h => h.alive && h.Hidden && d[h.at] >= 0 && d[h.at] <= 2)) return "附近有一股铜钱和香灰的味道……破煞组在两格以内。";
+            if (S.hunters.Any(h => h.alive && h.Hidden && d[h.at] >= 0 && d[h.at] <= 2)) return "附近有一股铜钱和香灰的味道……破煞组在两格以内。用「阴视」看得到他们。";
             if (Map.id == "pahang" && S.hunters.Any(h => h.alive && !Visible(h) && d[h.at] == 2)) return "雾里有脚步声。";
             return null;
         }
@@ -1394,7 +1394,7 @@ namespace ThirtyNights
                 p.Choices.Add(new Choice(name, () => { Current = null; Sacrifice(kind); }, ok ? what : $"第 {until} 夜才恢复") { Enabled = ok, Style = "sense" });
             }
             Add("hearing", "献出听觉", "今晚看得见所有猎人，连追你的人接下来两步都看得到。\n之后 3 夜：每个猎人都有两个箭头，一真一假；没有「会被抓」的警告。", S.senseHearingUntil);
-            Add("sight", "献出视觉", "马上瞬移到任何地点（安全屋除外），所有猎人追丢你。\n之后 3 夜：只看得到身边 2 格的猎人和陷阱，不能开鬼眼。", S.senseSightUntil);
+            Add("sight", "献出视觉", "马上瞬移到任何地点（安全屋除外），所有猎人追丢你。\n之后 3 夜：只看得到身边 2 格的猎人和陷阱。", S.senseSightUntil);
             Add("touch", "献出触觉", "下一次碰到猎人，他直接倒下，今晚起不来，一定拿到 1 片碎片。\n之后 3 夜：不能偷袭；被抓不能用碎片或口罩挣脱，屏息要多按中 2 次。", S.senseTouchUntil);
             p.Choices.Add(new Choice("算了", () => { Current = null; Push(); }));
             Show(p);

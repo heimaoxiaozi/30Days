@@ -394,9 +394,7 @@ namespace ThirtyNights
 
             // 技能栏：一排墓碑（鬼眼、带着的权柄和道具、抢来的装备、捏碎碎片、献祭）。按一下看说明卡，再按一下使用
             var skills = new List<Skill>();
-            if (s.night >= 2 && !gm.Blind)
-                skills.Add(new Skill { key = "eye", glyph = "眼", name = "鬼眼", col = "red", chip = s.eye ? "开着" : $"鬼化+{(m.id == "melaka" ? 2 : 4)}", ready = !s.eye, reason = s.eye ? "已经开着，走一步就闭上" : null,
-                    desc = "睁开鬼眼：这一步看得见藏起来的猎人（破煞组）和路上的降头陷阱。", detail = $"鬼化 +{(m.id == "melaka" ? 2 : 4)} · 走一步就闭上", act = gm.ToggleEye });
+            // 鬼眼拿掉了：看藏起来的猎人改用「阴视」
             foreach (var id in s.loadout.Concat(s.gear))
             {
                 var c = GameData.Card(id); if (c == null || c.passive) continue;
@@ -607,7 +605,7 @@ namespace ThirtyNights
         static string CardShort(string id) => id switch
         {
             "decoy" => "放纸人，骗走追你的人",
-            "glimpse" => "免费看一眼，看见降头陷阱",
+            "glimpse" => "看见藏起来的猎人，整晚看得见陷阱",
             "seal" => "定住身边的猎人两回合",
             "block" => "封住一个路口",
             "bell" => "摇铃，把猎人引开",
