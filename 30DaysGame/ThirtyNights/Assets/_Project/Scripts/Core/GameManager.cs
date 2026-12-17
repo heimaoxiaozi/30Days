@@ -611,7 +611,7 @@ namespace ThirtyNights
         }
         static string ChoiceSub(string need, string eff)
         {
-            string a = NeedText(need), b = HintText(eff);
+            string a = NeedText(need), b = null;   // 选项的奖励和效果不先写出来：选了之后才告诉玩家
             return a == null ? b : b == null ? a : a + "  " + b;
         }
 
