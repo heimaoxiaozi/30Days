@@ -437,6 +437,9 @@ namespace ThirtyNights
                     desc = who == "苏棠" ? "苏棠帮你盯着店里的监视器：今晚剩下的时间看得到所有猎人，无人机和热成像也找不到你。" : "陈砚发一条假指令：特别事务署和破煞组的人全部被调去远处 3 步，也跟丢你。",
                     detail = $"信任 -1（现在 {s.Intimacy(who)}/10）· 每晚只能打一通电话", act = () => gm.Call(w2) });
             }
+            if (gm.CanRetry)
+                skills.Add(new Skill { key = "retry", glyph = "重", name = "重来", kind = "", col = "grey", chip = "", ready = true,
+                    desc = "回到今晚出门前，重新开始这一夜。", detail = "状态回到出门前 · 猎人、安全屋和今晚的事会重新安排", act = gm.RetryNightMenu });
             if (selSkill != null && !skills.Any(k => k.key == selSkill)) selSkill = null;
             if (skills.Count > 0) StoneBar(dock, skills);
             var sel = skills.FirstOrDefault(k => k.key == selSkill);

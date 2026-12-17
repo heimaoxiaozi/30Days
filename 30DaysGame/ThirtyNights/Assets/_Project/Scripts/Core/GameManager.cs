@@ -656,6 +656,22 @@ namespace ThirtyNights
 
         IEnumerable<SceneDef> AvailableScenes() => GameData.Scenes.Where(sc => !S.Has("scene:" + sc.id) && S.night >= sc.nightMin && S.night <= sc.nightMax
                                                                               && !S.seenTonight.Contains(sc.who) && Cond(sc.need));
+        /// <summary>重来这一夜：回到今晚出门前，棋盘重新随机。</summary>
+        public bool CanRetry => S != null && S.phase == "board" && !Tutorial && !string.IsNullOrEmpty(Memo.nightStart) && Current == null;
+        public void RetryNightMenu()
+        {
+            if (!CanRetry) return;
+            var p = new Page { Title = $"第 {S.night} 夜 · 重来", Body = "回到今晚出门的那一刻。\n\n生命、鬼化、暴露、碎片、道具都回到出门前的样子。猎人、安全屋、陷阱和今晚的事会重新安排，不会跟这一次一样。" };
+            p.Choices.Add(new Choice("重来这一夜", () =>
+            {
+                var snap = JsonUtility.FromJson<GameState>(Memo.nightStart);
+                if (snap == null) { Current = null; Push(); return; }
+                S = snap; Current = null; BeginBoard(); Toast = $"第 {S.night} 夜 · 重新出门"; Push();
+            }));
+            p.Choices.Add(new Choice("继续这一夜", () => { Current = null; Push(); }) { Style = "plain" });
+            Show(p);
+        }
+
         public SceneDef SceneAt(int node) => S == null ? null : AvailableScenes().FirstOrDefault(sc => sc.map == S.map && sc.node == node && !(S.jobSkip && sc.id == S.jobScene));
         IEnumerable<HavenDef> ActiveHavens() => GameData.Havens.Where(h => h.map == S.map && S.Intimacy(h.who) >= h.trust && !(h.who == "苏棠" && S.Has("苏棠出卖")));
         /// <summary>地图上这个地点有谁（给界面画人和名字）。</summary>
@@ -1005,6 +1021,7 @@ namespace ThirtyNights
 
         public void BeginBoard()
         {
+            if (!Tutorial) { S.phase = "board"; Memo.nightStart = JsonUtility.ToJson(S); GameState.SaveMemo(Memo); }   // 记下出门前的状态：可以重来这一夜
             S.phase = "board"; Current = null;
             var m = Map;
             // 一步 = 一小时：21:00 出门，9 步走到 06:00 天亮；第 15 夜起 11 步

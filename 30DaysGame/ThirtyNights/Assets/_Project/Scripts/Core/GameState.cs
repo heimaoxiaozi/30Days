@@ -154,6 +154,7 @@ namespace ThirtyNights
             public int deaths;
             public string nemesisType = ""; public int nemesisLevel;
             public string checkpoint = ""; // 上一个存档点的整局状态
+            public string nightStart = ""; // 今晚出门前的状态（重来这一夜用）
             public List<string> tips = new List<string>();   // 看过的说明卡
             public bool tutDone;
         }
