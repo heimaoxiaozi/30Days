@@ -441,11 +441,11 @@ namespace ThirtyNights
 
             // 下面一排：搜一搜、远行、在门口等 / 躲到天亮
             var row2 = new List<Choice>();
-            if (gm.CanSearch) row2.Add(new Choice("搜一搜", gm.Search, "翻一翻这里，会发出声音") { Style = "plain", Cost = "1 步" });
-            if (gm.CanBang) row2.Add(new Choice(GameData.HasTag(m, s.node, "water") ? "推倒油桶" : "掀翻摊子", gm.Bang, "3 格内的猎人全被吸过来，也跟丢你") { Style = "plain", Cost = "1 步·暴露+5" });
-            if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "坐夜班巴士去别的州") { Cost = "结束今晚" });
-            if (gm.CanWait) row2.Add(new Choice("在门口等", gm.Wait, "等一步，附近的猎人会看到你") { Style = "plain", Cost = "1 步" });
-            else row2.Add(new Choice("躲到天亮", gm.HideHere, "原地过夜，可能被找到") { Style = "plain", Cost = "露宿" });
+            if (gm.CanSearch) row2.Add(new Choice("搜一搜", gm.Search, "会发出声音") { Style = "plain", Cost = "1 步" });
+            if (gm.CanBang) row2.Add(new Choice(GameData.HasTag(m, s.node, "water") ? "推倒油桶" : "掀翻摊子", gm.Bang, "引开附近猎人") { Style = "plain", Cost = "暴露+5" });
+            if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "去别的州") { Cost = "结束今晚" });
+            if (gm.CanWait) row2.Add(new Choice("在门口等", gm.Wait, "等一步，会被看到") { Style = "plain", Cost = "1 步" });
+            else row2.Add(new Choice("躲到天亮", gm.HideHere, "原地过夜") { Style = "plain", Cost = "露宿" });
             DockRow(dock, row2, 124);
 
             var passives = s.loadout.Where(x => GameData.Card(x).passive).Select(x => GameData.Card(x).name).ToList();
@@ -490,7 +490,7 @@ namespace ThirtyNights
             var rowGo = new GameObject("Stones", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             rowGo.transform.SetParent(parent, false);
             rowGo.GetComponent<LayoutElement>().minHeight = 214;
-            var hl = rowGo.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 0; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true; hl.childAlignment = TextAnchor.MiddleCenter;
+            var hl = rowGo.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 0; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = false; hl.childForceExpandHeight = true; hl.childAlignment = TextAnchor.MiddleCenter;   // 墓碑少的时候靠中间排，代价标签贴着墓碑
             float w = Mathf.Min(170f, 1016f / Mathf.Max(1, list.Count));
             foreach (var k in list)
             {
@@ -670,7 +670,7 @@ namespace ThirtyNights
 
             // 中间一组：图标章 + 名字 / 代价
             var group = new GameObject("Content", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
-            group.SetParent(face, false); Stretch(group); group.offsetMin = new Vector2(14, 20); group.offsetMax = new Vector2(-14, -30);
+            group.SetParent(face, false); Stretch(group); bool nb = btnW < 420f && !string.IsNullOrEmpty(c.Cost); group.offsetMin = new Vector2(14, nb ? 12 : 20); group.offsetMax = new Vector2(-14, nb ? -40 : -30);
             var hg = group.GetComponent<HorizontalLayoutGroup>(); hg.childAlignment = TextAnchor.MiddleCenter; hg.spacing = 14; hg.childControlWidth = true; hg.childControlHeight = true; hg.childForceExpandWidth = false; hg.childForceExpandHeight = false;
 
             var badge = NewImage("Seal", group, on ? new Color32(0x28, 0x18, 0x0E, 0xFF) : new Color32(0x18, 0x16, 0x16, 0xFF)); badge.sprite = FX.Circle; badge.raycastTarget = false;
@@ -689,7 +689,7 @@ namespace ThirtyNights
                 Color tc = !on ? new Color32(0x69, 0x60, 0x58, 0xFF) : Color.Lerp(acc, Color.white, 0.3f);
                 string sub = BtnStyle != "" ? (OneLine(c.Label) ?? c.Sub) : c.Sub;
                 if (BtnStyle != "" && (c.Sub.StartsWith("开着") || c.Sub.StartsWith("点地图"))) sub = c.Sub;
-                var tg = NewText("Tag", col, 26, tc, TextAnchor.MiddleLeft); tg.text = sub; tg.horizontalOverflow = HorizontalWrapMode.Wrap; tg.lineSpacing = 1.05f;
+                bool narrow = btnW < 420f; var tg = NewText("Tag", col, narrow ? 24 : 26, tc, TextAnchor.MiddleLeft); tg.text = sub; tg.horizontalOverflow = narrow ? HorizontalWrapMode.Overflow : HorizontalWrapMode.Wrap; tg.lineSpacing = 1.05f;
                 // 按钮扣掉圆形图标（58）、间隔（14）、两边留白，剩下的都给说明文字
                 float avail = Mathf.Max(170f, btnW - 58f - 14f - 70f);
                 wTag = Mathf.Min(tg.preferredWidth + 4f, avail);
