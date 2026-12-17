@@ -643,11 +643,22 @@ namespace ThirtyNights
         {
             if (string.IsNullOrEmpty(eff)) return "";
             var parts = new List<string>();
-            foreach (var e in eff.Split(';'))
+            foreach (var e0 in eff.Split(';'))
             {
-                var m = Regex.Match(e.Trim(), @"^(\w+)([+-]\d+)$"); if (!m.Success) continue;
+                var e = e0.Trim();
+                switch (e)
+                {
+                    case "quiet": parts.Add("下一夜出门没人发现"); continue;
+                    case "traps": parts.Add("下一夜看得见陷阱"); continue;
+                    case "near": parts.Add("下一夜安全屋近一点"); continue;
+                    case "alert": parts.Add("一出门就被盯上"); continue;
+                }
+                if (e.StartsWith("flag:") || e.StartsWith("card:") || e.StartsWith("msg:")) continue;
+                var m = Regex.Match(e, @"^(\w+)([+-]\d+)$"); if (!m.Success) continue;
                 string k = m.Groups[1].Value, v = m.Groups[2].Value;
-                parts.Add((k == "frag" ? "契约碎片 " : k == "ghost" ? "鬼化 " : k == "exposure" ? "暴露 " : k == "life" ? "生命 " : k + " ") + v);
+                if (k == "hunt") { parts.Add(v.StartsWith("-") ? "少一个猎人" : "多一个猎人"); continue; }
+                if (k == "door") { parts.Add("门早开"); continue; }
+                parts.Add((k == "frag" ? "契约碎片 " : k == "ghost" ? "鬼化 " : k == "exposure" ? "暴露 " : k == "life" ? "生命 " : k + "信任 ") + v);
             }
             return string.Join("、", parts);
         }
@@ -684,7 +695,7 @@ namespace ThirtyNights
         public int JobNode => S == null || S.jobDone || string.IsNullOrEmpty(S.jobText) ? -1 : S.jobMap == S.map ? S.jobNode : (S.jobMap != S.map && S.map == "kl" ? Map.station : -1);
         string TaskLine(string text, string reward, string kind)
         {
-            string tag = TaskTag(kind); string r = EffText(reward) is string et && et.Length > 0 ? et : reward;
+            string tag = TaskTag(kind); string r = EffText(reward) is string et && et.Length > 0 ? et : (reward != null && reward.Contains("剧情") ? reward : (reward != null && reward.Contains("flag:") ? "剧情线索" : ""));
             return (tag.Length > 0 ? $"<color=#C9A0FF>[{tag}]</color> " : "") + text + (string.IsNullOrEmpty(r) ? "" : $"｜<color=#FFC857>{r}</color>");
         }
         public bool TwoTasks => S != null && !string.IsNullOrEmpty(S.jobText) && !string.IsNullOrEmpty(S.sideText) && !S.jobDone && !S.sideDone;

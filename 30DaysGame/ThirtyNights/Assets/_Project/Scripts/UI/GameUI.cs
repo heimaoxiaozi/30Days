@@ -857,16 +857,40 @@ namespace ThirtyNights
             var bar = NewImage("Bar", br, new Color32(0x1A, 0x1D, 0x26, 0xFF)); bar.sprite = FX.Round; bar.type = Image.Type.Sliced; bar.pixelsPerUnitMultiplier = 2.4f;
             var barR = bar.rectTransform; barR.anchorMin = new Vector2(0.07f, 0.25f); barR.anchorMax = new Vector2(0.93f, 0.30f); barR.offsetMin = barR.offsetMax = Vector2.zero;
             var bol = bar.gameObject.AddComponent<Outline>(); bol.effectColor = new Color(0.73f, 0.5f, 0.26f, 0.8f); bol.effectDistance = new Vector2(2, -2);
-            var zone = NewImage("Zone", barR, new Color32(0x3F, 0xD0, 0x8A, 0xE6)); zone.sprite = FX.Round; zone.type = Image.Type.Sliced; zone.pixelsPerUnitMultiplier = 2.4f;
+            // 立体感：槽的上沿压一道暗影（凹进去），下沿一道亮边
+            var lip = NewImage("Lip", barR, new Color(1f, 0.85f, 0.6f, 0.18f)); lip.sprite = FX.Round; lip.type = Image.Type.Sliced; lip.pixelsPerUnitMultiplier = 2.4f; lip.raycastTarget = false;
+            var lipR = lip.rectTransform; lipR.anchorMin = new Vector2(0, 0); lipR.anchorMax = new Vector2(1, 0); lipR.pivot = new Vector2(0.5f, 1f); lipR.sizeDelta = new Vector2(-6, 6); lipR.anchoredPosition = new Vector2(0, -2);
+            var inner = NewImage("InnerShadow", barR, new Color(0, 0, 0, 0.55f)); inner.raycastTarget = false;
+            var inR = inner.rectTransform; inR.anchorMin = new Vector2(0, 1); inR.anchorMax = new Vector2(1, 1); inR.pivot = new Vector2(0.5f, 1f); inR.sizeDelta = new Vector2(-14, 14); inR.anchoredPosition = new Vector2(0, -3);
+            var zone = NewImage("Zone", barR, new Color32(0x3F, 0xD0, 0x8A, 0xF2)); zone.sprite = FX.Round; zone.type = Image.Type.Sliced; zone.pixelsPerUnitMultiplier = 2.4f;
+            // 绿色区块：像一颗果冻，上半亮、下半暗
+            var zHi = NewImage("Shine", zone.rectTransform, new Color(1f, 1f, 1f, 0.32f)); zHi.sprite = FX.Round; zHi.type = Image.Type.Sliced; zHi.pixelsPerUnitMultiplier = 3f; zHi.raycastTarget = false;
+            var zhR = zHi.rectTransform; zhR.anchorMin = new Vector2(0.06f, 0.55f); zhR.anchorMax = new Vector2(0.94f, 0.9f); zhR.offsetMin = zhR.offsetMax = Vector2.zero;
+            var zLo = NewImage("Shade", zone.rectTransform, new Color(0f, 0.15f, 0.08f, 0.45f)); zLo.raycastTarget = false;
+            var zlR = zLo.rectTransform; zlR.anchorMin = new Vector2(0, 0); zlR.anchorMax = new Vector2(1, 0.22f); zlR.offsetMin = zlR.offsetMax = Vector2.zero;
+            var zsh = zone.gameObject.AddComponent<Shadow>(); zsh.effectColor = new Color(0, 0, 0, 0.6f); zsh.effectDistance = new Vector2(0, -4);
             var marker = NewImage("Marker", barR, Color.white);
+            var msh = marker.gameObject.AddComponent<Shadow>(); msh.effectColor = new Color(0, 0, 0, 0.7f); msh.effectDistance = new Vector2(4, -4);
             var hint = NewText("Hint", br, 26, TextDim, TextAnchor.MiddleCenter); hint.text = Nb("白线落进绿色的时候按下去。失误越多，他走得越近。");
             var hr2 = hint.rectTransform; hr2.anchorMin = new Vector2(0, 0.305f); hr2.anchorMax = new Vector2(1, 0.345f); hr2.offsetMin = hr2.offsetMax = Vector2.zero;
             // 下面：黑漆按钮
-            var btnImg = NewImage("Press", br, new Color32(0x2A, 0x0E, 0x12, 0xFF)); btnImg.sprite = FX.Round; btnImg.type = Image.Type.Sliced; btnImg.pixelsPerUnitMultiplier = 1.2f;
-            var bR = btnImg.rectTransform; bR.anchorMin = new Vector2(0.16f, 0.04f); bR.anchorMax = new Vector2(0.84f, 0.21f); bR.offsetMin = bR.offsetMax = Vector2.zero;
-            var bbo = btnImg.gameObject.AddComponent<Outline>(); bbo.effectColor = Accent; bbo.effectDistance = new Vector2(3, -3);
+            // 立体按钮：底下一块深色的底座，上面的按钮面按下去会往下沉
+            var holder = new GameObject("PressBtn", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>(); holder.SetParent(br, false);
+            holder.anchorMin = new Vector2(0.16f, 0.03f); holder.anchorMax = new Vector2(0.84f, 0.21f); holder.offsetMin = holder.offsetMax = Vector2.zero;
+            holder.GetComponent<Image>().color = new Color(0, 0, 0, 0.001f);
+            var drop = NewImage("Drop", holder, new Color(0, 0, 0, 0.6f)); drop.sprite = FX.Round; drop.type = Image.Type.Sliced; drop.pixelsPerUnitMultiplier = 1.2f; drop.raycastTarget = false;
+            var dR = drop.rectTransform; Stretch(dR); dR.offsetMin = new Vector2(6, -10); dR.offsetMax = new Vector2(6, -22);
+            var baseImg = NewImage("Base", holder, new Color32(0x4A, 0x08, 0x10, 0xFF)); baseImg.sprite = FX.Round; baseImg.type = Image.Type.Sliced; baseImg.pixelsPerUnitMultiplier = 1.2f; baseImg.raycastTarget = false;
+            var baR = baseImg.rectTransform; Stretch(baR); baR.offsetMin = new Vector2(0, 0); baR.offsetMax = new Vector2(0, -18);
+            var btnImg = NewImage("Face", holder, new Color32(0x8E, 0x1A, 0x24, 0xFF)); btnImg.sprite = FX.Round; btnImg.type = Image.Type.Sliced; btnImg.pixelsPerUnitMultiplier = 1.2f;
+            var bR = btnImg.rectTransform; Stretch(bR); bR.offsetMin = new Vector2(0, 18); bR.offsetMax = Vector2.zero;
+            var bbo = btnImg.gameObject.AddComponent<Outline>(); bbo.effectColor = new Color(1f, 0.45f, 0.45f, 0.55f); bbo.effectDistance = new Vector2(2, -2);
+            var shine = NewImage("Shine", bR, new Color(1f, 0.8f, 0.8f, 0.22f)); shine.sprite = FX.Round; shine.type = Image.Type.Sliced; shine.pixelsPerUnitMultiplier = 1.6f; shine.raycastTarget = false;
+            var shR = shine.rectTransform; shR.anchorMin = new Vector2(0.04f, 0.52f); shR.anchorMax = new Vector2(0.96f, 0.92f); shR.offsetMin = shR.offsetMax = Vector2.zero;
             var bt = NewText("PressText", bR, 56, Color.white, TextAnchor.MiddleCenter); bt.text = "<b>屏 住</b>"; Stretch(bt.rectTransform);
+            var bts = bt.gameObject.AddComponent<Shadow>(); bts.effectColor = new Color(0.2f, 0, 0.02f, 0.9f); bts.effectDistance = new Vector2(0, -4);
             var btn = btnImg.gameObject.AddComponent<Button>(); btn.targetGraphic = btnImg;
+            var pressFx = btnImg.gameObject.AddComponent<Press3D>(); pressFx.face = bR; pressFx.up = 18f; pressFx.down = 5f;
             var pop = NewText("Pop", br, 40, Color.white, TextAnchor.MiddleCenter);
             var popR = pop.rectTransform; popR.anchorMin = new Vector2(0, 0.42f); popR.anchorMax = new Vector2(1, 0.52f); popR.offsetMin = popR.offsetMax = Vector2.zero;
             var popOl = pop.gameObject.AddComponent<Outline>(); popOl.effectColor = new Color(0, 0, 0, 0.9f); popOl.effectDistance = new Vector2(2, -2);
@@ -1022,6 +1046,20 @@ namespace ThirtyNights
     }
 
     /// <summary>屏息：白色的心跳在条上来回跑，落进绿色时按。按中 3 次逃过，按错 3 次被抓。</summary>
+    /// <summary>立体按钮：按下去按钮面往下沉，放开弹回来。</summary>
+    public class Press3D : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
+    {
+        public RectTransform face; public float up = 18f, down = 5f; float target = -1f;
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { target = down; }
+        public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { target = up; }
+        void Update()
+        {
+            if (face == null || target < 0) return;
+            float y = Mathf.MoveTowards(face.offsetMin.y, target, Time.unscaledDeltaTime * 260f);
+            face.offsetMin = new Vector2(face.offsetMin.x, y); face.offsetMax = new Vector2(face.offsetMax.x, y - up);
+        }
+    }
+
     public class BreathMini : MonoBehaviour
     {
         BreathInfo info; RectTransform bar, zone, marker; Text counter; System.Action<bool> done;
