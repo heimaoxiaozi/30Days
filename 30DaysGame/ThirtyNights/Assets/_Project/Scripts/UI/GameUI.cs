@@ -357,6 +357,9 @@ namespace ThirtyNights
                 jt.resizeTextForBestFit = true; jt.resizeTextMinSize = 18; jt.resizeTextMaxSize = 27;
                 bannerY = -62 - jh;
             }
+            // 地名不能盖到上面的图例和任务条
+            labelTop = 1f - (-bannerY + 6f) / Mathf.Max(1f, rr.rect.height);
+            foreach (var (lrt, ln) in boardLabels) if (lrt != null) lrt.gameObject.SetActive(lrt.anchorMin.y < labelTop);
             if (banner != null)
             {
                 var bImg = NewImage("Banner", boardView, new Color(bc.r * 0.25f, bc.g * 0.12f, bc.b * 0.12f, 0.92f));
@@ -774,17 +777,18 @@ namespace ThirtyNights
             var t = NewText("Label", pill.transform, me ? 30 : 26, me ? Teal : can ? Color.white : new Color(0.8f, 0.83f, 0.9f), TextAnchor.MiddleCenter);
             t.text = (me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm)) + (extra != null ? $"  <color={dot}>●</color> <size={(me ? 26 : 23)}>{Nb(extra)}</size>" : "");
             t.horizontalOverflow = HorizontalWrapMode.Overflow; Stretch(t.rectTransform);
-            var pr = pill.rectTransform; pr.anchorMin = pr.anchorMax = v; pr.pivot = new Vector2(0.5f, 1f); boardLabels.Add((pr, i));
+            var pr = pill.rectTransform; pr.anchorMin = pr.anchorMax = v; pr.pivot = new Vector2(0.5f, 1f); boardLabels.Add((pr, i)); pr.gameObject.SetActive(v.y < labelTop);
             pr.sizeDelta = new Vector2(t.preferredWidth + 28, me ? 46 : 40); pr.anchoredPosition = new Vector2(0, -34);
         }
 
         bool S_pending(Choice c) => gm != null && gm.S != null && !string.IsNullOrEmpty(gm.S.pendingCard) && c.Cost == "选目标中";
 
+        float labelTop = 0.86f;   // 地名跑到图例、今晚任务那一条下面就先藏起来
         readonly List<(RectTransform rt, int node)> boardLabels = new List<(RectTransform, int)>();
         public void PanBoard(Vector2 vd)
         {
             board3d.Pan(vd);
-            foreach (var (rt, node) in boardLabels) if (rt != null) { var v = board3d.Viewport(node); rt.anchorMin = rt.anchorMax = v; }
+            foreach (var (rt, node) in boardLabels) if (rt != null) { var v = board3d.Viewport(node); rt.anchorMin = rt.anchorMax = v; rt.gameObject.SetActive(v.y < labelTop); }
         }
 
         public void TapBoard(Vector2 viewport)
