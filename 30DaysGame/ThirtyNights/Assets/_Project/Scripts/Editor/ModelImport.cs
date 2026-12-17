@@ -8,7 +8,7 @@ namespace ThirtyNights.EditorTools
     /// </summary>
     public class ModelImport : AssetPostprocessor
     {
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         void OnPreprocessModel()
         {
@@ -16,8 +16,8 @@ namespace ThirtyNights.EditorTools
             var mi = (ModelImporter)assetImporter;
             mi.animationType = ModelImporterAnimationType.Legacy;
             mi.importAnimation = true;
-            // 自然包（树、石头）没有贴图，颜色存在材质里：保留材质，运行时读它的颜色
-            mi.materialImportMode = assetPath.Replace('\\', '/').Contains("/Models/Nature/") ? ModelImporterMaterialImportMode.ImportViaMaterialDescription : ModelImporterMaterialImportMode.None;
+            // 自然包（树、石头）、Quaternius 的枪和街道小物没有贴图，颜色存在材质里：保留材质，运行时读它的颜色
+            mi.materialImportMode = (assetPath.Replace('\\', '/').Contains("/Models/Nature/") || assetPath.Replace('\\', '/').Contains("/Models/Guns/") || assetPath.Replace('\\', '/').Contains("/Models/Street/")) ? ModelImporterMaterialImportMode.ImportViaMaterialDescription : ModelImporterMaterialImportMode.None;
             mi.importCameras = false; mi.importLights = false;
         }
 

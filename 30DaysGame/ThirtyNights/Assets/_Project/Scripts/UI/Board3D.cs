@@ -288,6 +288,21 @@ namespace ThirtyNights
                 var cp = Vector3.Lerp(a, b, 0.3f + (float)rndC.NextDouble() * 0.4f) + perp * 0.17f;
                 CityModel("Cars/" + cars[rndC.Next(cars.Length)], staticRoot, cp, Quaternion.LookRotation(dir), Vector3.one * 0.28f, new Color(0.5f, 0.52f, 0.6f));
             }
+            // 路口的红绿灯、路牌（Quaternius Street Pack）
+            var rndS = new System.Random(m.id.GetHashCode() + 23);
+            for (int i = 0; i < pts.Length; i++)
+            {
+                if (!m.On(i)) continue;
+                var adj = m.Adj(i).Where(j => m.On(j)).ToList();
+                if (adj.Count < 2 || rndS.NextDouble() < 0.45) continue;
+                var d1 = (pts[adj[0]] - pts[i]).normalized; var d2 = (pts[adj[1]] - pts[i]).normalized;
+                var corner = (d1 + d2); if (corner.sqrMagnitude < 0.01f) corner = Vector3.Cross(Vector3.up, d1); corner = -corner.normalized;   // 放在两条路的外角，不挡路
+                var pos = pts[i] + corner * 0.62f;
+                string what = adj.Count >= 3 ? (rndS.Next(2) == 0 ? "Street/TrafficLight" : "Street/TrafficLight_2") : new[] { "Street/Sign_Stop", "Street/Sign_NoParking", "Street/Sign_Triangle" }[rndS.Next(3)];
+                var go = CityModel(what, staticRoot, pos, Quaternion.LookRotation(-corner), Vector3.one, Clean ? new Color(0.55f, 0.57f, 0.66f) : new Color(0.8f, 0.8f, 0.85f));
+                if (go != null) FitHeight(go, what.Contains("Traffic") ? 0.95f : 0.55f);
+                if (go != null && what.Contains("Traffic")) Glow(staticRoot, pos + Vector3.up * 0.85f, 0.22f, rndS.Next(2) == 0 ? new Color(1f, 0.25f, 0.3f, 0.85f) : new Color(0.3f, 1f, 0.5f, 0.85f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+            }
             if (weather == "blackout" && m.id == "kl")
             {
                 var e0 = roads[rndC.Next(roads.Length)]; var d0 = (pts[e0[1]] - pts[e0[0]]).normalized;
@@ -376,6 +391,62 @@ namespace ThirtyNights
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             return go;
+        }
+
+        /// <summary>模型在 root 自己坐标里的范围（不受 root 旋转影响）。</summary>
+        static Bounds LocalBounds(Transform root)
+        {
+            bool any = false; var b = new Bounds();
+            var w2l = root.worldToLocalMatrix;
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                var mb = mf.sharedMesh.bounds; var mx = w2l * mf.transform.localToWorldMatrix;
+                for (int k = 0; k < 8; k++)
+                {
+                    var c = mb.center + Vector3.Scale(mb.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
+                    var w = mx.MultiplyPoint3x4(c);
+                    if (!any) { b = new Bounds(w, Vector3.zero); any = true; } else b.Encapsulate(w);
+                }
+            }
+            return b;
+        }
+        /// <summary>把模型缩放到指定高度，脚底贴地。</summary>
+        static void FitHeight(GameObject go, float h)
+        {
+            var b = LocalBounds(go.transform); if (b.size.y < 0.0001f) return;
+            go.transform.localScale *= h / b.size.y;
+        }
+        /// <summary>拿在手上的枪（Quaternius Gun Pack）：最长的那一边朝前，缩到指定长度。</summary>
+        void HoldGun(Transform hand, string name, float length, Vector3 lp)
+        {
+            if (hand == null) return;
+            var pf = Resources.Load<GameObject>("Models/Guns/" + name); if (pf == null) return;
+            var holder = new GameObject("Gun").transform; holder.SetParent(hand, false); holder.gameObject.layer = Layer;
+            holder.position = hand.position + hand.rotation * lp; holder.rotation = hand.rotation;
+            var ps = hand.lossyScale; holder.localScale = new Vector3(1f / Mathf.Max(0.0001f, ps.x), 1f / Mathf.Max(0.0001f, ps.y), 1f / Mathf.Max(0.0001f, ps.z));
+            var gun = Instantiate(pf, holder); SetLayer(gun.gameObject); gun.transform.localPosition = Vector3.zero; gun.transform.localRotation = Quaternion.identity;
+            var b = LocalBounds(holder);
+            var sz = b.size; Quaternion turn = sz.x >= sz.y && sz.x >= sz.z ? Quaternion.Euler(0, -90, 0) : sz.y >= sz.z ? Quaternion.Euler(90, 0, 0) : Quaternion.identity;
+            gun.transform.localRotation = turn;
+            b = LocalBounds(holder); float L = Mathf.Max(0.0001f, b.size.z);
+            gun.transform.localScale *= length / L;
+            b = LocalBounds(holder); gun.transform.localPosition -= new Vector3(b.center.x, b.center.y, b.min.z + b.size.z * 0.3f);
+            foreach (var r in gun.GetComponentsInChildren<Renderer>())
+            {
+                var src = r.sharedMaterials; var mats = new Material[Mathf.Max(1, src.Length)];
+                for (int k = 0; k < mats.Length; k++) mats[k] = opaque;
+                r.sharedMaterials = mats;
+                for (int k = 0; k < mats.Length; k++)
+                {
+                    var m0 = k < src.Length ? src[k] : null;
+                    Color c = m0 == null ? new Color(0.2f, 0.2f, 0.22f) : m0.HasProperty("_BaseColor") ? m0.GetColor("_BaseColor") : m0.HasProperty("_Color") ? m0.color : Color.gray;
+                    var mk = new MaterialPropertyBlock(); mk.SetColor("_BaseColor", c); mk.SetColor("_Color", c);
+                    mk.SetTexture("_BaseMap", Texture2D.whiteTexture); mk.SetTexture("_MainTex", Texture2D.whiteTexture);
+                    r.SetPropertyBlock(mk, k);
+                }
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
         }
 
         /// <summary>所有地点围起来的凸包（XZ 平面，逆时针）。</summary>
@@ -865,7 +936,7 @@ namespace ThirtyNights
                     ring.position = hand.position + hand.rotation * (new Vector3(0, 0.68f, 0.14f) * u); ring.gameObject.AddComponent<FaceCam>().cam = Cam.transform;
                     break;
                 case "agent":
-                    P(hand, PrimitiveType.Cylinder, new Vector3(0, -0.2f, 0.12f) * u, new Vector3(0.05f, 0.1f, 0.05f) * u, new Color(0.9f, 0.9f, 0.85f));
+                    HoldGun(hand, "Pistol_1", 0.26f * u, new Vector3(0, -0.22f, 0.1f) * u);
                     var beam = Glow(body.parent, Vector3.zero, 1f, new Color(1f, 0.9f, 0.55f, 0.35f), glowTex, true);
                     beam.localScale = new Vector3(0.7f, 1.8f, 1f) * u;
                     beam.position = body.position + body.forward * 1.0f * u + Vector3.up * 0.04f;
@@ -877,6 +948,7 @@ namespace ThirtyNights
                     if (head != null) for (int k = 0; k < 5; k++) P(head.parent, PrimitiveType.Cylinder, new Vector3(-0.16f + k * 0.08f, 0.32f - Mathf.Abs(k - 2) * 0.04f, 0.17f) * u, new Vector3(0.06f, 0.01f, 0.06f) * u, new Color(1f, 0.8f, 0.3f));
                     break;
                 case "laogui":
+                    HoldGun(hand, "Shotgun_SawedOff", 0.42f * u, new Vector3(0, -0.22f, 0.12f) * u);
                     if (head != null) { P(head, PrimitiveType.Cylinder, new Vector3(0, 0.3f, 0) * u, new Vector3(0.62f, 0.02f, 0.62f) * u, new Color(0.12f, 0.1f, 0.08f)); P(head, PrimitiveType.Cylinder, new Vector3(0, 0.38f, 0) * u, new Vector3(0.34f, 0.1f, 0.34f) * u, new Color(0.12f, 0.1f, 0.08f)); }
                     if (head != null) P(head, PrimitiveType.Cube, new Vector3(0.1f, 0.05f, 0.24f) * u, new Vector3(0.03f, 0.03f, 0.12f) * u, new Color(1f, 0.3f, 0.2f));
                     break;
@@ -887,8 +959,12 @@ namespace ThirtyNights
                     P(hand, PrimitiveType.Cylinder, new Vector3(0, -0.15f, 0.16f) * u, new Vector3(0.22f, 0.015f, 0.22f) * u, new Color(0.8f, 0.6f, 0.3f));
                     P(hand, PrimitiveType.Cube, new Vector3(0, -0.13f, 0.16f) * u, new Vector3(0.02f, 0.01f, 0.16f) * u, new Color(1f, 0.25f, 0.3f));
                     break;
-                case "thermal": // 热成像镜
+                case "thermal": // 热成像镜 + 步枪
                     if (head != null) P(head, PrimitiveType.Cube, new Vector3(0, 0.12f, 0.22f) * u, new Vector3(0.32f, 0.08f, 0.06f) * u, new Color(0.2f, 1f, 0.6f));
+                    HoldGun(hand, "AssaultRifle_1", 0.6f * u, new Vector3(0, -0.22f, 0.12f) * u);
+                    break;
+                case "nailgun": // 钉枪
+                    HoldGun(hand, "SubmachineGun_2", 0.4f * u, new Vector3(0, -0.22f, 0.12f) * u);
                     break;
             }
         }
