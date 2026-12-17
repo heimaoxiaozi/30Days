@@ -370,7 +370,7 @@ namespace ThirtyNights
         }
         static readonly (string title, string body)[] HelpCards =
         {
-            ("走路和箭头", "你走一步，所有猎人走一步。猎人脚下的箭头是他下一步要去的地方：红色是发现你的，灰色是在巡逻的。追你的人连追 3 步会冲刺一次（双箭头）。"),
+            ("走路和箭头", "你走一步，所有猎人走一步。猎人脚下的箭头是他下一步要去的地方：红色是发现你的，灰色是在巡逻的。发现你的人会「一格、两格」交替追你：头上写「要冲了」的，下一步会一次走两格，扑向你走完之后的位置（第 1 夜要连追 3 步才会冲）。"),
             ("安全屋", "每晚只有一间安全屋，门要走够步数才开（地点下面有倒数）。拿到钥匙可以提早进去。天亮前没进去，就是露宿，可能被找到。"),
             ("上半夜、下半夜", "每晚 9 步（第 15 夜起 11 步），一步一小时。凌晨 1 点（第 4 步）以后，会多出猎人，所有猎人更积极往你那边靠。"),
             ("拿东西", "问号点、搜一搜、小事、流动黑市、苏棠和陈砚那里，都能拿到碎片、口罩、药、钥匙。搜一搜会发出声音，附近的猎人会过来看。"),
@@ -378,7 +378,7 @@ namespace ThirtyNights
             ("被抓", "被抓时可以捏碎一片碎片、或甩掉口罩挣脱；不然就玩屏息小游戏，失败生命 -1。"),
             ("阴视、献祭、鬼化", "阴视每晚一次，看得见藏起来的猎人和整晚的陷阱；献祭感官换今晚的强力效果，之后 3 夜要付代价。用鬼力会让鬼化上升，鬼化满了就变成厉鬼。"),
             ("权柄", "在安全屋的规约屋三选一拿权柄：付 1 片碎片，或者鬼化 +10。一局最多去 8 次，要想清楚拿什么。每晚最多带 3 样出门。很多权柄要站在对的地方（神龛、五脚基、巴刹……）才能用。两个配方权柄都有，可以融合。"),
-            ("甩掉猎人", "追你的猎人连追 3 步会冲刺，越追越近。离他 4 格以上连续 2 步，他就会跟丢你。在巴刹、水边可以「掀翻摊子」：3 格内的猎人全被吸过去、也跟丢你，可是会发出很大的动静。"),
+            ("甩掉猎人", "追你的猎人每两步冲一次，看到「要冲了」就拐进岔路、用纸人或冲进安全屋。离他 4 格以上连续 2 步，他就会跟丢你。在巴刹、水边可以「掀翻摊子」：3 格内的猎人全被吸过去、也跟丢你，可是会发出很大的动静。"),
             ("求援", "苏棠、陈砚的信任到 4 以上，可以打电话求援（每晚一通，信任 -1）：苏棠帮你盯着全城的猎人，陈砚把特别事务署的人调走。"),
             ("契约", "契约碎片可以在安全屋改写血契条文，真的改变游戏规则。"),
         };
@@ -1376,6 +1376,7 @@ namespace ThirtyNights
 
         /// <summary>下一步会被抓吗（看得见的、已经发现你的猎人要走到你这格）。</summary>
         /// <summary>身边一格、还没发现你、下一步也不是往你这边走的猎人：可以从背后扑倒。</summary>
+        public bool WillSprint(Hunter h) => h != null && h.alive && h.sprint && h.alert && h.stun == 0 && h.lured < 0 && S.decoy < 0 && !h.guarding && h.type != "drone";
         public bool CanAmbush(Hunter h) => h != null && h.alive && !h.alert && h.stun == 0 && h.type != "drone" && h.next != S.node && Map.Linked(S.node, h.at) && Visible(h) && !Numb && !S.sealedNodes.Contains(h.at);
         public Hunter Aiming => S?.hunters.FirstOrDefault(h => h.alive && h.aim && h.stun == 0);
         public bool Danger => !Deaf && S.hunters.Any(h => h.alive && h.alert && h.type != "drone" && (h.next == S.node || h.next2 == S.node) && Visible(h) && h.stun == 0);
@@ -1573,18 +1574,25 @@ namespace ThirtyNights
             {
                 if (h.stun > 0) { h.stun--; h.chase = 0; h.sprint = false; h.rest = false; continue; }
                 bool fast = h.type == "radar" || h.type == "aqi";
-                bool resting = h.rest, sprinting = (h.sprint || fast) && h.next2 >= 0, chasing = h.alert && h.lured < 0 && S.decoy < 0 && !h.guarding;
+                bool chasing = h.alert && h.lured < 0 && S.decoy < 0 && !h.guarding;
+                bool resting = h.rest, sprinting = fast ? h.next2 >= 0 : h.sprint && chasing;
                 int n = h.next >= 0 ? h.next : ComputeNext(h);
                 if (HunterBlocked(h).Contains(n)) n = h.at;
                 h.prev = h.at; h.at = n;
-                if (sprinting && h.at != S.node && !HunterBlocked(h).Contains(h.next2))
+                if (sprinting && h.at != S.node)
                 {
-                    h.prev = h.at; h.at = h.next2;
-                    if (Visible(h)) Log($"<color=#FF3B4E>{h.name}突然冲了两步！</color>");
+                    // 冲刺的第二格：扑向你走完之后的位置（不是你走之前的位置），贴在你身后的人也扑得到你
+                    int s2 = fast ? h.next2 : -1;
+                    if (!fast) { var bl = HunterBlocked(h); var pp = PathTo(h.at, S.node, bl); if (pp.Count > 1 && !bl.Contains(pp[1])) s2 = pp[1]; }
+                    if (s2 >= 0 && !HunterBlocked(h).Contains(s2))
+                    {
+                        h.prev = h.at; h.at = s2;
+                        if (Visible(h)) Log($"<color=#FF3B4E>{h.name}突然冲了两步！</color>");
+                    }
                 }
                 if (resting) h.rest = false;
-                else if (sprinting) { if (!fast) { h.sprint = false; h.chase = 0; } }   // 冲刺完不喘气：追你的人会越追越近
-                else if (chasing) { if (++h.chase >= 3) h.sprint = true; }
+                else if (sprinting) { if (!fast) { h.sprint = false; h.chase = 0; } }   // 冲完这一下，下一步走一格，再下一步又冲
+                else if (chasing) { if (++h.chase >= (S.night <= 1 ? 3 : 1)) h.sprint = true; }   // 第 1 夜追满 3 步才冲；之后「一格、两格」交替
                 else { h.chase = 0; h.sprint = false; }
                 h.next2 = -1;
                 if (h.lureTurns > 0 && --h.lureTurns == 0) h.lured = -1;

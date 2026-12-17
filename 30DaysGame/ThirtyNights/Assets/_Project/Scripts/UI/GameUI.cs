@@ -756,6 +756,7 @@ namespace ThirtyNights
             var castH = s.hunters.FirstOrDefault(h => h.alive && h.at == i && h.cast > 0 && gm.Visible(h));
             if (s.phase == "board" && s.hunters.Any(h => h.at == i && gm.CanAmbush(h))) { extra = "可扑倒"; dot = "#4DFF80"; }
             else if (downH != null) { extra = $"倒地 {downH.stun}"; dot = "#9AA0AA"; }
+            else if (s.phase == "board" && s.hunters.Any(h => h.at == i && gm.Visible(h) && gm.WillSprint(h))) { extra = "要冲了"; dot = "#FF3B4E"; }
             else if (castH != null) { extra = $"布阵 {castH.cast}"; dot = "#C9A0FF"; }
             else if (s.sealedNodes.Contains(i)) { extra = "符阵封住"; dot = "#C9A0FF"; }
             else if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
