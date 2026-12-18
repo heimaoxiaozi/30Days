@@ -19,6 +19,8 @@ namespace ThirtyNights
     {
         public string Title; public string Body; public List<Choice> Choices = new List<Choice>();
         public string Image; public bool Portrait; public BreathInfo Breath; public bool IsTitle; public string Notice;
+        /// <summary>一行一张模型图 + 一段字（图鉴、人物）。img：「h:猎人种类」或「n:人名」，空字串就不放图。</summary>
+        public List<(string img, string text)> Rows;
     }
 
     /// <summary>
@@ -1160,13 +1162,14 @@ namespace ThirtyNights
         };
         public void HunterBookPage(Action back)
         {
-            var parts = new List<string>();
+            var rows = new List<(string, string)>();
             foreach (var kv in HunterBook)
             {
                 bool met = S.Has("met:" + kv.Key) || S.hunters.Any(h => h.type == kv.Key && Visible(h));
-                parts.Add(met ? $"<b>{HunterName(kv.Key)}</b>\n{kv.Value.does.Substring(kv.Value.does.IndexOf('：') + 1)}\n<color=#7FD9A8>对付：{kv.Value.counter}</color>" : "<b>？？？</b>\n<color=#8B93A3>还没遇到。</color>");
+                rows.Add(met ? ("h:" + kv.Key, $"<b>{HunterName(kv.Key)}</b>\n{kv.Value.does.Substring(kv.Value.does.IndexOf('：') + 1)}\n<color=#7FD9A8>对付：{kv.Value.counter}</color>")
+                             : ("", "<b>？？？</b>\n<color=#8B93A3>还没遇到。</color>"));
             }
-            var p = new Page { Title = "猎人图鉴", Body = "在地图上点一下猎人，也会看到他是谁。\n\n" + string.Join("\n\n", parts) };
+            var p = new Page { Title = "猎人图鉴", Body = "在地图上点一下猎人，也会看到他是谁。", Rows = rows };
             p.Choices.Add(new Choice("返回", back));
             Show(p);
         }
@@ -2515,16 +2518,16 @@ namespace ThirtyNights
         void PeoplePage(Action back)
         {
             string Bar(int v) => $"<color=#FF8FB3>{new string('●', Mathf.Clamp(v, 0, 10))}</color><color=#4A4A55>{new string('○', 10 - Mathf.Clamp(v, 0, 10))}</color> {v}/10";
-            var parts = new List<string>();
+            var parts = new List<string>(); var rows = new List<(string, string)>();
             void Card(string name, string role, bool met, int? trust, string[] marks, params (bool on, string text)[] notes)
             {
-                if (!met) { parts.Add("<b>？？？</b>\n<color=#8B93A3>还没遇到。</color>"); return; }
+                if (!met) { rows.Add(("", "<b>？？？</b>\n<color=#8B93A3>还没遇到。</color>")); return; }
                 var t = $"<b>{name}</b>　<color=#8B93A3>{role}</color>";
                 if (trust.HasValue) t += "\n信任 " + Bar(trust.Value);
                 if (trust.HasValue && marks != null)
                     foreach (var mk in marks) { var kv = mk.Split('|'); int need = int.Parse(kv[0]); t += $"\n<color={(trust.Value >= need ? "#7FD9A8" : "#8B93A3")}>{(trust.Value >= need ? "●" : "○")} 到 {need}：{kv[1]}</color>"; }
                 foreach (var n in notes) if (n.on) t += $"\n<color=#FFC857>· {n.text}</color>";
-                parts.Add(t);
+                rows.Add((name == "阿七" ? "h:aqi" : "n:" + name, t));
             }
             int su = S.Intimacy("苏棠"), cy = S.Intimacy("陈砚");
             Card("苏棠", "茨厂街便利店，你的邻居", S.Has("scene:su1"), S.Has("苏棠出卖") ? (int?)null : su,
@@ -2541,7 +2544,7 @@ namespace ThirtyNights
             if (S.clues > 0) know.Add($"关于阿嫲的线索：{S.clues} 条（每 3 条拼出一片碎片）");
             if (S.rewritten.Count > 0) know.Add("改写过的条文：" + string.Join("、", S.rewritten.Select(x => GameData.Clauses.FirstOrDefault(c => c.id == x)?.rewrite ?? x)));
             if (know.Count > 0) parts.Add("<b>你知道的事</b>\n" + string.Join("\n", know.Select(k => "· " + k)));
-            var p = new Page { Title = "人物", Body = string.Join("\n\n", parts) };
+            var p = new Page { Title = "人物", Body = parts.Count > 0 ? string.Join("\n\n", parts) : null, Rows = rows };
             p.Choices.Add(new Choice("猎人图鉴", () => HunterBookPage(() => PeoplePage(back)), "见过的猎人：会做什么、怎么对付") { Style = "plain" });
             p.Choices.Add(new Choice("返回", back));
             Show(p);

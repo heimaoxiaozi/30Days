@@ -278,7 +278,8 @@ namespace ThirtyNights
             if (!string.IsNullOrEmpty(p.Image)) HeaderImage(p.Image);
             if (!string.IsNullOrEmpty(p.Title)) Title(p.Title);
             if (!string.IsNullOrEmpty(p.Notice)) Notice(p.Notice);
-            if (!string.IsNullOrEmpty(p.Body)) Body(p.Body);
+            if (!string.IsNullOrEmpty(p.Body) && p.Rows == null) Body(p.Body);
+            if (p.Rows != null) { if (!string.IsNullOrEmpty(p.Body)) Body(p.Body); foreach (var r in p.Rows) PortraitRow(r.img, r.text); }
             if (p.Breath != null) { BreathGame(p.Breath); return false; }
             if (p.Choices.Count == 0) return false;
             foreach (var c in p.Choices) ChoiceButton(c, choiceContent);
@@ -976,6 +977,26 @@ namespace ThirtyNights
                 var ri = d.GetComponent<RawImage>(); ri.texture = tex; ri.color = new Color(0.73f, 0.5f, 0.26f, 0.9f); ri.raycastTarget = false;
                 var le = d.GetComponent<LayoutElement>(); le.preferredHeight = 20; le.preferredWidth = 400; le.flexibleWidth = 0;
             }
+        }
+
+        /// <summary>左边一张模型图，右边一段字。</summary>
+        void PortraitRow(string img, string text)
+        {
+            var row = new GameObject("Row", typeof(RectTransform)).GetComponent<RectTransform>(); row.SetParent(content, false);
+            var hl = row.gameObject.AddComponent<HorizontalLayoutGroup>(); hl.spacing = 26; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = false; hl.childForceExpandHeight = false; hl.childAlignment = TextAnchor.UpperLeft;
+            hl.padding = new RectOffset(0, 0, 10, 18);
+            var frame = NewImage("Frame", row, new Color(0.08f, 0.07f, 0.1f)); frame.sprite = FX.Round; frame.type = Image.Type.Sliced; frame.pixelsPerUnitMultiplier = 2.4f;
+            var fle = frame.gameObject.AddComponent<LayoutElement>(); fle.preferredWidth = fle.minWidth = 210; fle.preferredHeight = fle.minHeight = 210; fle.flexibleWidth = 0;
+            var fo = frame.gameObject.AddComponent<Outline>(); fo.effectColor = new Color(0.73f, 0.5f, 0.26f, 0.6f); fo.effectDistance = new Vector2(2, -2);
+            var tex = string.IsNullOrEmpty(img) ? null : board3d.Portrait(img);
+            if (tex != null)
+            {
+                var ri = new GameObject("Model", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>(); ri.transform.SetParent(frame.transform, false);
+                ri.texture = tex; ri.raycastTarget = false; Stretch(ri.rectTransform); ri.rectTransform.offsetMin = new Vector2(6, 6); ri.rectTransform.offsetMax = new Vector2(-6, -6);
+            }
+            else { var q = NewText("Q", frame.transform, 90, new Color(0.35f, 0.35f, 0.42f), TextAnchor.MiddleCenter); q.text = "？"; Stretch(q.rectTransform); }
+            var t = NewText("Text", row, 34, TextBody, TextAnchor.UpperLeft); t.text = NbTags(text); t.lineSpacing = 1.3f;
+            var tle = t.gameObject.AddComponent<LayoutElement>(); tle.flexibleWidth = 1;
         }
 
         void Body(string t) { var x = NewText("Body", content, 38, TextBody, TextAnchor.UpperLeft); x.text = NbTags(t); x.lineSpacing = 1.35f; }

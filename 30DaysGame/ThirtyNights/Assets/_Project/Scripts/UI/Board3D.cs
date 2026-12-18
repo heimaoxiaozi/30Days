@@ -1227,6 +1227,38 @@ namespace ThirtyNights
 
         // ---------------- 屏息：小巷里的 3D 场景 ----------------
 
+        // ---------- 图鉴、人物用的模型小图：在看不见的地方摆一个人，拍一张 ----------
+        readonly Dictionary<string, RenderTexture> portraits = new Dictionary<string, RenderTexture>();
+        Camera portraitCam;
+        public Texture Portrait(string key)
+        {
+            if (portraits.TryGetValue(key, out var have) && have != null && have.IsCreated()) return have;
+            var root = new GameObject("Portrait").transform; root.position = new Vector3(0, -1600, 0);
+            Transform pawn;
+            if (key.StartsWith("h:")) pawn = Pawn(root, Vector3.zero, new Color(1f, 0.3f, 0.3f), 1.6f, false, new Hunter { type = key.Substring(2), alert = false });
+            else pawn = Pawn(root, Vector3.zero, new Color(0.9f, 0.9f, 0.95f), 1.6f, false, null, false, NpcModel(key.Substring(2)));
+            var rig = pawn.GetComponent<PawnRig>();
+            if (rig != null && rig.body != null) rig.body.localRotation = Quaternion.Euler(0, 200f, 0);   // 微微侧身对着镜头
+            if (rig != null) Destroy(rig);
+            Glow(root, new Vector3(0, 0.02f, 0), 1.6f, key.StartsWith("h:") ? new Color(1f, 0.2f, 0.25f, 0.4f) : new Color(1f, 0.55f, 0.75f, 0.35f));
+            if (portraitCam == null)
+            {
+                var cg = new GameObject("PortraitCam"); portraitCam = cg.AddComponent<Camera>();
+                portraitCam.clearFlags = CameraClearFlags.SolidColor; portraitCam.backgroundColor = new Color(0.06f, 0.05f, 0.08f, 1f);
+                portraitCam.cullingMask = 1 << Layer; portraitCam.fieldOfView = 30f; portraitCam.nearClipPlane = 0.1f; portraitCam.farClipPlane = 20f; portraitCam.enabled = false;
+            }
+            float top = key == "h:drone" ? 1.6f : 1.35f;
+            portraitCam.transform.position = root.position + new Vector3(0, top * 0.62f, -3.4f);
+            portraitCam.transform.LookAt(root.position + new Vector3(0, top * 0.5f, 0));
+            var rt = new RenderTexture(256, 256, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
+            portraitCam.targetTexture = rt; portraitCam.aspect = 1f;
+            portraitCam.Render();
+            portraitCam.targetTexture = null;
+            root.gameObject.SetActive(false); Destroy(root.gameObject);
+            portraits[key] = rt;
+            return rt;
+        }
+
         Camera stageCam; Transform stageRoot, stageHunter, stageBeam; public RenderTexture StageRT;
         float stageZ, stageX, stageT0; int stageEnd; // 0 进行中 / 1 走过去了 / 2 被发现
 
