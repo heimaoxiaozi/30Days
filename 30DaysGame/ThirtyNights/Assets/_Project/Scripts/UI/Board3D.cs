@@ -874,6 +874,16 @@ namespace ThirtyNights
                 }
                 float k0 = top > 0.0001f ? height / top : 1f;
                 if (k0 > 0.001f && k0 < 1000f) body.transform.localScale *= k0;
+                if (h != null && h.type == "dog")
+                {
+                    // 狗的模型是侧着做的（头朝 +X）：把里面转 -90 度，让它跟人一样朝前；高度用整只狗实际的大小再量一次
+                    var fix = Quaternion.Euler(0, -90f, 0);
+                    foreach (Transform c in body.transform) { c.localPosition = fix * c.localPosition; c.localRotation = fix * c.localRotation; }
+                    var db = BoundsIn(body.transform, tr);
+                    if (db.size.y > 0.0001f) body.transform.localScale *= height / db.size.y;
+                    db = BoundsIn(body.transform, tr);
+                    body.transform.localPosition += new Vector3(0, -db.min.y, 0);
+                }
                 rig.body = body.transform;
                 rig.anim = body.GetComponent<Animation>(); if (rig.anim == null) rig.anim = body.GetComponentInChildren<Animation>();
                 if (rig.anim != null) { foreach (AnimationState st in rig.anim) st.wrapMode = WrapMode.Loop; if (rig.anim.GetClip("idle") != null) rig.anim.Play("idle"); }
