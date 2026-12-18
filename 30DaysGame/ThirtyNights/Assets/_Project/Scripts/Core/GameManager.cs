@@ -21,6 +21,8 @@ namespace ThirtyNights
         public string Image; public bool Portrait; public BreathInfo Breath; public bool IsTitle; public string Notice;
         /// <summary>一行一张模型图 + 一段字（图鉴、人物）。img：「h:猎人种类」或「n:人名」，空字串就不放图。</summary>
         public List<(string img, string text)> Rows;
+        /// <summary>弹窗：画面变暗，卡片盖在地图上（事件用）。Kicker 是标题上面那一行小字。</summary>
+        public bool Modal; public string Kicker;
     }
 
     /// <summary>
@@ -2233,7 +2235,7 @@ namespace ThirtyNights
                 ev = weighted[rng.Next(weighted.Count)];
             }
             string place = Map.Node(S.node).name;
-            var p = new Page { Title = place, Body = Fill(ev.Scene, place) + (string.IsNullOrEmpty(ev.Detail) ? "" : "\n\n" + Fill(ev.Detail, place)) };
+            var p = new Page { Title = place, Body = Fill(ev.Scene, place) + (string.IsNullOrEmpty(ev.Detail) ? "" : "\n\n" + Fill(ev.Detail, place)), Modal = S.phase == "board", Kicker = "事件" };
             foreach (var opt in ev.Options)
             {
                 var o = opt;
@@ -2293,7 +2295,7 @@ namespace ThirtyNights
             }
             if (ev != null) AdvanceThread(ev, opt, sum);
             string text = Regex.Replace(Fill(res, place), @"[，。；]?\s*(暴露|鬼化|理智|体力|伤势|罪孽|令吉)\s*[+-]\d+%?", "").Trim();
-            var p = new Page { Title = place, Body = (text.Length > 0 ? text : "……") + (sum.Count > 0 ? $"\n\n<color=#8B93A3>{string.Join(" · ", sum.Select(Paint))}</color>" : "") };
+            var p = new Page { Title = place, Body = (text.Length > 0 ? text : "……") + (sum.Count > 0 ? $"\n\n<color=#8B93A3>{string.Join(" · ", sum.Select(Paint))}</color>" : ""), Modal = S.phase == "board", Kicker = "事件" };
             p.Choices.Add(new Choice("继续", AfterEvent));
             Did();
             if (CheckGhost()) return;

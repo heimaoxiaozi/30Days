@@ -228,13 +228,16 @@ namespace ThirtyNights
                 if (eff.Length > 0) hudStats.text += $"\n<size=24>{eff}</size>";
             }
 
-            bool boardMode = !title && p == null && s != null && s.phase == "board";
+            bool modal = p != null && p.Modal && s != null && s.phase == "board" && p.Breath == null;
+            bool boardMode = !title && (p == null || modal) && s != null && s.phase == "board";
             scrollRect.gameObject.SetActive(!boardMode);
             boardView.gameObject.SetActive(boardMode);
             if (board3d.Cam != null && !boardMode) board3d.Cam.enabled = false;
             if (title) RenderTitle(p);
+            else if (modal) { RenderBoard3D(); RenderModal(p); }
             else if (p != null) bar = RenderPage(p);
             else if (boardMode) RenderBoard3D();
+            PopNews(s, title);
 
             if (!string.IsNullOrEmpty(gm.Toast))
             {
@@ -979,6 +982,110 @@ namespace ThirtyNights
             }
         }
 
+        // ---------------- 弹窗：事件卡、拿到东西、危险横幅 ----------------
+
+        /// <summary>事件：画面变暗，卡片盖在地图上，一定要选一个才会继续。</summary>
+        void RenderModal(Page p)
+        {
+            var dim = NewImage("ModalDim", boardView, new Color(0.02f, 0.015f, 0.03f, 0.66f)); Stretch(dim.rectTransform);
+            var card = NewImage("ModalCard", boardView, new Color32(0x12, 0x10, 0x15, 0xF8)); card.sprite = FX.Round; card.type = Image.Type.Sliced; card.pixelsPerUnitMultiplier = 1.4f;
+            var co = card.gameObject.AddComponent<Outline>(); co.effectColor = new Color(0.55f, 0.42f, 0.23f, 1f); co.effectDistance = new Vector2(3, -3);
+            var cr = card.rectTransform; cr.anchorMin = new Vector2(0.05f, 1f); cr.anchorMax = new Vector2(0.95f, 1f); cr.pivot = new Vector2(0.5f, 1f); cr.anchoredPosition = new Vector2(0, -90);
+            var vl = card.gameObject.AddComponent<VerticalLayoutGroup>(); vl.padding = new RectOffset(44, 44, 40, 40); vl.spacing = 22; vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false;
+            card.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var pop = card.gameObject.AddComponent<PopIn>(); pop.from = 0.9f;
+            var keep = content; content = cr;
+            if (!string.IsNullOrEmpty(p.Kicker)) { var k = NewText("Kicker", cr, 28, new Color(1f, 0.7f, 0.42f), TextAnchor.UpperLeft); k.text = Nb(p.Kicker + (string.IsNullOrEmpty(p.Title) ? "" : " · " + p.Title)); }
+            if (!string.IsNullOrEmpty(p.Title)) Title(p.Title);
+            if (!string.IsNullOrEmpty(p.Body)) Body(p.Body);
+            content = keep;
+            foreach (var c in p.Choices) ChoiceButton(c, cr, 40, 28);
+            Sfx.Play(p.Choices.Count > 1 ? "weird" : "tap", 0.5f);
+        }
+
+        // 跟上一次画面比：多了什么东西就弹金卡；有人发现你、要冲了、门开了、路被封就滑下横幅
+        int newsNight = -1, newsMoves = -1, newsFrags, newsKeys, newsMask, newsSealed; bool newsJob, newsSide, newsDoor;
+        HashSet<string> newsCards = new HashSet<string>(); HashSet<int> newsAlert = new HashSet<int>(), newsSprint = new HashSet<int>();
+        readonly List<(string glyph, string name, string desc)> gainQ = new List<(string, string, string)>();
+        readonly List<(string title, string sub, bool good)> alertQ = new List<(string, string, bool)>();
+        void PopNews(GameState s, bool title)
+        {
+            if (s == null || title || gm.Tutorial) { newsNight = -1; return; }
+            var hunters = s.hunters; var cardsNow = new HashSet<string>(s.cards.Concat(s.gear));
+            bool door = s.phase == "board" && s.safes.Any(gm.DoorOpen);
+            var alertNow = new HashSet<int>(Enumerable.Range(0, hunters.Count).Where(i => hunters[i].alive && hunters[i].alert && gm.Visible(hunters[i]) && hunters[i].type != "drone"));
+            var sprintNow = new HashSet<int>(Enumerable.Range(0, hunters.Count).Where(i => gm.Visible(hunters[i]) && gm.WillSprint(hunters[i])));
+            bool fresh = newsNight != s.night || s.moves < newsMoves || s.phase != "board";
+            if (!fresh)
+            {
+                if (s.frags > newsFrags) gainQ.Add(("碎", $"契约碎片 +{s.frags - newsFrags}", "拿去规约屋，可以换一个权柄。"));
+                foreach (var id in cardsNow.Where(x => !newsCards.Contains(x))) { var c = GameData.Card(id); if (c != null) gainQ.Add((c.name.Substring(0, 1), c.name, CardShort(id) ?? "")); }
+                if (s.hasKey && newsKeys == 0) gainQ.Add(("钥", "钥匙", "今晚随时都能打开安全屋的门。"));
+                if (s.maskCharges > newsMask) gainQ.Add(("罩", "新口罩", "今晚被看到时，口罩能多挡一次。"));
+                if (s.jobDone && !newsJob && !s.jobSkip) gainQ.Add(("办", "今晚的事办完了", s.jobText));
+                if (s.sideDone && !newsSide && !s.sideFail) gainQ.Add(("办", "今晚的事办完了", s.sideText));
+                foreach (var i in alertNow.Where(i => !newsAlert.Contains(i))) alertQ.Add(($"{hunters[i].name}发现你了", "他开始追你。拐进岔路，或者跑远 4 格甩掉他。", false));
+                foreach (var i in sprintNow.Where(i => !newsSprint.Contains(i))) alertQ.Add(($"{hunters[i].name}要冲了", "下一步他会一次走两格，快拐进岔路。", false));
+                if (door && !newsDoor) alertQ.Add(("安全屋开门了", "走过去就能过夜。", true));
+                if (s.sealedNodes.Count > newsSealed) alertQ.Add(("有路口被封了", "封住的地方走不进去，换条路。", false));
+            }
+            newsNight = s.night; newsMoves = s.moves; newsFrags = s.frags; newsKeys = s.hasKey ? 1 : 0; newsMask = s.maskCharges; newsSealed = s.sealedNodes.Count;
+            newsJob = s.jobDone; newsSide = s.sideDone; newsDoor = door; newsCards = cardsNow; newsAlert = alertNow; newsSprint = sprintNow;
+            if (gainQ.Count > 0 && gainShown == null) ShowGain();
+            if (alertQ.Count > 0 && bannerShown == null) ShowBanner();
+        }
+
+        GameObject gainShown, bannerShown;
+        /// <summary>拿到东西：画面中间偏上弹一张金色小卡；最多连续两张，其余合成一张。</summary>
+        void ShowGain()
+        {
+            if (gainQ.Count == 0) return;
+            (string glyph, string name, string desc) g;
+            if (gainQ.Count > 2 && gainShown == null && gainQ.Count - 1 >= 2) { g = gainQ[0]; var rest = gainQ.Skip(1).ToList(); gainQ.Clear(); gainQ.Add(g); gainQ.Add(("多", $"还拿到 {rest.Count} 样东西", string.Join("、", rest.Select(r => r.name)))); }
+            g = gainQ[0]; gainQ.RemoveAt(0);
+            var dim = NewImage("GainDim", root, new Color(0, 0, 0, 0.35f)); Stretch(dim.rectTransform);
+            gainShown = dim.gameObject;
+            var rays = NewImage("Rays", dim.rectTransform, new Color(1f, 0.82f, 0.45f, 0.35f)); rays.sprite = FX.Glow; rays.raycastTarget = false;
+            var ryR = rays.rectTransform; ryR.anchorMin = ryR.anchorMax = new Vector2(0.5f, 0.6f); ryR.sizeDelta = new Vector2(900, 900);
+            var card = NewImage("GainCard", dim.rectTransform, new Color32(0x22, 0x19, 0x10, 0xFA)); card.sprite = FX.Round; card.type = Image.Type.Sliced; card.pixelsPerUnitMultiplier = 1.2f;
+            var co = card.gameObject.AddComponent<Outline>(); co.effectColor = new Color(0.88f, 0.7f, 0.38f, 1f); co.effectDistance = new Vector2(4, -4);
+            var cr = card.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 0.6f); cr.sizeDelta = new Vector2(640, 560);
+            var tg = NewText("Tag", cr, 30, new Color(0.88f, 0.7f, 0.38f), TextAnchor.MiddleCenter); tg.text = "拿 到 了"; var tgR = tg.rectTransform; tgR.anchorMin = new Vector2(0, 1); tgR.anchorMax = new Vector2(1, 1); tgR.pivot = new Vector2(0.5f, 1); tgR.sizeDelta = new Vector2(0, 50); tgR.anchoredPosition = new Vector2(0, -34);
+            var ic = NewImage("Icon", cr, new Color(0.9f, 0.7f, 0.3f)); ic.sprite = FX.Glow;
+            var icR = ic.rectTransform; icR.anchorMin = icR.anchorMax = new Vector2(0.5f, 1); icR.sizeDelta = new Vector2(230, 230); icR.anchoredPosition = new Vector2(0, -200);
+            var disc = NewImage("Disc", icR, new Color32(0xC8, 0x92, 0x38, 0xFF)); disc.sprite = FX.Round; disc.type = Image.Type.Sliced; disc.pixelsPerUnitMultiplier = 0.1f;
+            var dR = disc.rectTransform; dR.anchorMin = dR.anchorMax = new Vector2(0.5f, 0.5f); dR.sizeDelta = new Vector2(170, 170);
+            var gl = NewText("Glyph", dR, 92, new Color32(0x3A, 0x24, 0x08, 0xFF), TextAnchor.MiddleCenter); gl.text = $"<b>{Nb(g.glyph)}</b>"; Stretch(gl.rectTransform);
+            var nm = NewText("Name", cr, 50, Color.white, TextAnchor.MiddleCenter); nm.text = $"<b>{Nb(g.name)}</b>"; var nR = nm.rectTransform; nR.anchorMin = new Vector2(0, 0); nR.anchorMax = new Vector2(1, 0); nR.pivot = new Vector2(0.5f, 0); nR.sizeDelta = new Vector2(-40, 70); nR.anchoredPosition = new Vector2(0, 170);
+            var ds = NewText("Desc", cr, 30, new Color(0.85f, 0.8f, 0.71f), TextAnchor.UpperCenter); ds.text = Nb(g.desc); var dsR = ds.rectTransform; dsR.anchorMin = new Vector2(0, 0); dsR.anchorMax = new Vector2(1, 0); dsR.pivot = new Vector2(0.5f, 0); dsR.sizeDelta = new Vector2(-70, 120); dsR.anchoredPosition = new Vector2(0, 46);
+            var tp = NewText("Tap", cr, 22, new Color(0.6f, 0.54f, 0.42f), TextAnchor.MiddleCenter); tp.text = "点一下继续"; var tpR = tp.rectTransform; tpR.anchorMin = new Vector2(0, 0); tpR.anchorMax = new Vector2(1, 0); tpR.pivot = new Vector2(0.5f, 0); tpR.sizeDelta = new Vector2(0, 34); tpR.anchoredPosition = new Vector2(0, 12);
+            card.gameObject.AddComponent<PopIn>().from = 0.6f;
+            Sfx.Play("windchime", 0.55f);
+            var btn = dim.gameObject.AddComponent<Button>(); btn.transition = Selectable.Transition.None;
+            var life = dim.gameObject.AddComponent<AutoClose>(); life.seconds = 1.6f;
+            System.Action close = () => { if (gainShown == dim.gameObject) { Destroy(dim.gameObject); gainShown = null; if (gainQ.Count > 0) ShowGain(); } };
+            btn.onClick.AddListener(() => close()); life.onClose = close;
+        }
+
+        /// <summary>危险、好消息：从上面滑下来的横幅，一条一条来，自己收起。</summary>
+        void ShowBanner()
+        {
+            if (alertQ.Count == 0) return;
+            var a = alertQ[0]; alertQ.RemoveAt(0);
+            var bg = NewImage("AlertBanner", root, a.good ? new Color32(0x0F, 0x4A, 0x3A, 0xF2) : new Color32(0x6E, 0x0E, 0x18, 0xF2)); bg.sprite = FX.Round; bg.type = Image.Type.Sliced; bg.pixelsPerUnitMultiplier = 1.4f; bg.raycastTarget = false;
+            var ol = bg.gameObject.AddComponent<Outline>(); ol.effectColor = a.good ? new Color(0.25f, 0.82f, 0.54f) : new Color(1f, 0.35f, 0.41f); ol.effectDistance = new Vector2(3, -3);
+            var r = bg.rectTransform; r.anchorMin = new Vector2(0.03f, 1); r.anchorMax = new Vector2(0.97f, 1); r.pivot = new Vector2(0.5f, 1); r.sizeDelta = new Vector2(0, 130); r.anchoredPosition = new Vector2(0, -215);
+            var ic = NewImage("Ic", r, a.good ? new Color(0.25f, 0.82f, 0.54f) : new Color(1f, 0.23f, 0.3f)); ic.sprite = FX.Round; ic.type = Image.Type.Sliced; ic.pixelsPerUnitMultiplier = 0.1f;
+            var icR = ic.rectTransform; icR.anchorMin = icR.anchorMax = new Vector2(0, 0.5f); icR.sizeDelta = new Vector2(84, 84); icR.anchoredPosition = new Vector2(70, 0);
+            var it = NewText("IcT", icR, 50, Color.white, TextAnchor.MiddleCenter); it.text = a.good ? "<b>门</b>" : "<b>!</b>"; Stretch(it.rectTransform);
+            var t = NewText("T", r, 36, Color.white, TextAnchor.MiddleLeft); t.text = $"<b>{Nb(a.title)}</b>\n<size=25><color={(a.good ? "#BFF2D6" : "#FFC9CF")}>{Nb(a.sub)}</color></size>";
+            var tR = t.rectTransform; tR.anchorMin = new Vector2(0, 0); tR.anchorMax = new Vector2(1, 1); tR.offsetMin = new Vector2(130, 8); tR.offsetMax = new Vector2(-20, -8);
+            bannerShown = bg.gameObject;
+            var sl = bg.gameObject.AddComponent<SlideBanner>(); sl.rt = r; sl.y = -215f;
+            Sfx.Play(a.good ? "tap" : "hit_sharp", 0.45f);
+            sl.onDone = () => { if (bannerShown == bg.gameObject) { Destroy(bg.gameObject); bannerShown = null; if (alertQ.Count > 0) ShowBanner(); } };
+        }
+
         /// <summary>左边一张模型图，右边一段字。</summary>
         void PortraitRow(string img, string text)
         {
@@ -1080,6 +1187,32 @@ namespace ThirtyNights
     }
 
     /// <summary>屏息：白色的心跳在条上来回跑，落进绿色时按。按中 3 次逃过，按错 3 次被抓。</summary>
+    /// <summary>弹出来：从小放大一点点再回到原大小。</summary>
+    public class PopIn : MonoBehaviour
+    {
+        public float from = 0.8f; float t;
+        void OnEnable() { t = 0; transform.localScale = Vector3.one * from; }
+        void Update() { if (t >= 1f) return; t = Mathf.Min(1f, t + Time.unscaledDeltaTime / 0.28f); float e = 1f + 1.7f * Mathf.Pow(t - 1f, 3) + 0.7f * Mathf.Pow(t - 1f, 2); transform.localScale = Vector3.one * Mathf.LerpUnclamped(from, 1f, e); }
+    }
+    /// <summary>过几秒自己关掉。</summary>
+    public class AutoClose : MonoBehaviour
+    {
+        public float seconds = 1.5f; public System.Action onClose; float t;
+        void Update() { t += Time.unscaledDeltaTime; if (t >= seconds) { var c = onClose; onClose = null; c?.Invoke(); } }
+    }
+    /// <summary>横幅：从上面滑下来，停一下，再滑回去。</summary>
+    public class SlideBanner : MonoBehaviour
+    {
+        public RectTransform rt; public float y; public System.Action onDone; float t;
+        void Update()
+        {
+            t += Time.unscaledDeltaTime; if (rt == null) return;
+            float off = t < 0.22f ? Mathf.Lerp(160f, 0f, t / 0.22f) : t < 1.5f ? 0f : Mathf.Lerp(0f, 200f, (t - 1.5f) / 0.25f);
+            rt.anchoredPosition = new Vector2(0, y + off);
+            if (t >= 1.75f) { var d = onDone; onDone = null; d?.Invoke(); }
+        }
+    }
+
     /// <summary>心跳圆钮：跟着心跳「咚、咚」一胀一缩，外圈的红光跟着亮；按下去会缩一下。</summary>
     public class HeartButton : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
     {
