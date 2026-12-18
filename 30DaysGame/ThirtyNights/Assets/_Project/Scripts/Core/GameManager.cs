@@ -157,6 +157,29 @@ namespace ThirtyNights
                              : t == 1 ? "死守夜：安全屋的门要再晚 2 步才开。你今晚多走 2 步，要在外面撑久一点。"
                              : "搬家夜：走到第 3 步的时候，安全屋会换地方。");
             }
+            // 特别夜：主线固定 5 夜，规矩完全不一样
+            S.special = "";
+            if (kl && !Tutorial)
+            {
+                switch (S.night)
+                {
+                    case 6: S.special = "dark"; S.weather = "blackout"; S.nightType = ""; S.cityNews.Insert(0, "<b>特别夜 · 停电</b>：全城停电。你只看得到身边 2 格以内的猎人和他们的箭头。"); break;
+                    case 12: S.special = "live"; S.nightType = ""; S.cityNews.Insert(0, "<b>特别夜 · 直播追猎</b>：有人在直播找你。每走 2 步，你的位置就被直播一次，所有猎人都知道你在哪。从背后扑倒直播者，直播就断了。"); break;
+                    case 18: S.special = "rain"; S.weather = "rain"; S.nightType = ""; S.cityNews.Insert(0, "<b>特别夜 · 大雨</b>：无人机飞不起来，搜东西的声音被雨盖住。可是有两条路淹水了，走不过去。");
+                        for (int k = 0, tries = 0; k < 2 && tries < 60; tries++)
+                        {
+                            var e = m.edges[rng.Next(m.edges.Length)];
+                            if (e[0] == m.station || e[1] == m.station || !m.On(e[0]) || !m.On(e[1])) continue;
+                            int key = GameState.TrapKey(e[0], e[1]); if (S.closedEdges.Contains(key)) continue;
+                            S.closedEdges.Add(key); liveMap = null;
+                            if (!Connected()) { S.closedEdges.Remove(key); liveMap = null; continue; }
+                            S.cityNews.Add($"淹水：{N(e[0])}到{N(e[1])}那段路水淹到膝盖。"); k++;
+                        }
+                        break;
+                    case 24: S.special = "lockcity"; S.nightType = ""; S.cityNews.Insert(0, "<b>特别夜 · 封城</b>：今晚没有安全屋。在城里撑满 11 步就算熬过去。每走 3 步，路障会把一个路口封起来。"); break;
+                    case 29: S.special = "final"; S.nightType = ""; S.cityNews.Insert(0, "<b>特别夜 · 最后一夜</b>：你遇过的所有猎人今晚一起出来。信任你的人会替你挡下一个。"); break;
+                }
+            }
             // 流言：路人告诉你今晚哪里有猎人
             var dS = Bfs(S.node, null);
             var far = Enumerable.Range(0, m.nodes.Length).Where(i => m.On(i) && dS[i] >= 3).ToList();
@@ -668,16 +691,18 @@ namespace ThirtyNights
         IEnumerable<SceneDef> AvailableScenes() => GameData.Scenes.Where(sc => !S.Has("scene:" + sc.id) && S.night >= sc.nightMin && S.night <= sc.nightMax
                                                                               && !S.seenTonight.Contains(sc.who) && Cond(sc.need));
         /// <summary>重来这一夜：回到今晚出门前，棋盘重新随机。</summary>
-        public bool CanRetry => S != null && S.phase == "board" && !Tutorial && !string.IsNullOrEmpty(Memo.nightStart) && Current == null;
+        public const int RetryMax = 3;
+        public bool CanRetry => S != null && S.phase == "board" && !Tutorial && !string.IsNullOrEmpty(Memo.nightStart) && Current == null && S.retries < RetryMax;
         public void RetryNightMenu()
         {
             if (!CanRetry) return;
-            var p = new Page { Title = $"第 {S.night} 夜 · 重来", Body = "回到今晚出门的那一刻。\n\n生命、鬼化、暴露、碎片、道具都回到出门前的样子。猎人、安全屋、陷阱和今晚的事会重新安排，不会跟这一次一样。" };
+            var p = new Page { Title = $"第 {S.night} 夜 · 重来", Body = $"回到今晚出门的那一刻。\n\n生命、鬼化、暴露、碎片、道具都回到出门前的样子。猎人、安全屋、陷阱和今晚的事会重新安排，不会跟这一次一样。\n\n<color=#FF8A8A>代价：鬼化 +5。这一局还能重来 {RetryMax - S.retries} 次。</color>" };
             p.Choices.Add(new Choice("重来这一夜", () =>
             {
                 var snap = JsonUtility.FromJson<GameState>(Memo.nightStart);
                 if (snap == null) { Current = null; Push(); return; }
-                S = snap; Current = null; BeginBoard(); Toast = $"第 {S.night} 夜 · 重新出门"; Push();
+                int used = S.retries + 1;
+                S = snap; S.retries = used; Current = null; AddGhost(5); if (CheckGhost()) return; BeginBoard(); Toast = $"第 {S.night} 夜 · 重新出门"; Push();
             }));
             p.Choices.Add(new Choice("继续这一夜", () => { Current = null; Push(); }) { Style = "plain" });
             Show(p);
@@ -800,6 +825,94 @@ namespace ThirtyNights
         public int EscortAt => S == null || string.IsNullOrEmpty(S.escortOf) ? -1 : S.escortAt;
         public string EscortWho => S?.escortWho ?? "";
 
+        // ---------- 特别夜：每一步 ----------
+        void SpecialStep()
+        {
+            if (S.special == "live")
+            {
+                var st = S.hunters.FirstOrDefault(h => h.type == "streamer" && h.alive);
+                if (st != null && st.stun > 0 && !S.Has($"liveStop{S.night}")) { S.Flag($"liveStop{S.night}"); Log("<color=#7FD9A8>直播者倒在地上，手机摔出去了。直播断了。</color>"); }
+                if (!S.Has($"liveStop{S.night}") && st != null && S.moves > 0 && S.moves % 2 == 0)
+                {
+                    foreach (var h in S.hunters.Where(h => h.alive && h.stun == 0 && h.type != "drone")) { h.alert = true; h.lured = -1; }
+                    foreach (var h in S.hunters) h.next = ComputeNext(h);
+                    Log($"<color=#FF3B4E>直播：「他在{Map.Node(S.node).name}！」所有猎人都收到了你的位置。</color>");
+                }
+            }
+            if (S.special == "lockcity" && S.moves > 0 && S.moves % 3 == 0 && !S.Has($"lock{S.night}:{S.moves}"))
+            {
+                S.Flag($"lock{S.night}:{S.moves}");
+                var d = Bfs(S.node, null);
+                var c = Enumerable.Range(0, Map.nodes.Length).Where(i => Map.On(i) && i != S.node && d[i] >= 2 && d[i] <= 4 && !S.sealedNodes.Contains(i) && !S.hunters.Any(h => h.at == i)).OrderBy(_ => rng.Next()).DefaultIfEmpty(-1).First();
+                if (c >= 0) { S.sealedNodes.Add(c); Log($"<color=#FF9A3C>路障：{Map.Node(c).name}被封起来了，走不进去。</color>"); }
+            }
+        }
+        /// <summary>特别夜开局：直播夜放一个直播者；最后一夜所有遇过的猎人都出来，信任你的人替你挡一个。</summary>
+        void SpecialStart()
+        {
+            var d = Bfs(S.node, null);
+            int Spot(int min) => Enumerable.Range(0, Map.nodes.Length).Where(i => Map.On(i) && d[i] >= min && d[i] <= 6 && !S.safes.Contains(i) && !S.hunters.Any(h => h.at == i)).OrderBy(_ => rng.Next()).DefaultIfEmpty(-1).First();
+            if (S.special == "live" && !S.hunters.Any(h => h.type == "streamer"))
+            {
+                int sp = Spot(3); if (sp >= 0) { var h = new Hunter { type = "streamer", name = HunterName("streamer"), at = sp }; h.next = ComputeNext(h); S.hunters.Add(h); }
+            }
+            if (S.special == "final")
+            {
+                foreach (var t in HunterBook.Keys.Where(t => S.Has("met:" + t) && t != "aqi" && t != "laogui" && !S.hunters.Any(h => h.type == t)))
+                {
+                    if (S.hunters.Count(h => h.alive) >= 8) break;
+                    int sp = Spot(3); if (sp < 0) break;
+                    var h = new Hunter { type = t, name = HunterName(t), at = sp }; h.next = ComputeNext(h); S.hunters.Add(h);
+                }
+                string ally = S.Intimacy("苏棠") >= 6 ? "苏棠" : S.Intimacy("陈砚") >= 6 ? "陈砚" : null;
+                var near = S.hunters.Where(h => h.alive && h.type != "aqi").OrderBy(h => d[h.at] < 0 ? 99 : d[h.at]).FirstOrDefault();
+                if (ally != null && near != null) { near.alive = false; Log($"<color=#FF8FB3>{ally}在路口拦住了{near.name}。「你走。」</color>"); }
+            }
+        }
+        /// <summary>鬼化高了的副作用：只吓人、扰乱判断，不直接扣数值。</summary>
+        void GhostOmens()
+        {
+            if (S.phantom >= 0 && Dist(S.node, S.phantom) <= 1) { Log("<color=#8B93A3>你走近一看，那里什么人都没有。</color>"); S.phantom = -1; }
+            if (S.ghost >= 70)
+            {
+                if (S.phantom < 0 && rng.Next(100) < 25)
+                {
+                    var d = Bfs(S.node, null);
+                    S.phantom = Enumerable.Range(0, Map.nodes.Length).Where(i => Map.On(i) && d[i] >= 2 && d[i] <= 3 && !S.hunters.Any(h => h.at == i)).OrderBy(_ => rng.Next()).DefaultIfEmpty(-1).First();
+                }
+                if (rng.Next(100) < 15) Log("<color=#FF3B4E>你听见身后有脚步声……回头，什么都没有。</color>");
+            }
+            else if (S.ghost >= 50 && rng.Next(100) < 12) Log("<color=#8B93A3>眼角好像闪过一个黑影。</color>");
+        }
+
+        // ---------- 上香：神龛的点，每晚一次 ----------
+        public bool CanPray => S != null && S.phase == "board" && Current == null && S.steps > 0 && !Tutorial && S.ghost > 0 && GameData.HasTag(Map, S.node, "shrine") && !S.Has($"pray{S.night}");
+        public void Pray()
+        {
+            if (!CanPray) return;
+            S.Flag($"pray{S.night}");
+            S.steps--; S.moves++; S.hour++; S.eye = false; S.peek = false;
+            AddGhost(-8); Did();
+            var d = Bfs(S.node, null); int n = 0;
+            foreach (var h in S.hunters.Where(x => x.alive && !x.alert && x.stun == 0 && d[x.at] >= 0 && d[x.at] <= 2)) { h.lured = S.node; h.lureTurns = 2; n++; }
+            Log("<color=#FFC857>你在神龛前点了三炷香。烟往上飘，身上的黑气淡了。鬼化 -8。</color>");
+            if (n > 0) Log("<color=#FF3B4E>香的味道飘出去了，附近的猎人往这边走过来。</color>");
+            foreach (var h in S.hunters) h.next = ComputeNext(h);
+            if (HunterPhase()) return;
+            AfterMove2(S.node);
+        }
+
+        // ---------- 点地图上的猎人：看他是谁、怎么对付 ----------
+        public int FocusNode = -1;
+        public int Phantom => S == null || S.phase != "board" ? -1 : S.phantom;
+        public void Focus(int i)
+        {
+            FocusNode = FocusNode == i ? -1 : i;
+            var h = S.hunters.FirstOrDefault(x => x.alive && x.at == i && Visible(x));
+            if (h != null && HunterBook.TryGetValue(h.type, out var b)) Toast = $"{h.name}：{b.does}";
+            Push();
+        }
+
         /// <summary>做完一件，另一件就来不及了。</summary>
         void CancelOther(bool doneJob)
         {
@@ -916,7 +1029,8 @@ namespace ThirtyNights
             if (got != null) S.nGot.Add(got);
             // 翻东西的声音：两格内没发现你的猎人会过来看
             var dd = Bfs(S.node, null); int heard = 0;
-            foreach (var h in S.hunters.Where(x => x.alive && !x.alert && dd[x.at] >= 0 && dd[x.at] <= 2)) { h.lured = S.node; h.lureTurns = 2; heard++; }
+            if (S.special != "rain") foreach (var h in S.hunters.Where(x => x.alive && !x.alert && dd[x.at] >= 0 && dd[x.at] <= 2)) { h.lured = S.node; h.lureTurns = 2; heard++; }
+            else Log("<color=#7FD9A8>雨声把你翻东西的声音盖住了。</color>");
             if (heard > 0) Log("<color=#FF3B4E>你弄出了声音。附近的猎人正往这里走过来。</color>");
             foreach (var h in S.hunters) h.next = ComputeNext(h);
             if (HunterPhase()) return;
@@ -1026,6 +1140,36 @@ namespace ThirtyNights
             { "aqi", "<b>阿七</b>（排在名单最前面的候选人）\n普通人，可是经验很多：一直知道你在哪，一次走 2 格；路上的「？」会被他先拿走；遇到别的猎人会跟他们打起来。\n\n<color=#7FD9A8>对策：把他引到别的猎人那边，让他们互相纠缠。偷袭他可以抢到探测仪。</color>" },
             { "compass", "<b>罗盘追魂者</b>（第 15 夜起）\n他的罗盘会指向鬼气：你每次献祭、用要付鬼化的权柄、捏碎碎片，他都会马上发现你，免费往你那边走 1 步。\n\n<color=#7FD9A8>对策：多用不靠鬼力的东西；站在拿督公神龛旁边，罗盘会乱转。</color>" },
         };
+        /// <summary>猎人图鉴：他会做什么、怎么对付。</summary>
+        public static readonly Dictionary<string, (string does, string counter)> HunterBook = new Dictionary<string, (string, string)>
+        {
+            { "bounty", ("拾骨人：为了赏金找你的普通人。看到你就追。", "从背后扑倒他；走进人多的地方、拐进岔路甩掉他。") },
+            { "streamer", ("直播者：边走边直播。被他看到，暴露会涨。", "从背后扑倒他，手机会摔坏；别站在他面前。") },
+            { "agent", ("特别事务署：官方的人，慢慢地搜，拿手电筒和手枪。", "他每两步才动一次，可以抢在他前面过去。") },
+            { "pozhazu", ("破煞组：看不见的猎人，只闻得到铜钱和香灰味。", "用「阴视」看见他们；闻到味道就换条路。") },
+            { "laogui", ("老鬼：拾骨人的头目，一出来就知道你在哪。", "跑远 4 格甩掉他；或者跟他谈条件。") },
+            { "dog", ("搜犬队：狗靠鼻子找你，2 格内就闻得到，口罩没用。", "下雨天闻不到；走过水边能断掉气味。") },
+            { "drone", ("无人机：天上看，3 格内看得到你。自己不抓人，会叫人来。", "躲进五脚基、树林；下雨天它飞不起来；苏棠能帮你盯监控。") },
+            { "thermal", ("热成像小队：看体温，口罩和隐身都挡不住，拿步枪。", "人多的地方体温混在一起；从背后扑倒。") },
+            { "sword", ("执剑破煞官：拿铜钱剑，定身、冰封对他没用，走过的路会留下网。", "绕开他走过的路；用纸人、掀摊子引开他。") },
+            { "compass", ("罗盘追魂者：罗盘指向鬼气。你献祭或用鬼的力量，他就知道你在哪。", "他在附近时少用要付鬼化的权柄。") },
+            { "nailgun", ("镇魂钉枪手：发现你以后会瞄准，下一步开枪把你钉在原地。", "看到瞄准线就立刻离开那条线。") },
+            { "radar", ("鬼气雷达车：每步走两格。鬼化 50 以上会一直找到你。", "把鬼化压在 50 以下；它是车，进不了窄巷。") },
+            { "sealer", ("封域小组：走到路口布阵，几步后把那个路口封住。", "看到「布阵」就别往那边走，或趁他布阵时扑倒他。") },
+            { "aqi", ("阿七：另一个候选人。知道你在哪，每步走两格，会先抢走地上的东西。", "让他和别的猎人撞上，他们会打起来。") },
+        };
+        public void HunterBookPage(Action back)
+        {
+            var parts = new List<string>();
+            foreach (var kv in HunterBook)
+            {
+                bool met = S.Has("met:" + kv.Key) || S.hunters.Any(h => h.type == kv.Key && Visible(h));
+                parts.Add(met ? $"<b>{HunterName(kv.Key)}</b>\n{kv.Value.does.Substring(kv.Value.does.IndexOf('：') + 1)}\n<color=#7FD9A8>对付：{kv.Value.counter}</color>" : "<b>？？？</b>\n<color=#8B93A3>还没遇到。</color>");
+            }
+            var p = new Page { Title = "猎人图鉴", Body = "在地图上点一下猎人，也会看到他是谁。\n\n" + string.Join("\n\n", parts) };
+            p.Choices.Add(new Choice("返回", back));
+            Show(p);
+        }
         bool Immune(Hunter h) => h.type == "sword";
         bool Sniffer(Hunter h) => h.type == "dog";
         public static string HunterName(string type) { int i = Array.IndexOf(HunterNames, type); return i >= 0 ? HunterNames[i + 1] : type; }
@@ -1036,7 +1180,7 @@ namespace ThirtyNights
             S.phase = "board"; Current = null;
             var m = Map;
             // 一步 = 一小时：21:00 出门，9 步走到 06:00 天亮；第 15 夜起 11 步
-            S.steps = 9 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0) + (S.nightType == "siege" ? 2 : 0) + (S.night >= 15 ? 2 : 0);
+            S.steps = S.special == "lockcity" ? 11 : 9 + (S.HasCard("bike") ? 1 : 0) - (S.hurt ? 1 : 0) + (S.nightType == "siege" ? 2 : 0) + (S.night >= 15 ? 2 : 0);
             S.trail.Clear(); S.nets.Clear(); S.sealedNodes.Clear(); S.gear.Clear(); S.watchAll = false; S.agentBlind = false; S.allyCover = false;
             S.hideMoves = 0; S.doorBonus = 0; S.restHere = -1; S.autoEscape = false; S.noTrap = false; S.fogNight = false; S.revealHidden = false; S.restHeal = false; S.fogStep = false; S.haunts.Clear();
             S.midnight = false; S.sideDone = false; S.sideFail = false; S.sideNode = -1; S.sideText = ""; S.sideKind = ""; S.sideLimit = 0; S.marketNode = -1;
@@ -1070,6 +1214,7 @@ namespace ThirtyNights
                 var havenNodes = ActiveHavens().Select(hv => hv.node).ToList();
                 S.safes.AddRange(cands.Where(i => !havenNodes.Contains(i)).Take(1));
                 if (S.safes.Count == 0) S.safes.AddRange(cands.Take(1));
+                if (S.special == "lockcity") S.safes.Clear();   // 封城夜：没有安全屋，撑到天亮
                 // 降头陷阱
                 int trapN = 2 + S.night / 10 + (m.id == "melaka" ? 2 : 0);
                 foreach (var e in m.edges.OrderBy(_ => rng.Next()))
@@ -1143,6 +1288,8 @@ namespace ThirtyNights
             if (S.Has("线人") && S.hunters.Count > 0) Log($"<color=#8FB8FF>线人发来短信：今晚有 {S.hunters.Count} 个人在找你——{string.Join("、", S.hunters.Select(x => x.name).Distinct())}。</color>");
             if (Lockdown) Log("<color=#FF3B4E>全城封锁。所有猎人都知道你在哪。</color>");
             else if (S.alertStart) Log("<color=#FF3B4E>你的定位被发出去了。所有猎人都知道你在哪。</color>");
+            S.phantom = -1; FocusNode = -1;
+            if (!Tutorial) SpecialStart();
             S.alertStart = false; S.tnHunt = 0; S.tnDoor = 0; S.tnQuiet = false; S.tnNear = false; S.tnTraps = false;
             foreach (var n in S.cityNews) Log($"<color=#8FB8FF>{n}</color>");
             if (!string.IsNullOrEmpty(S.jobText)) Log($"<color=#FFC857>今晚：{S.jobText}</color>");
@@ -1157,6 +1304,7 @@ namespace ThirtyNights
         /// <summary>第一次遇到新的猎人，先给一张简介卡。</summary>
         bool IntroNew(Action then)
         {
+            foreach (var h0 in S.hunters.Where(h => h.alive && !HunterIntro.ContainsKey(h.type))) S.Flag("met:" + h0.type);
             var nw = S.hunters.Where(h => h.alive && HunterIntro.ContainsKey(h.type) && !S.Has("met:" + h.type)).Select(h => h.type).Distinct().ToList();
             if (nw.Count == 0) return false;
             foreach (var t in nw) S.Flag("met:" + t);
@@ -1355,7 +1503,7 @@ namespace ThirtyNights
         {
             if (!h.alive) return false;
             if (S.hearing || S.peek || S.watchAll) return true;
-            if (Blind || S.fogNight || S.fogStep) return Dist(S.node, h.at) <= 2;
+            if (Blind || S.fogNight || S.fogStep || S.special == "dark") return Dist(S.node, h.at) <= 2;
             if (h.Hidden && S.revealHidden) return true;
             if (S.eye) return Map.id != "pahang" || Dist(S.node, h.at) <= 2;   // 云顶的雾：鬼眼也只看得到两格
             if (h.Hidden) return false;
@@ -1412,7 +1560,8 @@ namespace ThirtyNights
 
         public void Tap(int i)
         {
-            if (!CanMoveTo(i)) return;
+            if (!CanMoveTo(i)) { if (S.phase == "board" && Current == null && string.IsNullOrEmpty(S.pendingCard)) Focus(i); return; }
+            FocusNode = -1;
             if (!string.IsNullOrEmpty(S.pendingCard)) { ApplyTarget(i); return; }
             int from = S.node;
             bool tele = S.teleport; S.teleport = false;
@@ -1499,7 +1648,7 @@ namespace ThirtyNights
             var n = Map.Node(S.node);
             if (Tutorial) { if (S.tutStep == 0 && S.node == 1) S.tutStep = 1; if (S.tutStep == 3 && S.node == 5) S.tutStep = 4; foreach (var th in S.hunters) th.next = ComputeNext(th); }
             else if (!S.midnight && S.moves >= 4) Midnight();
-            if (!Tutorial) CheckTasks(from);
+            if (!Tutorial) { CheckTasks(from); SpecialStep(); GhostOmens(); }
             if (!S.jobDone && string.IsNullOrEmpty(S.jobScene) && S.jobMap == S.map && S.jobNode == S.node) JobDone();
             if (!S.sideDone && S.sideNode == S.node && !string.IsNullOrEmpty(S.sideText))
             {
@@ -1695,7 +1844,7 @@ namespace ThirtyNights
             // 拉开距离：追你的人连续 2 步离你 4 格以上，就会跟丢你（雷达车、阿七、封城除外）
             foreach (var h in S.hunters.Where(x => x.alive && x.alert && x.stun == 0 && x.type != "aqi" && !(x.type == "radar" && S.ghost >= 50) && !Lockdown))
             {
-                if (d[h.at] >= 4) { if (++h.lost >= 2) { h.alert = false; h.lost = 0; h.sprint = false; h.chase = 0; h.lured = S.node; h.lureTurns = 2; if (Visible(h)) Log($"<color=#7FD9A8>{h.name}跟丢你了，往你最后出现的地方去找。</color>"); } }
+                if (d[h.at] >= (S.ghost >= 80 ? 5 : 4)) { if (++h.lost >= 2) { h.alert = false; h.lost = 0; h.sprint = false; h.chase = 0; h.lured = S.node; h.lureTurns = 2; if (Visible(h)) Log($"<color=#7FD9A8>{h.name}跟丢你了，往你最后出现的地方去找。</color>"); } }
                 else h.lost = 0;
             }
             // 雷达车：鬼化 50 以上，它一直知道你在哪
@@ -2176,9 +2325,11 @@ namespace ThirtyNights
             restNote = "";
             if (S.eyeNight && !S.spotted) { AddGhost(-2); restNote += "\n<color=#8B93A3>你开了鬼眼，可是整夜没被任何人发现。鬼气退回去一点。鬼化 -2</color>"; }
             if (!S.didSomething) { AddGhost(3); restNote += "\n<color=#FF3B4E>今晚你只是在躲。鬼气在身体里一点一点积起来。鬼化 +3</color>"; }
+            if (!safe && S.special == "lockcity") { safe = true; restNote += "\n<color=#7FD9A8>天亮了，路障撤了。你在封城的一夜里撑了过来。</color>"; }
             if (safe)
             {
                 S.life = Mathf.Min(S.maxLife, S.life + 1); AddExposure(-10); S.hideStreak = 0;
+                if (S.ghost > 0) { AddGhost(-3); restNote += "\n<color=#8B93A3>关上门睡了一觉，身上的黑气退了一点。鬼化 -3</color>"; }
                 if (S.lastSafeMap == S.map && S.lastSafe == S.node) { AddExposure(10); restNote += "\n<color=#FF3B4E>连续两夜躲在同一个地方，楼下的人开始注意你了。暴露 +10</color>"; }
                 S.lastSafe = S.node; S.lastSafeMap = S.map;
                 if (CheckGhost()) return;
@@ -2230,7 +2381,8 @@ namespace ThirtyNights
                 if (!S.Has($"draft{S.night}") && GameData.Pool.Count > 0 && S.drafts < DraftCap)
                 {
                     p.Choices.Add(new Choice("规约屋：付 1 片碎片", () => { S.frags--; DraftPage(); }, $"三选一拿权柄（你有 {S.frags} 片）· 这一局还能去 {DraftCap - S.drafts} 次") { Style = "card", Enabled = S.frags >= 1 });
-                    p.Choices.Add(new Choice("规约屋：用鬼气换", () => { AddGhost(10); if (CheckGhost()) return; DraftPage(); }, $"三选一拿权柄 · 鬼化 +10（现在 {S.ghost}）") { Style = "sense" });
+                    int gc = 10 + 5 * S.ghostDrafts;   // 用鬼气换越换越贵
+                    p.Choices.Add(new Choice("规约屋：用鬼气换", () => { S.ghostDrafts++; AddGhost(gc); if (CheckGhost()) return; DraftPage(); }, $"三选一拿权柄 · 鬼化 +{gc}（现在 {S.ghost}）· 下次 +{gc + 5}") { Style = "sense" });
                 }
                 var fz = AvailFusions();
                 if (fz.Count > 0) p.Choices.Add(new Choice("融合权柄", FusionPage, $"有 {fz.Count} 个可以融合") { Style = "sense" });
@@ -2390,6 +2542,7 @@ namespace ThirtyNights
             if (S.rewritten.Count > 0) know.Add("改写过的条文：" + string.Join("、", S.rewritten.Select(x => GameData.Clauses.FirstOrDefault(c => c.id == x)?.rewrite ?? x)));
             if (know.Count > 0) parts.Add("<b>你知道的事</b>\n" + string.Join("\n", know.Select(k => "· " + k)));
             var p = new Page { Title = "人物", Body = string.Join("\n\n", parts) };
+            p.Choices.Add(new Choice("猎人图鉴", () => HunterBookPage(() => PeoplePage(back)), "见过的猎人：会做什么、怎么对付") { Style = "plain" });
             p.Choices.Add(new Choice("返回", back));
             Show(p);
         }

@@ -644,7 +644,8 @@ namespace ThirtyNights
                     House(dynRoot, p);
                     // 门：锁着是红灯，开了是绿灯
                     bool open = gm.DoorOpen(i);
-                    Glow(dynRoot, p + new Vector3(0, 1.0f, 0), 0.45f, open ? new Color(0.3f, 1f, 0.5f, 0.9f) : new Color(1f, 0.25f, 0.3f, 0.9f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
+                    // 门口上方一盏小灯（不再是一大圈光，免得被看成范围）
+                    Glow(dynRoot, p + new Vector3(0, 0.62f, -0.42f), 0.16f, open ? new Color(0.3f, 1f, 0.5f, 0.95f) : new Color(1f, 0.25f, 0.3f, 0.95f), glowTex, false).gameObject.AddComponent<FaceCam>().cam = Cam.transform;
                 }
                 if (gm.IsLair(i)) Lair(dynRoot, p);
                 if (gm.Burnt(i)) Burnt(dynRoot, p);
@@ -735,6 +736,8 @@ namespace ThirtyNights
                 string who = gm.PersonAt(i); if (who == null) continue;
                 SetPawn("npc" + who, pts[i] + new Vector3(0.42f, 0, 0.18f), new Color(1f, 0.6f, 0.78f), 1.4f, alive, false, null, false, NpcModel(who));
             }
+            // 鬼化 70 以上的幻影：远远站着一个人，走近就消失
+            if (gm.Phantom >= 0 && gm.Phantom < pts.Length) SetPawn("phantom", pts[gm.Phantom], new Color(0.12f, 0.02f, 0.04f), 1.3f, alive, false, null, false, "character-male-c");
             // 护送：跟在你后面一步的人
             if (gm.EscortAt >= 0 && gm.EscortAt < pts.Length) SetPawn("escort", pts[gm.EscortAt] + new Vector3(-0.38f, 0, -0.2f), new Color(0.6f, 0.9f, 1f), 1.3f, alive, false, null, false, gm.EscortWho != "" ? NpcModel(gm.EscortWho) : "character-female-b");
             foreach (var k in pawns.Keys.ToList()) if (!alive.Contains(k)) { Destroy(pawns[k].gameObject); pawns.Remove(k); pawnTarget.Remove(k); }

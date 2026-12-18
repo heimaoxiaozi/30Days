@@ -301,6 +301,7 @@ namespace ThirtyNights
             var rawGo = new GameObject("Board", typeof(RectTransform), typeof(RawImage), typeof(RectMask2D));   // 地名拖出沙盘外就裁掉，不会压到上面的状态栏
             rawGo.transform.SetParent(boardView, false);
             var raw = rawGo.GetComponent<RawImage>(); var rr = raw.rectTransform;
+            if (gm.S != null && gm.S.ghost >= 80) raw.color = new Color(1f, 0.72f, 0.72f);   // 鬼化 80 以上：整个世界偏红
             rr.anchorMin = Vector2.zero; rr.anchorMax = Vector2.one; rr.offsetMin = new Vector2(0, dockH); rr.offsetMax = Vector2.zero;
             Canvas.ForceUpdateCanvases();
             float sf = canvas != null ? canvas.scaleFactor : 1f;
@@ -439,8 +440,8 @@ namespace ThirtyNights
                     detail = $"信任 -1（现在 {s.Intimacy(who)}/10）· 每晚只能打一通电话", act = () => gm.Call(w2) });
             }
             if (gm.CanRetry)
-                skills.Add(new Skill { key = "retry", glyph = "重", name = "重来", kind = "", col = "grey", chip = "", ready = true,
-                    desc = "回到今晚出门前，重新开始这一夜。", detail = "状态回到出门前 · 猎人、安全屋和今晚的事会重新安排", act = gm.RetryNightMenu });
+                skills.Add(new Skill { key = "retry", glyph = "重", name = "重来", kind = $"剩{GameManager.RetryMax - s.retries}", col = "grey", chip = "鬼化+5", ready = true,
+                    desc = "回到今晚出门前，重新开始这一夜。", detail = $"鬼化 +5 · 这一局还能用 {GameManager.RetryMax - s.retries} 次 · 猎人、安全屋和今晚的事会重新安排", act = gm.RetryNightMenu });
             if (selSkill != null && !skills.Any(k => k.key == selSkill)) selSkill = null;
             if (skills.Count > 0) StoneBar(dock, skills);
             var sel = skills.FirstOrDefault(k => k.key == selSkill);
@@ -449,6 +450,7 @@ namespace ThirtyNights
             // 下面一排：搜一搜、远行、在门口等 / 躲到天亮
             var row2 = new List<Choice>();
             if (gm.CanSearch) row2.Add(new Choice("搜一搜", gm.Search, "会发出声音") { Style = "plain", Cost = "1 步" });
+            if (gm.CanPray) row2.Add(new Choice("上香", gm.Pray, "鬼化 -8") { Style = "plain", Cost = "1 步" });
             if (gm.CanBang) row2.Add(new Choice(GameData.HasTag(m, s.node, "water") ? "推倒油桶" : "掀翻摊子", gm.Bang, "引开附近猎人") { Style = "plain", Cost = "暴露+5" });
             if (gm.CanTravel) row2.Add(new Choice("远行", gm.TravelMenu, "去别的州") { Cost = "结束今晚" });
             if (gm.CanWait) row2.Add(new Choice("在门口等", gm.Wait, "等一步，会被看到") { Style = "plain", Cost = "1 步" });
@@ -758,6 +760,7 @@ namespace ThirtyNights
             else if (downH != null) { extra = $"倒地 {downH.stun}"; dot = "#9AA0AA"; }
             else if (s.phase == "board" && s.hunters.Any(h => h.at == i && gm.Visible(h) && gm.WillSprint(h))) { extra = "要冲了"; dot = "#FF3B4E"; }
             else if (castH != null) { extra = $"布阵 {castH.cast}"; dot = "#C9A0FF"; }
+            else if (i == gm.Phantom) { extra = "？"; dot = "#FF3B4E"; }
             else if (s.sealedNodes.Contains(i)) { extra = "符阵封住"; dot = "#C9A0FF"; }
             else if (who != null) { extra = gm.SceneAt(i) != null ? who + "在等你" : gm.HavenName(i); dot = "#FF8FB3"; }
             else if (i == gm.JobNode) { string tg = gm.TaskTag(s.jobKind); extra = s.jobMap != s.map ? "坐夜车" : (gm.TwoTasks ? "①" : "今晚的事") + (tg.Length > 0 ? " " + tg : ""); dot = "#FF9A3C"; }
@@ -774,9 +777,14 @@ namespace ThirtyNights
                 var need = s.loadout.Select(x => GameData.Card(x)).Where(c => c != null && c.pool).SelectMany(c => new[] { c.tag, c.eff.StartsWith("tpTag:") ? c.eff.Split(';')[0].Split(':')[1] : "" }).Where(x => !string.IsNullOrEmpty(x) && GameData.HasTag(m, i, x)).Distinct().ToList();
                 if (need.Count > 0) { extra = string.Join("·", need.Select(x => GameData.TagName[x])); dot = "#C9A0FF"; }
             }
+            // 次要的信息（倒地、黑市、东西、凶宅、地点种类……）平常只留一颗小点，点一下那个地方才显示字
+            bool primary = extra == null || extra == "可扑倒" || extra == "要冲了" || extra.StartsWith("布阵") || extra == "符阵封住" || who != null
+                || i == gm.JobNode || i == s.sideNode || i == gm.EscortAt || s.safes.Contains(i) || i == gm.Phantom;
+            if (!primary && i != gm.FocusNode && !me) extra = "";
+            if (s.ghost >= 50 && nm.Length >= 2 && UnityEngine.Random.value < 0.07f) { int gi = UnityEngine.Random.Range(0, nm.Length); nm = nm.Substring(0, gi) + "鬼" + nm.Substring(gi + 1); }   // 鬼化 50 以上：地名偶尔写错
             var pill = NewImage("Pill", rr, new Color(0.02f, 0.02f, 0.04f, me ? 0.82f : 0.62f)); pill.sprite = FX.Round; pill.type = Image.Type.Sliced; pill.pixelsPerUnitMultiplier = 2.6f; pill.raycastTarget = false;
             var t = NewText("Label", pill.transform, me ? 30 : 26, me ? Teal : can ? Color.white : new Color(0.8f, 0.83f, 0.9f), TextAnchor.MiddleCenter);
-            t.text = (me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm)) + (extra != null ? $"  <color={dot}>●</color> <size={(me ? 26 : 23)}>{Nb(extra)}</size>" : "");
+            t.text = (me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm)) + (extra != null ? $"  <color={dot}>●</color>" + (extra.Length > 0 ? $" <size={(me ? 26 : 23)}>{Nb(extra)}</size>" : "") : "");
             t.horizontalOverflow = HorizontalWrapMode.Overflow; Stretch(t.rectTransform);
             var pr = pill.rectTransform; pr.anchorMin = pr.anchorMax = v; pr.pivot = new Vector2(0.5f, 1f); boardLabels.Add((pr, i)); pr.gameObject.SetActive(v.y < labelTop);
             pr.sizeDelta = new Vector2(t.preferredWidth + 28, me ? 46 : 40); pr.anchoredPosition = new Vector2(0, -34);

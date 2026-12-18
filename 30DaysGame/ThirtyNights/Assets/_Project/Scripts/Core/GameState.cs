@@ -57,6 +57,8 @@ namespace ThirtyNights
         public bool jobDone, didSomething, alertStart;
         // 剧情选项留到今晚棋盘的效果
         public int tnHunt, tnDoor; public bool tnQuiet, tnNear, tnTraps;
+        // 特别夜（dark 停电 / live 直播追猎 / rain 大雨 / lockcity 封城 / final 最后一夜）、鬼化平衡、重来次数
+        public string special = ""; public int ghostDrafts, retries, phantom = -1;
         public int lastSafe = -1; public string lastSafeMap = "";
         public List<string> seenTonight = new List<string>();
 
