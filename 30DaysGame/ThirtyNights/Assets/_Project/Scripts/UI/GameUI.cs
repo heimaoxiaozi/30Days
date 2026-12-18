@@ -1049,22 +1049,25 @@ namespace ThirtyNights
             var ryR = rays.rectTransform; ryR.anchorMin = ryR.anchorMax = new Vector2(0.5f, 0.6f); ryR.sizeDelta = new Vector2(900, 900);
             var card = NewImage("GainCard", dim.rectTransform, new Color32(0x22, 0x19, 0x10, 0xFA)); card.sprite = FX.Round; card.type = Image.Type.Sliced; card.pixelsPerUnitMultiplier = 1.2f;
             var co = card.gameObject.AddComponent<Outline>(); co.effectColor = new Color(0.88f, 0.7f, 0.38f, 1f); co.effectDistance = new Vector2(4, -4);
-            var cr = card.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 0.6f); cr.sizeDelta = new Vector2(640, 560);
+            var cr = card.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 0.6f); cr.sizeDelta = new Vector2(640, 640);
             var tg = NewText("Tag", cr, 30, new Color(0.88f, 0.7f, 0.38f), TextAnchor.MiddleCenter); tg.text = "拿 到 了"; var tgR = tg.rectTransform; tgR.anchorMin = new Vector2(0, 1); tgR.anchorMax = new Vector2(1, 1); tgR.pivot = new Vector2(0.5f, 1); tgR.sizeDelta = new Vector2(0, 50); tgR.anchoredPosition = new Vector2(0, -34);
             var ic = NewImage("Icon", cr, new Color(0.9f, 0.7f, 0.3f)); ic.sprite = FX.Glow;
             var icR = ic.rectTransform; icR.anchorMin = icR.anchorMax = new Vector2(0.5f, 1); icR.sizeDelta = new Vector2(230, 230); icR.anchoredPosition = new Vector2(0, -200);
             var disc = NewImage("Disc", icR, new Color32(0xC8, 0x92, 0x38, 0xFF)); disc.sprite = FX.Round; disc.type = Image.Type.Sliced; disc.pixelsPerUnitMultiplier = 0.1f;
             var dR = disc.rectTransform; dR.anchorMin = dR.anchorMax = new Vector2(0.5f, 0.5f); dR.sizeDelta = new Vector2(170, 170);
             var gl = NewText("Glyph", dR, 92, new Color32(0x3A, 0x24, 0x08, 0xFF), TextAnchor.MiddleCenter); gl.text = $"<b>{Nb(g.glyph)}</b>"; Stretch(gl.rectTransform);
-            var nm = NewText("Name", cr, 50, Color.white, TextAnchor.MiddleCenter); nm.text = $"<b>{Nb(g.name)}</b>"; var nR = nm.rectTransform; nR.anchorMin = new Vector2(0, 0); nR.anchorMax = new Vector2(1, 0); nR.pivot = new Vector2(0.5f, 0); nR.sizeDelta = new Vector2(-40, 70); nR.anchoredPosition = new Vector2(0, 170);
-            var ds = NewText("Desc", cr, 30, new Color(0.85f, 0.8f, 0.71f), TextAnchor.UpperCenter); ds.text = Nb(g.desc); var dsR = ds.rectTransform; dsR.anchorMin = new Vector2(0, 0); dsR.anchorMax = new Vector2(1, 0); dsR.pivot = new Vector2(0.5f, 0); dsR.sizeDelta = new Vector2(-70, 120); dsR.anchoredPosition = new Vector2(0, 46);
-            var tp = NewText("Tap", cr, 22, new Color(0.6f, 0.54f, 0.42f), TextAnchor.MiddleCenter); tp.text = "点一下继续"; var tpR = tp.rectTransform; tpR.anchorMin = new Vector2(0, 0); tpR.anchorMax = new Vector2(1, 0); tpR.pivot = new Vector2(0.5f, 0); tpR.sizeDelta = new Vector2(0, 34); tpR.anchoredPosition = new Vector2(0, 12);
+            var nm = NewText("Name", cr, 50, Color.white, TextAnchor.MiddleCenter); nm.text = $"<b>{Nb(g.name)}</b>"; var nR = nm.rectTransform; nR.anchorMin = new Vector2(0, 0); nR.anchorMax = new Vector2(1, 0); nR.pivot = new Vector2(0.5f, 0); nR.sizeDelta = new Vector2(-40, 70); nR.anchoredPosition = new Vector2(0, 250);
+            var ds = NewText("Desc", cr, 30, new Color(0.85f, 0.8f, 0.71f), TextAnchor.UpperCenter); ds.text = Nb(g.desc); var dsR = ds.rectTransform; dsR.anchorMin = new Vector2(0, 0); dsR.anchorMax = new Vector2(1, 0); dsR.pivot = new Vector2(0.5f, 0); dsR.sizeDelta = new Vector2(-70, 120); dsR.anchoredPosition = new Vector2(0, 126);
+            // 「确定」按钮：要玩家按了才关
+            var ok = NewImage("OK", cr, new Color32(0xC8, 0x92, 0x38, 0xFF)); ok.sprite = FX.Round; ok.type = Image.Type.Sliced; ok.pixelsPerUnitMultiplier = 1.2f;
+            var okR = ok.rectTransform; okR.anchorMin = okR.anchorMax = new Vector2(0.5f, 0); okR.pivot = new Vector2(0.5f, 0); okR.sizeDelta = new Vector2(300, 92); okR.anchoredPosition = new Vector2(0, 30);
+            var oks = ok.gameObject.AddComponent<Shadow>(); oks.effectColor = new Color(0.25f, 0.15f, 0.03f, 1f); oks.effectDistance = new Vector2(0, -6);
+            var okt = NewText("OKT", okR, 40, new Color32(0x2A, 0x18, 0x05, 0xFF), TextAnchor.MiddleCenter); okt.text = "<b>确 定</b>"; Stretch(okt.rectTransform);
             card.gameObject.AddComponent<PopIn>().from = 0.6f;
             Sfx.Play("windchime", 0.55f);
-            var btn = dim.gameObject.AddComponent<Button>(); btn.transition = Selectable.Transition.None;
-            var life = dim.gameObject.AddComponent<AutoClose>(); life.seconds = 1.6f;
+            var btn = ok.gameObject.AddComponent<Button>(); btn.targetGraphic = ok;
             System.Action close = () => { if (gainShown == dim.gameObject) { Destroy(dim.gameObject); gainShown = null; if (gainQ.Count > 0) ShowGain(); } };
-            btn.onClick.AddListener(() => close()); life.onClose = close;
+            btn.onClick.AddListener(() => { Sfx.Play("tap", 0.5f); close(); });
         }
 
         /// <summary>危险、好消息：从上面滑下来的横幅，一条一条来，自己收起。</summary>
