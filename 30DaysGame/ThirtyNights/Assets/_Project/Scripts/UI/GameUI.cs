@@ -888,7 +888,7 @@ namespace ThirtyNights
             Sprite LoadSp(string path) { var tx = Resources.Load<Texture2D>(path); return tx == null ? null : Sprite.Create(tx, new Rect(0, 0, tx.width, tx.height), new Vector2(0.5f, 0.5f), 100f); }
             var circSp = LoadSp("UI/btn_circle"); var heartSp = LoadSp("UI/heart_pulse");
             var grp = new GameObject("HeartBtn", typeof(RectTransform)).GetComponent<RectTransform>(); grp.SetParent(br, false);
-            grp.anchorMin = grp.anchorMax = new Vector2(0.5f, 0.14f); grp.sizeDelta = new Vector2(210, 210);
+            grp.anchorMin = grp.anchorMax = new Vector2(0.5f, 0.11f); grp.sizeDelta = new Vector2(210, 210);
             Image Ring(string n, float size, Color c)
             {
                 var im = NewImage(n, grp, c); im.sprite = circSp != null ? circSp : FX.Round; im.raycastTarget = false;
@@ -900,7 +900,7 @@ namespace ThirtyNights
             var heart = NewImage("Heart", grp, Color.white); heart.sprite = heartSp; heart.raycastTarget = false; heart.preserveAspect = true;
             var hR = heart.rectTransform; hR.anchorMin = hR.anchorMax = new Vector2(0.5f, 0.5f); hR.sizeDelta = new Vector2(110, 110);
             var bt = NewText("PressText", br, 46, new Color(1f, 0.42f, 0.47f), TextAnchor.MiddleCenter); bt.text = "<b>屏 住</b>";
-            var btR = bt.rectTransform; btR.anchorMin = new Vector2(0, 0.0f); btR.anchorMax = new Vector2(1, 0.04f); btR.offsetMin = btR.offsetMax = Vector2.zero;
+            var btR = bt.rectTransform; btR.anchorMin = new Vector2(0, -0.02f); btR.anchorMax = new Vector2(1, 0.02f); btR.offsetMin = btR.offsetMax = Vector2.zero;
             var bts = bt.gameObject.AddComponent<Shadow>(); bts.effectColor = new Color(0, 0, 0, 0.9f); bts.effectDistance = new Vector2(0, -3);
             var btn = btnImg.gameObject.AddComponent<Button>(); btn.targetGraphic = btnImg; btn.transition = Selectable.Transition.None;
             var hb = btnImg.gameObject.AddComponent<HeartButton>(); hb.target = grp; hb.ring1 = ring1; hb.ring2 = ring2;
