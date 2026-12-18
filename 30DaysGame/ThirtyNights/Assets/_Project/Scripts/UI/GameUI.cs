@@ -1025,7 +1025,7 @@ namespace ThirtyNights
                 if (s.jobDone && !newsJob && !s.jobSkip) gainQ.Add(("办", "今晚的事办完了", s.jobText));
                 if (s.sideDone && !newsSide && !s.sideFail) gainQ.Add(("办", "今晚的事办完了", s.sideText));
                 foreach (var i in alertNow.Where(i => !newsAlert.Contains(i))) alertQ.Add(($"{hunters[i].name}发现你了", "他开始追你。拐进岔路，或者跑远 4 格甩掉他。", false));
-                foreach (var i in sprintNow.Where(i => !newsSprint.Contains(i))) alertQ.Add(($"{hunters[i].name}要冲了", "下一步他会一次走两格，快拐进岔路。", false));
+                foreach (var i in sprintNow.Where(i => !newsSprint.Contains(i))) gainQ.Insert(0, ("!冲", $"{hunters[i].name}要冲了", "下一步他会一次走两格，扑向你走完之后的位置。快拐进岔路、用纸人，或者冲进安全屋。"));
                 if (door && !newsDoor) alertQ.Add(("安全屋开门了", "走过去就能过夜。", true));
                 if (s.sealedNodes.Count > newsSealed) alertQ.Add(("有路口被封了", "封住的地方走不进去，换条路。", false));
             }
@@ -1041,26 +1041,30 @@ namespace ThirtyNights
         {
             if (gainQ.Count == 0) return;
             (string glyph, string name, string desc) g;
-            if (gainQ.Count > 2 && gainShown == null && gainQ.Count - 1 >= 2) { g = gainQ[0]; var rest = gainQ.Skip(1).ToList(); gainQ.Clear(); gainQ.Add(g); gainQ.Add(("多", $"还拿到 {rest.Count} 样东西", string.Join("、", rest.Select(r => r.name)))); }
+            var danger = gainQ.Where(x => x.glyph.StartsWith("!")).ToList(); var goods = gainQ.Where(x => !x.glyph.StartsWith("!")).ToList();
+            if (goods.Count > 2) { var rest = goods.Skip(1).ToList(); goods = new List<(string, string, string)> { goods[0], ("多", $"还拿到 {rest.Count} 样东西", string.Join("、", rest.Select(r => r.name))) }; }
+            gainQ.Clear(); gainQ.AddRange(danger); gainQ.AddRange(goods);   // 危险的先弹
             g = gainQ[0]; gainQ.RemoveAt(0);
+            bool bad = g.glyph.StartsWith("!"); if (bad) g.glyph = g.glyph.Substring(1);
+            Color gold = bad ? new Color(1f, 0.32f, 0.38f) : new Color(0.88f, 0.7f, 0.38f);
             var dim = NewImage("GainDim", root, new Color(0, 0, 0, 0.35f)); Stretch(dim.rectTransform);
             gainShown = dim.gameObject;
-            var rays = NewImage("Rays", dim.rectTransform, new Color(1f, 0.82f, 0.45f, 0.35f)); rays.sprite = FX.Glow; rays.raycastTarget = false;
+            var rays = NewImage("Rays", dim.rectTransform, bad ? new Color(1f, 0.2f, 0.25f, 0.4f) : new Color(1f, 0.82f, 0.45f, 0.35f)); rays.sprite = FX.Glow; rays.raycastTarget = false;
             var ryR = rays.rectTransform; ryR.anchorMin = ryR.anchorMax = new Vector2(0.5f, 0.6f); ryR.sizeDelta = new Vector2(900, 900);
-            var card = NewImage("GainCard", dim.rectTransform, new Color32(0x22, 0x19, 0x10, 0xFA)); card.sprite = FX.Round; card.type = Image.Type.Sliced; card.pixelsPerUnitMultiplier = 1.2f;
-            var co = card.gameObject.AddComponent<Outline>(); co.effectColor = new Color(0.88f, 0.7f, 0.38f, 1f); co.effectDistance = new Vector2(4, -4);
+            var card = NewImage("GainCard", dim.rectTransform, bad ? new Color32(0x26, 0x0C, 0x10, 0xFA) : new Color32(0x22, 0x19, 0x10, 0xFA)); card.sprite = FX.Round; card.type = Image.Type.Sliced; card.pixelsPerUnitMultiplier = 1.2f;
+            var co = card.gameObject.AddComponent<Outline>(); co.effectColor = gold; co.effectDistance = new Vector2(4, -4);
             var cr = card.rectTransform; cr.anchorMin = cr.anchorMax = new Vector2(0.5f, 0.6f); cr.sizeDelta = new Vector2(640, 600);
-            var tg = NewText("Tag", cr, 30, new Color(0.88f, 0.7f, 0.38f), TextAnchor.MiddleCenter); tg.text = "拿 到 了"; var tgR = tg.rectTransform; tgR.anchorMin = new Vector2(0, 1); tgR.anchorMax = new Vector2(1, 1); tgR.pivot = new Vector2(0.5f, 1); tgR.sizeDelta = new Vector2(0, 50); tgR.anchoredPosition = new Vector2(0, -34);
-            var ic = NewImage("Icon", cr, new Color(0.9f, 0.7f, 0.3f)); ic.sprite = FX.Glow;
+            var tg = NewText("Tag", cr, 30, gold, TextAnchor.MiddleCenter); tg.text = bad ? "危 险" : "拿 到 了"; var tgR = tg.rectTransform; tgR.anchorMin = new Vector2(0, 1); tgR.anchorMax = new Vector2(1, 1); tgR.pivot = new Vector2(0.5f, 1); tgR.sizeDelta = new Vector2(0, 50); tgR.anchoredPosition = new Vector2(0, -34);
+            var ic = NewImage("Icon", cr, bad ? new Color(1f, 0.25f, 0.3f) : new Color(0.9f, 0.7f, 0.3f)); ic.sprite = FX.Glow;
             var icR = ic.rectTransform; icR.anchorMin = icR.anchorMax = new Vector2(0.5f, 1); icR.sizeDelta = new Vector2(230, 230); icR.anchoredPosition = new Vector2(0, -200);
-            var disc = NewImage("Disc", icR, new Color32(0xC8, 0x92, 0x38, 0xFF)); disc.sprite = FX.Round; disc.type = Image.Type.Sliced; disc.pixelsPerUnitMultiplier = 0.1f;
+            var disc = NewImage("Disc", icR, bad ? new Color32(0xD8, 0x2A, 0x38, 0xFF) : new Color32(0xC8, 0x92, 0x38, 0xFF)); disc.sprite = FX.Round; disc.type = Image.Type.Sliced; disc.pixelsPerUnitMultiplier = 0.1f;
             var dR = disc.rectTransform; dR.anchorMin = dR.anchorMax = new Vector2(0.5f, 0.5f); dR.sizeDelta = new Vector2(170, 170);
-            var gl = NewText("Glyph", dR, 92, new Color32(0x3A, 0x24, 0x08, 0xFF), TextAnchor.MiddleCenter); gl.text = $"<b>{Nb(g.glyph)}</b>"; Stretch(gl.rectTransform);
+            var gl = NewText("Glyph", dR, 92, bad ? Color.white : (Color)new Color32(0x3A, 0x24, 0x08, 0xFF), TextAnchor.MiddleCenter); gl.text = $"<b>{Nb(g.glyph)}</b>"; Stretch(gl.rectTransform);
             var nm = NewText("Name", cr, 50, Color.white, TextAnchor.MiddleCenter); nm.text = $"<b>{Nb(g.name)}</b>"; var nR = nm.rectTransform; nR.anchorMin = new Vector2(0, 0); nR.anchorMax = new Vector2(1, 0); nR.pivot = new Vector2(0.5f, 0); nR.sizeDelta = new Vector2(-40, 70); nR.anchoredPosition = new Vector2(0, 210);
             var ds = NewText("Desc", cr, 30, new Color(0.85f, 0.8f, 0.71f), TextAnchor.UpperCenter); ds.text = Nb(g.desc); var dsR = ds.rectTransform; dsR.anchorMin = new Vector2(0, 0); dsR.anchorMax = new Vector2(1, 0); dsR.pivot = new Vector2(0.5f, 0); dsR.sizeDelta = new Vector2(-70, 120); dsR.anchoredPosition = new Vector2(0, 90);
             var tp = NewText("Tap", cr, 26, new Color(0.7f, 0.62f, 0.45f), TextAnchor.MiddleCenter); tp.text = "点一下继续"; var tpR = tp.rectTransform; tpR.anchorMin = new Vector2(0, 0); tpR.anchorMax = new Vector2(1, 0); tpR.pivot = new Vector2(0.5f, 0); tpR.sizeDelta = new Vector2(0, 40); tpR.anchoredPosition = new Vector2(0, 40);
             card.gameObject.AddComponent<PopIn>().from = 0.6f;
-            Sfx.Play("windchime", 0.55f);
+            Sfx.Play(bad ? "hit_sharp" : "windchime", 0.55f);
             var btn = dim.gameObject.AddComponent<Button>(); btn.transition = Selectable.Transition.None;   // 点画面任何地方都能关；不会自己关
             System.Action close = () => { if (gainShown == dim.gameObject) { Destroy(dim.gameObject); gainShown = null; if (gainQ.Count > 0) ShowGain(); } };
             btn.onClick.AddListener(() => { Sfx.Play("tap", 0.5f); close(); });
