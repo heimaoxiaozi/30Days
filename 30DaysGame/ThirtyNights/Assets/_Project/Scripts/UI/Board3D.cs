@@ -436,10 +436,11 @@ namespace ThirtyNights
         {
             bool any = false; var b = new Bounds();
             var w2l = space != null ? space.worldToLocalMatrix : Matrix4x4.identity;
-            foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+            var meshes = root.GetComponentsInChildren<MeshFilter>().Where(mf => mf.sharedMesh != null).Select(mf => (mf.sharedMesh, mf.transform))
+                .Concat(root.GetComponentsInChildren<SkinnedMeshRenderer>().Where(sk => sk.sharedMesh != null).Select(sk => (sk.sharedMesh, sk.transform)));
+            foreach (var (mesh, mt) in meshes)
             {
-                if (mf.sharedMesh == null) continue;
-                var mb = mf.sharedMesh.bounds; var mx = w2l * mf.transform.localToWorldMatrix;
+                var mb = mesh.bounds; var mx = w2l * mt.localToWorldMatrix;
                 for (int k = 0; k < 8; k++)
                 {
                     var c = mb.center + Vector3.Scale(mb.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
