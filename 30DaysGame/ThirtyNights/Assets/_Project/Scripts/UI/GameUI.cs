@@ -375,7 +375,7 @@ namespace ThirtyNights
 
             // 图例
             var leg = NewText("Legend", boardView, 24, TextDim, TextAnchor.MiddleCenter);
-            if (Board3D.Clean) { leg.fontSize = 28; leg.text = $"<color=#4FE0C8>●</color> 你　<color=#4FE0C8>＞</color> 能走　<color=#B36BFF>●</color> 安全屋　<color=#FF9A3C>●</color> 今晚　<color={GoldHex}>？</color> 事件　<color={AccentHex}>＞</color> 猎人去向　<color={AccentHex}>◆</color> 陷阱"; leg.resizeTextForBestFit = true; leg.resizeTextMinSize = 20; leg.resizeTextMaxSize = 28; }
+            if (Board3D.Clean) { leg.fontSize = 28; leg.text = $"<color=#4FE0C8>●</color> 你　<color=#4FE0C8>○</color> 能走　<color=#B36BFF>●</color> 安全屋　<color=#FF9A3C>●</color> 今晚　<color={GoldHex}>？</color> 事件　<color={AccentHex}>＞</color> 猎人去向　<color={AccentHex}>◆</color> 陷阱"; leg.resizeTextForBestFit = true; leg.resizeTextMinSize = 20; leg.resizeTextMaxSize = 28; }
             else leg.text = $"<color=#4FE0C8>●</color> 你　<color={GoldHex}>◎</color> 可以走　<color=#B36BFF>●</color> 安全屋　<color=#FF9A3C>●</color> 今晚的事　<color={GoldHex}>？</color> 事件　<color={AccentHex}>●</color> 猎人　<color={AccentHex}>◆</color> 降头陷阱";
             var lgr = leg.rectTransform; lgr.anchorMin = new Vector2(0, 1); lgr.anchorMax = new Vector2(1, 1); lgr.pivot = new Vector2(0.5f, 1);
             lgr.sizeDelta = new Vector2(0, 40); lgr.anchoredPosition = new Vector2(0, -8);
@@ -783,7 +783,7 @@ namespace ThirtyNights
             if (!primary && i != gm.FocusNode && !me) extra = "";
             if (s.ghost >= 50 && nm.Length >= 2 && UnityEngine.Random.value < 0.07f) { int gi = UnityEngine.Random.Range(0, nm.Length); nm = nm.Substring(0, gi) + "鬼" + nm.Substring(gi + 1); }   // 鬼化 50 以上：地名偶尔写错
             var pill = NewImage("Pill", rr, new Color(0.02f, 0.02f, 0.04f, me ? 0.82f : 0.62f)); pill.sprite = FX.Round; pill.type = Image.Type.Sliced; pill.pixelsPerUnitMultiplier = 2.6f; pill.raycastTarget = false;
-            var t = NewText("Label", pill.transform, me ? 30 : 26, me ? Teal : can ? Color.white : new Color(0.8f, 0.83f, 0.9f), TextAnchor.MiddleCenter);
+            var t = NewText("Label", pill.transform, me ? 30 : 26, me ? Teal : can ? new Color(0.55f, 1f, 0.9f) : new Color(0.8f, 0.83f, 0.9f), TextAnchor.MiddleCenter);
             t.text = (me || can ? $"<b>{Nb(nm)}</b>" : Nb(nm)) + (extra != null ? $"  <color={dot}>●</color>" + (extra.Length > 0 ? $" <size={(me ? 26 : 23)}>{Nb(extra)}</size>" : "") : "");
             t.horizontalOverflow = HorizontalWrapMode.Overflow; Stretch(t.rectTransform);
             var pr = pill.rectTransform; pr.anchorMin = pr.anchorMax = v; pr.pivot = new Vector2(0.5f, 1f); boardLabels.Add((pr, i)); pr.gameObject.SetActive(v.y < labelTop);

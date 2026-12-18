@@ -671,7 +671,7 @@ namespace ThirtyNights
                 if (i == s.decoy) Pawn(dynRoot, p + new Vector3(-0.4f, 0, 0), new Color(0.9f, 0.85f, 0.7f), 1.5f);
                 if (gm.CanMoveTo(i))
                 {
-                    var ring = Glow(dynRoot, p + new Vector3(0, 0.16f, 0), Clean ? 1.1f : 1.25f, Clean ? new Color(0.92f, 0.96f, 1f, 0.9f) : new Color(1f, 0.78f, 0.3f, 0.95f), ringTex);
+                    var ring = Glow(dynRoot, p + new Vector3(0, 0.16f, 0), Clean ? 1.1f : 1.25f, Clean ? new Color(0.3f, 0.95f, 0.85f, 0.95f) : new Color(1f, 0.78f, 0.3f, 0.95f), ringTex);   // 能走的地方：青色圈（跟你同一个颜色）
                     pulses.Add((ring, i * 0.7f));
                     // 减法版：只有这一步走得到的路才亮
                     if (Clean && m.edges.Any(e => (e[0] == s.node && e[1] == i) || (e[1] == s.node && e[0] == i)))
