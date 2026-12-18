@@ -884,24 +884,26 @@ namespace ThirtyNights
             var msh = marker.gameObject.AddComponent<Shadow>(); msh.effectColor = new Color(0, 0, 0, 0.7f); msh.effectDistance = new Vector2(4, -4);
             var hint = NewText("Hint", br, 26, TextDim, TextAnchor.MiddleCenter); hint.text = Nb("白线落进绿色的时候按下去。失误越多，他走得越近。");
             var hr2 = hint.rectTransform; hr2.anchorMin = new Vector2(0, 0.305f); hr2.anchorMax = new Vector2(1, 0.345f); hr2.offsetMin = hr2.offsetMax = Vector2.zero;
-            // 下面：黑漆按钮
-            // 立体按钮：底下一块深色的底座，上面的按钮面按下去会往下沉
-            var holder = new GameObject("PressBtn", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>(); holder.SetParent(br, false);
-            holder.anchorMin = new Vector2(0.16f, 0.03f); holder.anchorMax = new Vector2(0.84f, 0.21f); holder.offsetMin = holder.offsetMax = Vector2.zero;
-            holder.GetComponent<Image>().color = new Color(0, 0, 0, 0.001f);
-            var drop = NewImage("Drop", holder, new Color(0, 0, 0, 0.6f)); drop.sprite = FX.Round; drop.type = Image.Type.Sliced; drop.pixelsPerUnitMultiplier = 1.2f; drop.raycastTarget = false;
-            var dR = drop.rectTransform; Stretch(dR); dR.offsetMin = new Vector2(6, -10); dR.offsetMax = new Vector2(6, -22);
-            var baseImg = NewImage("Base", holder, new Color32(0x4A, 0x08, 0x10, 0xFF)); baseImg.sprite = FX.Round; baseImg.type = Image.Type.Sliced; baseImg.pixelsPerUnitMultiplier = 1.2f; baseImg.raycastTarget = false;
-            var baR = baseImg.rectTransform; Stretch(baR); baR.offsetMin = new Vector2(0, 0); baR.offsetMax = new Vector2(0, -18);
-            var btnImg = NewImage("Face", holder, new Color32(0x8E, 0x1A, 0x24, 0xFF)); btnImg.sprite = FX.Round; btnImg.type = Image.Type.Sliced; btnImg.pixelsPerUnitMultiplier = 1.2f;
-            var bR = btnImg.rectTransform; Stretch(bR); bR.offsetMin = new Vector2(0, 18); bR.offsetMax = Vector2.zero;
-            var bbo = btnImg.gameObject.AddComponent<Outline>(); bbo.effectColor = new Color(1f, 0.45f, 0.45f, 0.55f); bbo.effectDistance = new Vector2(2, -2);
-            var shine = NewImage("Shine", bR, new Color(1f, 0.8f, 0.8f, 0.22f)); shine.sprite = FX.Round; shine.type = Image.Type.Sliced; shine.pixelsPerUnitMultiplier = 1.6f; shine.raycastTarget = false;
-            var shR = shine.rectTransform; shR.anchorMin = new Vector2(0.04f, 0.52f); shR.anchorMax = new Vector2(0.96f, 0.92f); shR.offsetMin = shR.offsetMax = Vector2.zero;
-            var bt = NewText("PressText", bR, 56, Color.white, TextAnchor.MiddleCenter); bt.text = "<b>屏 住</b>"; Stretch(bt.rectTransform);
-            var bts = bt.gameObject.AddComponent<Shadow>(); bts.effectColor = new Color(0.2f, 0, 0.02f, 0.9f); bts.effectDistance = new Vector2(0, -4);
-            var btn = btnImg.gameObject.AddComponent<Button>(); btn.targetGraphic = btnImg;
-            var pressFx = btnImg.gameObject.AddComponent<Press3D>(); pressFx.face = bR; pressFx.up = 18f; pressFx.down = 5f;
+            // 下面：心跳圆钮（Kenney Mobile Controls 的圆形底座 + 心跳图示），跟着心跳一胀一缩
+            Sprite LoadSp(string path) { var tx = Resources.Load<Texture2D>(path); return tx == null ? null : Sprite.Create(tx, new Rect(0, 0, tx.width, tx.height), new Vector2(0.5f, 0.5f), 100f); }
+            var circSp = LoadSp("UI/btn_circle"); var heartSp = LoadSp("UI/heart_pulse");
+            var grp = new GameObject("HeartBtn", typeof(RectTransform)).GetComponent<RectTransform>(); grp.SetParent(br, false);
+            grp.anchorMin = grp.anchorMax = new Vector2(0.5f, 0.14f); grp.sizeDelta = new Vector2(210, 210);
+            Image Ring(string n, float size, Color c)
+            {
+                var im = NewImage(n, grp, c); im.sprite = circSp != null ? circSp : FX.Round; im.raycastTarget = false;
+                var r = im.rectTransform; r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f); r.sizeDelta = new Vector2(size, size); return im;
+            }
+            var ring2 = Ring("Ring2", 260, new Color(1f, 0.23f, 0.3f, 0.14f));
+            var ring1 = Ring("Ring1", 245, new Color(1f, 0.23f, 0.3f, 0.32f));
+            var btnImg = Ring("Face", 210, Color.white); btnImg.raycastTarget = true;
+            var heart = NewImage("Heart", grp, Color.white); heart.sprite = heartSp; heart.raycastTarget = false; heart.preserveAspect = true;
+            var hR = heart.rectTransform; hR.anchorMin = hR.anchorMax = new Vector2(0.5f, 0.5f); hR.sizeDelta = new Vector2(110, 110);
+            var bt = NewText("PressText", br, 46, new Color(1f, 0.42f, 0.47f), TextAnchor.MiddleCenter); bt.text = "<b>屏 住</b>";
+            var btR = bt.rectTransform; btR.anchorMin = new Vector2(0, 0.0f); btR.anchorMax = new Vector2(1, 0.04f); btR.offsetMin = btR.offsetMax = Vector2.zero;
+            var bts = bt.gameObject.AddComponent<Shadow>(); bts.effectColor = new Color(0, 0, 0, 0.9f); bts.effectDistance = new Vector2(0, -3);
+            var btn = btnImg.gameObject.AddComponent<Button>(); btn.targetGraphic = btnImg; btn.transition = Selectable.Transition.None;
+            var hb = btnImg.gameObject.AddComponent<HeartButton>(); hb.target = grp; hb.ring1 = ring1; hb.ring2 = ring2;
             var pop = NewText("Pop", br, 40, Color.white, TextAnchor.MiddleCenter);
             var popR = pop.rectTransform; popR.anchorMin = new Vector2(0, 0.42f); popR.anchorMax = new Vector2(1, 0.52f); popR.offsetMin = popR.offsetMax = Vector2.zero;
             var popOl = pop.gameObject.AddComponent<Outline>(); popOl.effectColor = new Color(0, 0, 0, 0.9f); popOl.effectDistance = new Vector2(2, -2);
@@ -1057,6 +1059,24 @@ namespace ThirtyNights
     }
 
     /// <summary>屏息：白色的心跳在条上来回跑，落进绿色时按。按中 3 次逃过，按错 3 次被抓。</summary>
+    /// <summary>心跳圆钮：跟着心跳「咚、咚」一胀一缩，外圈的红光跟着亮；按下去会缩一下。</summary>
+    public class HeartButton : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
+    {
+        public RectTransform target; public Image ring1, ring2; bool down; float press;
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { down = true; }
+        public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { down = false; }
+        void Update()
+        {
+            if (target == null) return;
+            float t = Time.unscaledTime * 1.25f % 1f;   // 一分钟大约 75 下
+            float beat = Mathf.Exp(-Mathf.Pow((t - 0.08f) * 18f, 2)) + 0.6f * Mathf.Exp(-Mathf.Pow((t - 0.3f) * 18f, 2));
+            press = Mathf.MoveTowards(press, down ? 1f : 0f, Time.unscaledDeltaTime * 12f);
+            target.localScale = Vector3.one * (1f + 0.07f * beat - 0.1f * press);
+            if (ring1 != null) { var c = ring1.color; c.a = 0.22f + 0.3f * beat; ring1.color = c; }
+            if (ring2 != null) { var c = ring2.color; c.a = 0.08f + 0.16f * beat; ring2.color = c; ring2.rectTransform.localScale = Vector3.one * (1f + 0.08f * beat); }
+        }
+    }
+
     /// <summary>立体按钮：按下去按钮面往下沉，放开弹回来。</summary>
     public class Press3D : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
     {
