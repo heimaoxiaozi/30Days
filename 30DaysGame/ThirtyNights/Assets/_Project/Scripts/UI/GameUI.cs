@@ -897,14 +897,14 @@ namespace ThirtyNights
             }
             var ring2 = Ring("Ring2", 260, new Color(1f, 0.23f, 0.3f, 0.14f));
             var ring1 = Ring("Ring1", 245, new Color(1f, 0.23f, 0.3f, 0.32f));
-            var btnImg = Ring("Face", 210, Color.white); btnImg.raycastTarget = true;
+            var btnImg = Ring("Face", 210, Color.white); btnImg.raycastTarget = false;
+            var pad = NewImage("HitPad", grp, new Color(0, 0, 0, 0.001f)); var padR = pad.rectTransform; padR.anchorMin = padR.anchorMax = new Vector2(0.5f, 0.5f); padR.sizeDelta = new Vector2(300, 300);   // 比按钮大一圈的感应区
             var heart = NewImage("Heart", grp, Color.white); heart.sprite = heartSp; heart.raycastTarget = false; heart.preserveAspect = true;
             var hR = heart.rectTransform; hR.anchorMin = hR.anchorMax = new Vector2(0.5f, 0.5f); hR.sizeDelta = new Vector2(110, 110);
             var bt = NewText("PressText", br, 46, new Color(1f, 0.42f, 0.47f), TextAnchor.MiddleCenter); bt.text = "<b>屏 住</b>";
             var btR = bt.rectTransform; btR.anchorMin = new Vector2(0, -0.02f); btR.anchorMax = new Vector2(1, 0.02f); btR.offsetMin = btR.offsetMax = Vector2.zero;
             var bts = bt.gameObject.AddComponent<Shadow>(); bts.effectColor = new Color(0, 0, 0, 0.9f); bts.effectDistance = new Vector2(0, -3);
-            var btn = btnImg.gameObject.AddComponent<Button>(); btn.targetGraphic = btnImg; btn.transition = Selectable.Transition.None;
-            var hb = btnImg.gameObject.AddComponent<HeartButton>(); hb.target = grp; hb.ring1 = ring1; hb.ring2 = ring2;
+            var hb = pad.gameObject.AddComponent<HeartButton>(); hb.target = grp; hb.ring1 = ring1; hb.ring2 = ring2;
             var pop = NewText("Pop", br, 40, Color.white, TextAnchor.MiddleCenter);
             var popR = pop.rectTransform; popR.anchorMin = new Vector2(0, 0.42f); popR.anchorMax = new Vector2(1, 0.52f); popR.offsetMin = popR.offsetMax = Vector2.zero;
             var popOl = pop.gameObject.AddComponent<Outline>(); popOl.effectColor = new Color(0, 0, 0, 0.9f); popOl.effectDistance = new Vector2(2, -2);
@@ -920,7 +920,7 @@ namespace ThirtyNights
             game.onStep = (h, m, mm) => board3d.StageStep(h, m, mm);
             game.onFinish = ok => board3d.StageFinish(ok);
             game.Setup(info, barR, zone.rectTransform, marker.rectTransform, counter, ok => { board3d.StageStop(); gm.CatchResult(ok); });
-            btn.onClick.AddListener(game.Press);
+            hb.onDown = game.Press;   // 手指一碰到就算，不等放开（放开才算的话，手指一滑、按钮一缩就会没反应）
             Sfx.SetHeart(true);
         }
 
@@ -1083,8 +1083,8 @@ namespace ThirtyNights
     /// <summary>心跳圆钮：跟着心跳「咚、咚」一胀一缩，外圈的红光跟着亮；按下去会缩一下。</summary>
     public class HeartButton : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
     {
-        public RectTransform target; public Image ring1, ring2; bool down; float press;
-        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { down = true; }
+        public RectTransform target; public Image ring1, ring2; public System.Action onDown; bool down; float press;
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { down = true; onDown?.Invoke(); }
         public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { down = false; }
         void Update()
         {
