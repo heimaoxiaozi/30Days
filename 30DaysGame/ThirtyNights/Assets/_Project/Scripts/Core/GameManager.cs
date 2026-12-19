@@ -1374,6 +1374,7 @@ namespace ThirtyNights
         HashSet<int> HunterBlocked(Hunter h = null)
         {
             var s = h != null && h.alert ? new HashSet<int>() : new HashSet<int>(S.safes);
+            foreach (var sf in S.safes) if (DoorOpen(sf)) s.Add(sf);   // 门开了的安全屋：谁都不能踩进去堵门
             if (S.blocked >= 0) s.Add(S.blocked);
             if (h != null && h.type == "radar")   // 雷达车只能走大路
                 for (int i = 0; i < Map.nodes.Length; i++) if (GameData.HasTag(Map, i, "shophouse") || GameData.HasTag(Map, i, "trees")) s.Add(i);
@@ -1623,7 +1624,7 @@ namespace ThirtyNights
                     else
                     {
                         if (!h.alert) { h.alert = true; Log($"<color=#FF3B4E>{h.name}正朝你这边走过来，你们撞了个正着。</color>"); }
-                        S.steps--; S.moves++; S.hour++; StartCatch(h); return;
+                        S.steps--; S.moves++; S.hour++; catchTo = S.safes.Contains(i) && DoorOpen(i) ? i : -1; StartCatch(h); return;
                     }
                 }
             }
@@ -2185,8 +2186,10 @@ namespace ThirtyNights
                 Breath = MakeBreath(h.name, h.type == "laogui" ? 1.6f : h.type == "pozhazu" ? 1.35f : 1f + S.night / 40f) };
         }
 
+        int catchTo = -1;   // 被堵在开了门的安全屋门口：挣脱成功就冲进去
         public void CatchResult(bool ok)
         {
+            int dash = catchTo; catchTo = -1;
             var h = catcher ?? S.hunters.FirstOrDefault(x => x.alive && x.at == S.node);
             Current = null;
             if (Tutorial)
@@ -2198,6 +2201,12 @@ namespace ThirtyNights
             if (h != null) { h.stun = 1; h.alert = true; }
             string lair = S.map + ":" + S.node;
             if (!S.lairs.Contains(lair)) { S.lairs.Add(lair); if (S.lairs.Count > 4) S.lairs.RemoveAt(0); Log($"<color=#FF3B4E>{Map.Node(S.node).name}被猎人记住了，变成了猎人窝。</color>"); }
+            if (ok && dash >= 0 && S.phase == "board")
+            {
+                S.node = dash; Log($"<color=#FFC857>你屏住呼吸，从{h?.name}身边钻了过去，撞开安全屋的门冲了进去。</color>");
+                foreach (var x in S.hunters) x.next = ComputeNext(x);
+                EndNight(true); return;
+            }
             if (ok) { AddExposure(5); Log($"你屏住呼吸。{h?.name}从你身边走了过去。"); }
             else
             {
