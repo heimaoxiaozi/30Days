@@ -1,0 +1,8 @@
+/Build/*
+  Cache-Control: public, max-age=31536000, immutable
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/*
+  X-Robots-Tag: noindex
